@@ -4,7 +4,7 @@ description: >-
   Diagnoses memory growth, heap spikes, RSS increases, OOMs, and suspected leaks in Node.js apps using supplied heap evidence or N|Solid heap sampling/snapshots from N|Solid. Use when the user reports memory leak, heap growing, high RSS, out-of-memory, heap snapshot/profile analysis, or wants memory root-cause triage.
 ---
 
-This skill reads N|Solid data through the N|Solid MCP server (`nsolid`) and bundled scripts. The scripts need the server's settings: `NSOLID_API_URL` and `NSOLID_API_TOKEN` in the environment, or `~/.agents/.nsolid-auth.json` with `apiUrl` and `token` (plus `tenant` when the token can use several tenants).
+This skill reads N|Solid data through the N|Solid MCP server (`nsolid`) and bundled scripts. The scripts need no settings of their own: the server's `download_asset` tool gives the download script a link that works once, without a token.
 
 ### 1. Use Provided Evidence First
 - Parse the prompt for app name, agent ID, asset ID, local heap file path, heap summary, constructor table, retained-size output, or OOM context before calling tools.
@@ -13,7 +13,7 @@ This skill reads N|Solid data through the N|Solid MCP server (`nsolid`) and bund
 - If the user explicitly says read-only, offline, or "analyze this file", do not capture a new heap asset unless they later approve it.
 
 ### 2. Pick the Tenant
-- The N|Solid tools take a `tenant`. When the token can use one tenant it is the default; otherwise call `list_tenants` once and use the tenant the user or alert names. Pass the same tenant to every call, and set `NSOLID_TENANT` for the scripts.
+- The N|Solid tools take a `tenant`. When you can use one tenant it is the default; otherwise call `list_tenants` once and use the tenant the user or alert names. Pass the same tenant to every call.
 
 ### 3. Find the Bottleneck Only If You Still Need a Target
 - If no agent is known, call `fleet_snapshot` with `where: 'app == "<appName>"'` and `sort: "used_heap_size"`, and keep the exact app name.
@@ -45,9 +45,9 @@ This skill reads N|Solid data through the N|Solid MCP server (`nsolid`) and bund
 
 ### 7. Save the Full Asset
 - Use the app name recorded from the prompt or discovery; the summary does not include it.
-- Download the asset with the bundled script:
+- Unless `.nsolid/assets/index.json` already has the asset, call `download_asset` with the `assetId` and save it right away with the `url` and `kind` it returns (the link works once, within 5 minutes, even when its download breaks off: if the script fails, ask for a new one):
   ```
-  node "<skill-dir>/fetch-nsolid-asset.cjs" <assetId> <appName>
+  node "<skill-dir>/fetch-nsolid-asset.cjs" <assetId> <appName> --link "<url>" --kind <kind>
   ```
 - It writes `.nsolid/assets/heapprofile-<appName>-<assetIdPrefix>.heapprofile` for a heap sampling (`.heapsnapshot` for a snapshot) and registers it in `.nsolid/assets/index.json`. It is idempotent and reuses an existing download.
 
@@ -77,4 +77,4 @@ This skill reads N|Solid data through the N|Solid MCP server (`nsolid`) and bund
 - Do not turn a user-supplied asset review into a fresh capture workflow unless the user asked for that or approved it.
 - Prioritize `take_heap_sampling` over `take_heap_snapshot` to minimize production impact.
 - After a successful `heap_summary`, analyze that summary instead of falling back to a generic telemetry-only conclusion.
-- Download assets only with the bundled `fetch-nsolid-asset.cjs`; never read them into context.
+- Download assets only with the bundled `fetch-nsolid-asset.cjs` and a link from `download_asset`, never read them into context, and don't write the link into files or reports.

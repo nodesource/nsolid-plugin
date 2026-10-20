@@ -5,10 +5,12 @@ description: >-
 ---
 
 This skill reads N|Solid data through the N|Solid MCP server (`nsolid`)
-and two bundled scripts. Both need the server's settings: `NSOLID_MCP_URL`,
-`NSOLID_API_URL` and `NSOLID_API_TOKEN` in the environment, or
-`~/.agents/.nsolid-auth.json` with `mcpUrl`, `apiUrl` and `token` (plus `tenant`
-when the token can use several tenants).
+and two bundled scripts. The download script needs no settings of its own: the
+server's `download_asset` tool gives it a link that works once, without a token.
+The report script reads the profile from the N|Solid API, so it needs the
+server's settings: `NSOLID_API_URL` and `NSOLID_API_TOKEN` in the environment,
+or `~/.agents/.nsolid-auth.json` with `apiUrl` and `token` (plus `tenant` when
+the token can use several tenants).
 
 ### 1. Use Provided Evidence First
 - Treat the prompt content as primary evidence. Parse any provided app name, agent ID, hostname, time window, asset ID, local file path, CPU summary, flamegraph excerpt, hot function list, or stack trace before calling tools.
@@ -18,7 +20,7 @@ when the token can use several tenants).
 - If the user explicitly says read-only, offline, or "analyze this data", never capture a new profile unless they later approve it.
 
 ### 2. Pick the Tenant
-- The N|Solid tools take a `tenant`. When the token can use one tenant it is the default; otherwise call `list_tenants` once and use the tenant the user or alert names (production and staging are usually separate tenants). Pass the same tenant to every call, and set `NSOLID_TENANT` for the scripts.
+- The N|Solid tools take a `tenant`. When you can use one tenant it is the default; otherwise call `list_tenants` once and use the tenant the user or alert names (production and staging are usually separate tenants). Pass the same tenant to every call, and set `NSOLID_TENANT` for the report script.
 
 ### 3. Discover Connected Agents Only When Needed
 - Call `fleet_snapshot` with `sort: "cpu_percent"` to list connected processes, hottest first, with their live metrics. When the user named an app, add `where: 'app == "<appName>"'`.
@@ -59,9 +61,9 @@ when the token can use several tenants).
 - When the evidence is `continuous_hotspots` alone, there is no single asset to render: skip this step and step 7, unless a continuous V8 profile from `list_assets` covers the spike.
 
 ### 7. Save the Full Profile
-- Download the profile with the bundled script:
+- Unless `.nsolid/assets/index.json` already has the asset, call `download_asset` with the `assetId` and save it right away with the `url` and `kind` it returns (the link works once, within 5 minutes, even when its download breaks off: if the script fails, ask for a new one):
   ```
-  node "<skill-dir>/fetch-nsolid-asset.cjs" <assetId> <appName>
+  node "<skill-dir>/fetch-nsolid-asset.cjs" <assetId> <appName> --link "<url>" --kind <kind>
   ```
 - The script is idempotent: if the asset is already in `.nsolid/assets/`, it reuses the file without downloading it again. It writes `.nsolid/assets/cpuprofile-<appName>-<assetIdPrefix>.cpuprofile` and registers it in `.nsolid/assets/index.json`.
 - Do NOT use direct HTTP calls or `curl`. The bundled scripts are the only supported download paths inside this skill.
@@ -142,7 +144,7 @@ when the token can use several tenants).
 - NEVER ask for capture approval on a telemetry alert unless the user explicitly requested read-only/offline behavior.
 - NEVER call discovery tools only to restate the same app and spike value the user already provided; continue to the target-agent selection and profile.
 - NEVER read `.cpuprofile` files or the HTML reports into context. The bundled scripts write them; their printed summaries are what you use.
-- Download assets and write reports only with the bundled `fetch-nsolid-asset.cjs` and `render-cpu-report.cjs` (no direct HTTP calls or curl). The only other shell helper allowed by this skill is the bundled same-directory `workspace-delta.cjs`.
+- Download assets only with the bundled `fetch-nsolid-asset.cjs` and a link from `download_asset`, and write reports only with `render-cpu-report.cjs` (no direct HTTP calls or curl). Don't write the link into files or reports. The only other shell helper allowed by this skill is the bundled same-directory `workspace-delta.cjs`.
 - NEVER publish a report as an artifact without asking: it uploads the profile's data.
 - Read code from the workspace whenever it has the frame's file. `get_source_code` reads code out of a production process: use it only as the fallback in step 9.
 - NEVER paste a whole file or the entire `get_source_code` response when only part of it is relevant. Keep the report focused on the code that explains the problem and proposed fix.

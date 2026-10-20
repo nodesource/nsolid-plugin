@@ -4,10 +4,10 @@ description: >-
   Captures a new N|Solid diagnostic asset for a connected Node.js app through N|Solid. Use when the user explicitly asks to collect, capture, or generate a CPU profile, flamegraph, heap sample, heap snapshot, or heap tracking asset and wants it saved or handed off for analysis. For existing assets, use ns-analyze-asset instead.
 ---
 
-This skill captures assets through the N|Solid MCP server (`nsolid`) and saves them with a bundled script. The script needs the server's settings: `NSOLID_API_URL` and `NSOLID_API_TOKEN` in the environment, or `~/.agents/.nsolid-auth.json` with `apiUrl` and `token` (plus `tenant` when the token can use several tenants).
+This skill captures assets through the N|Solid MCP server (`nsolid`) and saves them with a bundled script. The server's `download_asset` tool gives the script a link that works once, without a token, so the script needs no settings of its own.
 
 ### 1. Pick the Tenant
-- The N|Solid tools take a `tenant`. When the token can use one tenant it is the default; otherwise call `list_tenants` once and use the tenant the user names (production and staging are usually separate tenants). Pass the same tenant to every call, and set `NSOLID_TENANT` for the script.
+- The N|Solid tools take a `tenant`. When you can use one tenant it is the default; otherwise call `list_tenants` once and use the tenant the user names (production and staging are usually separate tenants). Pass the same tenant to every call.
 
 ### 2. Resolve Scope
 - The target app is already resolved (workspace mapping, explicit `Application: <name>`, or user confirmation). Do not switch apps.
@@ -38,12 +38,13 @@ This skill captures assets through the N|Solid MCP server (`nsolid`) and saves t
 - Record the exact `assetId`, app name and `agentId` for downloading and reporting.
 
 ### 5. Download
-- Download the asset with the bundled script (use the absolute path of the directory where you read this SKILL.md):
+- Call `download_asset` with the `assetId`. It returns a `url` that works once, within 5 minutes, and the asset's `kind`. Then run the bundled script right away (use the absolute path of the directory where you read this SKILL.md):
   ```
-  node "<skill-dir>/fetch-nsolid-asset.cjs" <assetId> <appName>
+  node "<skill-dir>/fetch-nsolid-asset.cjs" <assetId> <appName> --link "<url>" --kind <kind>
   ```
+- If the script fails, call `download_asset` again for a new link: a link works once, even when its download broke off.
 - It writes `.nsolid/assets/<type>-<appName>-<assetIdPrefix>.<ext>` (`.cpuprofile`, `.heapprofile`, `.heapsnapshot` or `.heaptimeline`) and registers it in `.nsolid/assets/index.json`. A file already downloaded is reused.
-- Downloading a heap snapshot or a heap tracking file needs a token allowed to take them. If the script is refused, report the `assetId` and that this token can't download it.
+- A heap snapshot or a heap tracking file needs permission to take them. If `download_asset` is refused, report the `assetId` and that it can't be downloaded with this sign-in.
 
 ### 6. Report or Hand Off for Analysis
 - For capture-only requests, report asset type, `assetId`, app name, `agentId`, duration/thread ID, and local path.
@@ -52,6 +53,6 @@ This skill captures assets through the N|Solid MCP server (`nsolid`) and saves t
 
 ## Guardrails
 - Do not use `get_source_code` or the workspace comparison helper.
-- Downloads use the bundled `fetch-nsolid-asset.cjs` only. Do not use direct HTTP calls, `curl`, or ad hoc shell commands.
+- Downloads use the bundled `fetch-nsolid-asset.cjs` with a link from `download_asset` only. Do not use direct HTTP calls, `curl`, or ad hoc shell commands, and don't write the link into files or reports.
 - Never read a downloaded asset into context.
 - Prefer heap sampling to snapshots and heap tracking: both of those pause the application.
