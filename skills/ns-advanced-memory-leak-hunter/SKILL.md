@@ -4,11 +4,11 @@ description: >-
   Performs an advanced N|Solid memory leak hunt through N|Solid, comparing baseline vs peak heap evidence to isolate retained allocators, closures, and growing classes. Use when the user reports recurring/staircase memory growth, elusive leaks, retained objects, closures holding references, or a standard heap sample/snapshot analysis was inconclusive. Prefer supplied baseline/peak assets; capture new samples only when needed.
 ---
 
-This skill reads N|Solid data through the N|Solid MCP server (`nsolid`) and bundled scripts. The scripts need the server's settings: `NSOLID_API_URL` and `NSOLID_API_TOKEN` in the environment, or `~/.agents/.nsolid-auth.json` with `apiUrl` and `token` (plus `tenant` when the token can use several tenants).
+This skill reads N|Solid data through the N|Solid MCP server (`nsolid`) and bundled scripts. The scripts need no settings of their own: the server's `download_asset` tool gives the download script a link that works once, without a token.
 
 ### Phase 0: Reuse Evidence and Resolve Target
 1. If the user already supplied both baseline and peak evidence (asset IDs or local files), skip straight to Phase 4.
-2. The N|Solid tools take a `tenant`. When the token can use one tenant it is the default; otherwise call `list_tenants` once and use the tenant the user names. Pass it to every call, and set `NSOLID_TENANT` for the scripts.
+2. The N|Solid tools take a `tenant`. When you can use one tenant it is the default; otherwise call `list_tenants` once and use the tenant the user names. Pass it to every call.
 3. If no `agentId` is supplied, call `fleet_snapshot` with `where: 'app == "<appName>"'` and `sort: "used_heap_size"` to find the process; keep the exact `appName` for downloads. Stop if no matching process is connected.
 4. A leak can sit in a worker thread while the main thread looks fine: `list_threads` with the `agentId` shows each thread's heap. Capture the thread that grows (`threadId`).
 
@@ -19,9 +19,9 @@ This skill reads N|Solid data through the N|Solid MCP server (`nsolid`) and bund
    node "<skill-dir>/wait.cjs" 10
    ```
 3. From the baseline summary, note the top allocating functions and packages (`selfBytes`, `totalBytes`).
-4. Check `.nsolid/assets/index.json` for the baseline asset ID. If it is already there, skip the download; otherwise save it locally:
+4. Check `.nsolid/assets/index.json` for the baseline asset ID. If it is already there, skip the download; otherwise call `download_asset` with the baseline `assetId` and save the file right away with the `url` and `kind` it returns (the link works once, within 5 minutes, even when its download breaks off: if the script fails, ask for a new one):
    ```
-   node "<skill-dir>/fetch-nsolid-asset.cjs" <baselineAssetId> <appName>
+   node "<skill-dir>/fetch-nsolid-asset.cjs" <baselineAssetId> <appName> --link "<url>" --kind <kind>
    ```
 
 ### Phase 2: Monitor RSS and Heap Growth
@@ -32,9 +32,9 @@ This skill reads N|Solid data through the N|Solid MCP server (`nsolid`) and bund
 ### Phase 3: Capture the Peak / Leak State
 1. Once you confirm memory has substantially grown from the baseline, capture the peak with `take_heap_sampling` for 60 seconds (`durationMs: 60000`) on the same `agentId` and `threadId`.
 2. Call `heap_summary` on the peak `assetId`, waiting and asking again as in Phase 1 if it is not analyzed yet.
-3. Check `.nsolid/assets/index.json` for the peak asset ID; if it is not there, save it:
+3. Check `.nsolid/assets/index.json` for the peak asset ID; if it is not there, call `download_asset` with it and save it the same way (a new link if the script fails):
    ```
-   node "<skill-dir>/fetch-nsolid-asset.cjs" <peakAssetId> <appName>
+   node "<skill-dir>/fetch-nsolid-asset.cjs" <peakAssetId> <appName> --link "<url>" --kind <kind>
    ```
 4. **Snapshots, when the user accepts the pause.** Two heap snapshots of the process some minutes apart show which classes grew: `take_heap_snapshot` twice, then `heap_diff` with the later as `assetId` and the earlier as `baseId`. Classes that keep growing are what leaks look like. Each snapshot pauses the application while it is written, so ask first.
 
@@ -102,5 +102,5 @@ This skill reads N|Solid data through the N|Solid MCP server (`nsolid`) and bund
 - **Reuse what exists**: Do not capture a new baseline or peak if the user already supplied the needed assets.
 - **One capture at a time**: the take tools wait for their capture; do not start another on the same process meanwhile.
 - **Snapshots pause the application**: take them only with the user's approval.
-- Download assets only with the bundled `fetch-nsolid-asset.cjs`, and never read them into context.
+- Download assets only with the bundled `fetch-nsolid-asset.cjs` and a link from `download_asset`, never read them into context, and don't write the link into files or reports.
 - Read code from the workspace whenever it has the file; `get_source_code` is the fallback.
