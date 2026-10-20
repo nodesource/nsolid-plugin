@@ -18,7 +18,8 @@ A release is a version of the app as its processes report it (`package.json`'s `
 - `by: "function"` names the functions; `measure: "time"` shows a function that got costlier even when something else grew more.
 - Read `enough` and `reason`: without enough profiles of both releases there is no verdict. Say so, and that profiles accumulate with continuous profiling or as profiles are taken.
 - A Node.js upgrade between the releases moves `(node)` and `(v8)` on its own: say when the releases ran different Node.js versions.
-- The web UI's app page shows the same comparison, with a differential flame graph of where the time moved.
+- `compare_release_hotspots` with the same releases says where in the code the time moved: the functions whose share changed most, each with both releases' self and total shares, the change in points, and its `path` (the heaviest call path to it). It is the differential flame graph the web UI's app page draws, as text. Each function's `tested` holds `compare_releases`' test of its change: the per-profile shares it tested (`busyPercent` before, after and change) and its `confidence`. Quote the confidence with those shares, not with the pooled `selfPercent`, which can differ. Name a function's change as a regression only when it is confident there. `tested` is absent when a `thread` was given, and a note says when the test could not run.
+- To see one release's CPU over a time window, `continuous_hotspots` with `profiler: "v8"`, the `app`, and `from`/`to` within the release gives its hottest functions, every profile merged.
 
 ### 3. What It Changed in Behavior
 - `compare_release_calls` with the same releases: calls between packages (and into Node.js built-ins) that are new, gone, or grew or shrank, and the packages added, removed and upgraded.
@@ -57,7 +58,7 @@ When the user wants deploys recorded, or profiles of a bundled or minified app t
 ### 7. Present the Report
 - `# Release Analysis — <app> <base> → <version>`
 - `## Summary`: whether the release changed CPU or behavior, and how sure that is.
-- `## CPU`: the largest changes with their confidence.
+- `## CPU`: the largest changes with their confidence, and the functions and call paths they moved through.
 - `## Behavior`: new or gone calls, and package changes; flagged calls first.
 - `## Findings from the watch`: regressions and drift.
 - `## Recommendation`: what to look at or roll back, and how to confirm it (a new release's comparison, or `ns-validate-optimization` for a function).

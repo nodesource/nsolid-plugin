@@ -1,7 +1,7 @@
 ---
 name: ns-cpu-spike-analysis
 description: >-
-  Diagnoses high CPU or slow execution in a Node.js app using supplied evidence or N|Solid CPU metrics and profiles from N|Solid. Use when the user reports CPU spike, high CPU percent, slow endpoint/function, event loop blocking, flamegraph/profile analysis, hot loop, or asks why an app is slow. Prefer existing asset IDs, summaries, trace data, or local profiles before capturing a new profile. Writes a self-contained HTML report with an interactive flame graph.
+  Diagnoses high CPU or slow execution in a Node.js app using supplied evidence or N|Solid CPU metrics and profiles from N|Solid. Use when the user reports CPU spike, high CPU percent, slow endpoint/function, event loop blocking, flamegraph/profile analysis, hot loop, or asks why an app is slow. Prefer existing asset IDs, continuous profiles, summaries, trace data, or local profiles before capturing a new profile. Writes a self-contained HTML report with an interactive flame graph.
 ---
 
 This skill reads N|Solid data through the N|Solid MCP server (`nsolid`)
@@ -32,14 +32,18 @@ when the token can use several tenants).
 
 ### 4. Reuse Existing Assets Before Capturing
 - If the prompt includes an asset ID, call `profile_hotspots` with it first.
-- With continuous profiling on, profiles of the spike may already exist: `list_assets` with the `agentId` and `kind: "cpu_profile"`; one whose time covers the spike can be read with `profile_hotspots` instead of capturing.
+- With continuous profiling on, the spike may already be profiled. `list_continuous_profiling` with the `agentId` says whether the process has eBPF or continuous V8 coverage, and from when to when. When it covers the spike:
+  - `continuous_hotspots` with that `profiler`, the `agentId` (or the `app`, for all its processes) and `from`/`to` around the spike: the hottest functions over that window, every profile merged, each with its `path` (the heaviest call path to it). eBPF reads at most 24 hours at a time.
+  - `continuous_cpu` with the same arguments shows when the CPU rose: estimated cores per bucket for eBPF, self time by package for V8.
+  - For an eBPF hotspot, `continuous_function` with the name as `function` gives its source file and hottest lines.
+  Use these instead of capturing. One continuous V8 profile can also be read alone: `list_assets` with the `agentId` and `kind: "cpu_profile"`, then `profile_hotspots`.
 - If the prompt includes a local `.cpuprofile` path, find its asset ID in `.nsolid/assets/index.json` and use `profile_hotspots`. **Never read the raw `.cpuprofile` into context**: it is large and token-wasteful.
 - If you can identify the bottleneck from the supplied evidence, stop there and explain it. Do not capture a second profile unless the user asks.
 
 ### 5. Capture a 30-Second Profile
 - Call `take_cpu_profile` with the `agentId`, `durationMs: 30000` and `threadId: 0`. It waits for the profile, and returns its `assetId` with the hottest functions and the CPU share by package.
 - Only skip this capture when the prompt already supplied a reusable CPU profile, asset summary, or local `.cpuprofile`, or when the user explicitly requested read-only/offline analysis.
-- If it answers that the agent is already profiling (continuous profiling is on), use its newest continuous profile from `list_assets` instead.
+- If it answers that the agent is already profiling (continuous profiling is on), read the spike with `continuous_hotspots` (`profiler: "v8"`) as in step 4, or use its newest continuous profile from `list_assets`.
 - If it answers that the profile is stored but not analyzed yet, call `profile_hotspots` with that `assetId` a few seconds later.
 - For telemetry-alert mode, this 30-second profile capture is the default path.
 
@@ -52,6 +56,7 @@ when the token can use several tenants).
 - It prints a short JSON summary: `file`, `artifactFile`, `title`, `description`, busy and idle time, and the top functions. **Never read the HTML files into context**: the summary is all you need.
 - If an Artifact tool is available, offer to publish `artifactFile` with it (with the printed `title` and `description`). Ask first, since publishing uploads the profile's data; an artifact starts private to the user.
 - If the script reports that N|Solid is not configured, continue without the report and say how to configure it (the settings at the top of this skill).
+- When the evidence is `continuous_hotspots` alone, there is no single asset to render: skip this step and step 7, unless a continuous V8 profile from `list_assets` covers the spike.
 
 ### 7. Save the Full Profile
 - Download the profile with the bundled script:
@@ -63,7 +68,9 @@ when the token can use several tenants).
 
 ### 8. Identify the Culprit
 - Use the functions from `take_cpu_profile` or `profile_hotspots` (`function`, `package`, `location`, `selfPct`, `totalPct`). Ask `profile_hotspots` for `sort: "total"` to see the hot path's callers.
+- From `continuous_hotspots`, use `function`, `package`, `at`, `selfPercent`, `totalPercent` and `path` the same way.
 - Packages tell whose code it is: `(app)` is the application's own code, `(node)` Node.js internals, `(v8)` the engine (`(garbage collector)` is GC pressure), anything else an npm package and its version.
+- eBPF frames carry no package. A JavaScript function's name, its `path` and the file `continuous_function` gives show whose code it is; native frames (V8 builtins such as `CEntry_…` or `JSEntry`, libc, the kernel) are the runtime.
 - Focus the diagnosis on the hottest relevant **user-owned** frame (`(app)`).
 - If the top cost is in Node internals or a dependency, report that clearly as evidence, but walk down or up the hot path to the nearest meaningful user-owned caller so the user gets an actionable explanation.
 - If a dependency is causing the cost, explain how the user's code is invoking it, feeding it, or calling it too often. Do not treat dependency source as the optimization target.
@@ -103,7 +110,7 @@ when the token can use several tenants).
 - Structure the final report with these sections:
   1. **Executive Summary** — one paragraph stating the CPU problem and root cause.
   2. **Top CPU Consumers** — table with: `function`, `package`, `file:line`, `selfPct`, `totalPct`.
-  3. **Hot Call Path** — the function call chain leading to the bottleneck.
+  3. **Hot Call Path** — the function call chain leading to the bottleneck (`path` from `continuous_hotspots`, when that was the evidence).
   4. **Code** — the most relevant code from step 9 (or a note if unavailable), not the whole file, saying where it came from: the workspace (its path) or the running process. This section must contain only user-owned application code. If the hottest cost is in a dependency or Node internals, replace this section with a short note that user-owned code could not be shown for that hotspot and explain the nearest relevant user-owned caller instead. Wrap the code block with these exact HTML comment markers so the host extension can locate it:
      ```
      <!-- nsolid-ide-runtime-code-start -->
@@ -115,8 +122,8 @@ when the token can use several tenants).
   5. **Workspace Delta** (if applicable from step 10) — local vs. runtime diff and analysis.
   6. **Root Cause** — the specific reason this code is expensive (algorithmic, I/O, serialization, etc.).
   7. **Recommendation** — concrete fix advice with code-level specifics when possible. When a dependency is the main cost source, recommend changes in the user's call pattern, batching, caching, input size, or library choice. Do not recommend rewriting dependency source.
-  8. **Flame Graph Report** — the HTML report's path from step 6, and the artifact link if one was published.
-  9. **Profile Reference** — the saved `.cpuprofile` path from step 7, and the N|Solid asset ID.
+  8. **Flame Graph Report** — the HTML report's path from step 6, and the artifact link if one was published (or a note if skipped: the evidence came from continuous profiles, so there was no single profile to render).
+  9. **Profile Reference** — the saved `.cpuprofile` path from step 7, and the N|Solid asset ID (or a note if skipped: the evidence came from continuous profiles, so there was no single profile to save).
 - End the report with a structured metadata comment on its own line so the host extension can drive the followup flow. Use workspace-relative forward-slash paths and 1-indexed inclusive line numbers:
   ```
   <!-- nsolid-ide-hotfn: {"file":"src/foo.ts","startLine":42,"endLine":80,"name":"parseToken"} -->

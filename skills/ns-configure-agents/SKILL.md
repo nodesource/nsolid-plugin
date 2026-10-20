@@ -1,7 +1,7 @@
 ---
 name: ns-configure-agents
 description: >-
-  Changes how N|Solid agents run, safely: tracing on or off, continuous CPU profiling, the metrics interval, the blocked-loop threshold, trace sampling, snapshot redaction, tags. Use when the user wants tracing turned on for an app, continuous profiling for a while, a different metrics interval, or asks why a process has a setting. Previews every change, prefers changes that expire, and explains where each running value came from.
+  Changes how N|Solid agents run, safely: tracing on or off, continuous CPU profiling (V8 or eBPF), the metrics interval, the blocked-loop threshold, trace sampling, snapshot redaction, tags. Use when the user wants tracing turned on for an app, continuous profiling for a while, a different metrics interval, or asks why a process has a setting. Previews every change, prefers changes that expire, and explains where each running value came from.
 ---
 
 This skill works through the N|Solid MCP server (`nsolid`). The N|Solid tools take a `tenant`: when the token can use one tenant it is the default; otherwise call `list_tenants` once and use the tenant the user names. Changing configuration needs the `nsolid:dynamic-configuration` permission; without it the change tools are missing, and the skill can still explain and preview.
@@ -13,7 +13,9 @@ N|Solid keeps agents at **desired configs**: each targets processes by an expres
 - `agent_config` with an `agentId`: what that process reports, what it should have and which config set each key, what is still to apply, and whether it has converged. Use it to answer "why does this process have that setting?"
 
 ### 2. Shape the Change
-- Settings: `tracingEnabled`, `traceSampleRate` (0 to 1), `contCpuProfile` (continuous CPU profiling), `interval` (metrics, ms), `blockedLoopThreshold` (ms), `pauseMetrics`, `promiseTracking`, `redactSnapshots`, `assetsEnabled`, `tags`. Turning `contCpuProfile` on needs the tenant's continuous-profiling feature: where N|Solid has it off, the save is refused, and processes stay off whatever a config says.
+- Settings: `tracingEnabled`, `traceSampleRate` (0 to 1), `contCpuProfile` (continuous V8 CPU profiling), `ebpfProfiling` (continuous eBPF CPU profiling), `interval` (metrics, ms), `blockedLoopThreshold` (ms), `pauseMetrics`, `promiseTracking`, `redactSnapshots`, `assetsEnabled`, `tags`. Turning `contCpuProfile` or `ebpfProfiling` on needs the tenant's continuous-profiling feature: where N|Solid has it off, the save is refused, and processes stay off whatever a config says.
+- **One CPU profiler at a time.** `contCpuProfile` and `ebpfProfiling` never run together on a process. A config or reconfigure that turns both on is refused. When configs disagree (an app's turns V8 on, a process's eBPF), the more specific one wins and the other profiler is turned off, even on a process started with it; at the same level, V8 wins. So turning one on can turn the other off: say so in the preview.
+- **eBPF needs the host's support.** The kernel samples the process from outside, so eBPF needs the privileges to load its programs and a kernel that has them. A process without them reports `unsupported`, and turning it on there shows as drift rather than a change; say which processes those are.
 - Target: `app`, `tags`, one `agentId`, or `where`, an expression over what a process is (`app == "checkout" && hostname.endsWith(".prod")`, `nodeVersion >= "22"`; `expression_help` with context `selector` lists the fields). Every process of the tenant needs `allAgents: true` and the user's explicit agreement.
 - **Prefer an expiring override** for anything diagnostic: `expiresInMinutes` makes it stop applying, and the processes go back to what they had. Tracing or continuous profiling "for the next hour" is an override of 60 minutes.
 - `priority`: higher wins where configs disagree.
@@ -21,7 +23,7 @@ N|Solid keeps agents at **desired configs**: each targets processes by an expres
 
 ### 3. Preview
 - `preview_desired_config` with the same inputs: how many connected processes match and which would change, without saving. Show it to the user.
-- Call out what the change costs or stops: tracing and continuous profiling add overhead; turning off metrics, tracing or assets stops that data; `redactSnapshots: false` makes later heap snapshots carry the application's strings, which can include secrets and personal data.
+- Call out what the change costs or stops: tracing and continuous V8 profiling add overhead in the process (eBPF samples it from outside, without V8's); switching profilers drops the other's continuous profiles from then on; turning off metrics, tracing or assets stops that data; `redactSnapshots: false` makes later heap snapshots carry the application's strings, which can include secrets and personal data.
 
 ### 4. Apply
 - With the user's agreement, `set_desired_config`. Connected processes are reconfigured now, new ones when they connect.
