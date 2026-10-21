@@ -18,7 +18,7 @@ This skill reads SBOMs through the N|Solid MCP server (`nsolid`) and a bundled s
 
 ### 3. Know What It Contains
 - N|Solid builds the SBOM from each process's own package inventory: CycloneDX 1.6, with every installed copy (`nsolid:path`), whether it was loaded (`nsolid:loaded`), the dependency graph, and the advisories each copy matches.
-- When NCM (NodeSource Certified Modules) is configured for the Console, each component also carries its package license and its NCM risk level (the worst failing check outside quality), alongside `nsolid:path` and `nsolid:loaded`. `ns-audit-dependencies` covers the project's declared dependencies.
+- A component NCM has a report for also carries its package license (`licenses`) and its NCM risk level (`nsolid:ncm-risk`, the worst failing check outside quality); one NCM has no report for carries neither, so a missing license means no data, not an unlicensed package. `ns-audit-dependencies` covers the project's declared dependencies.
 
 ### 4. Summarize
 - Call `get_sbom` with the `app` (or `agentId`): how many packages and how many were loaded, the app's own dependencies, packages installed at several versions, the packages NCM rates high or critical (worst first), and the advisories they match (malicious first, then by severity) with the fix.
