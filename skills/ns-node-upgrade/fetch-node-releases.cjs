@@ -22,10 +22,10 @@
 
 // Embedded snapshot — update when a new major LTS ships.
 const FALLBACK = [
-  { cycle: '24', lts: false,        eol: '2027-04-30', support: '2025-10-28', latest: '24.0.0' },
-  { cycle: '22', lts: 'Jod',        eol: '2027-04-30', support: '2025-10-21', latest: '22.14.0' },
-  { cycle: '20', lts: 'Iron',       eol: '2026-04-30', support: '2024-10-22', latest: '20.18.3' },
-  { cycle: '18', lts: 'Hydrogen',   eol: '2025-04-30', support: '2023-10-18', latest: '18.20.7' }
+  { cycle: '24', lts: false, eol: '2027-04-30', support: '2025-10-28', latest: '24.0.0' },
+  { cycle: '22', lts: 'Jod', eol: '2027-04-30', support: '2025-10-21', latest: '22.14.0' },
+  { cycle: '20', lts: 'Iron', eol: '2026-04-30', support: '2024-10-22', latest: '20.18.3' },
+  { cycle: '18', lts: 'Hydrogen', eol: '2025-04-30', support: '2023-10-18', latest: '18.20.7' }
 ]
 
 function formatTable (releases) {

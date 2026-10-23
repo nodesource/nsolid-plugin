@@ -63,7 +63,7 @@ function readInput (argv) {
   }
 
   // Windows PowerShell puts a byte-order mark in front of what it pipes.
-  return JSON.parse(raw.replace(/^﻿/, ''))
+  return JSON.parse(raw.replace(/^\uFEFF/, ''))
 }
 
 function computeWorkspaceDelta (input) {
