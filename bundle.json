@@ -82,6 +82,11 @@
       "requiresMcp": ["nsolid"]
     },
     {
+      "name": "ns-decision-records",
+      "path": "skills/ns-decision-records",
+      "description": "Record and track architecture decisions (ADRs): detect existing ADR tooling, set up shared or local ADRs, and seed proposals from the production-readiness decision pack"
+    },
+    {
       "name": "ns-download-asset",
       "path": "skills/ns-download-asset",
       "description": "Download a raw N|Solid diagnostic asset (heap snapshot, CPU profile, heap profile, heap tracking) to local disk",

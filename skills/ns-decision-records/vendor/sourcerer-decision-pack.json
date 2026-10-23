@@ -1,0 +1,816 @@
+{
+  "$schema": "https://raw.githubusercontent.com/joshrotenberg/adrs/main/schema/json-adr/v1.json",
+  "version": "1.0.0",
+  "tool": {
+    "name": "sourcerer",
+    "version": "0.1.0"
+  },
+  "repository": {
+    "name": "nodesource/sourcerer",
+    "adr_directory": "adr-pack/madr"
+  },
+  "adrs": [
+    {
+      "number": 1,
+      "title": "Which laws and compliance frameworks apply to this service, and what fact decides each one?",
+      "status": "proposed",
+      "date": "2026-10-08",
+      "consulted": [
+        "compliance-auditor",
+        "privacy-dpo",
+        "security-infosec",
+        "product-manager"
+      ],
+      "tags": [
+        "compliance-governance",
+        "data-privacy"
+      ],
+      "source_uri": "urn:sourcerer:profile:regulatory-scope",
+      "context": "Many items in the production-readiness checklist are tagged with a law or binding requirement (GDPR, PCI DSS, the EU Cyber Resilience Act) or a voluntary framework (SOC 2, ISO 27001). A tag says which regime an item helps with, not whether that regime reaches this service: GDPR applies only when personal data of people in the EU is processed, PCI DSS only when card data is handled, and so on. Without a record of which regimes apply, a review either treats every tag as an obligation, and reports a GDPR gap for a service that holds no EU personal data, or quietly ignores tags nobody has checked. Record each regime as in scope, out of scope, or not yet determined, with the fact about this service that decides it, so the call is re-checked when that fact changes: a first EU customer, a first card payment, a first federal contract. Whether a law applies is a judgment for counsel; this record is where the outcome, and the fact it rests on, live.",
+      "considered_options": [
+        {
+          "name": "In scope (`yes`)",
+          "description": "The regime applies to this service, and the checklist items tagged with it are obligations here."
+        },
+        {
+          "name": "Out of scope (`no`)",
+          "description": "The regime doesn't reach this service, because of the fact the row names; when that fact changes, so does the answer."
+        },
+        {
+          "name": "Not yet determined (`undetermined`)",
+          "description": "Someone owns finding out, and the row says who and by when."
+        }
+      ],
+      "decision": "<!-- Summarize the tables below in a sentence or two: what is in scope, and what was ruled out. -->",
+      "confirmation": "- Every row in both tables has **In scope** set to `yes`, `no` or `undetermined`.\n- Every `no` names the fact about this service that rules the regime out, and every `undetermined` names an owner and a date to decide by.\n- The record names a review date, and its facts are re-checked whenever the service gains a new market, customer type, payment flow or category of data.",
+      "custom_sections": {
+        "Regulatory drivers": "Laws and binding requirements. PCI DSS is contractual, imposed by the card networks rather than by statute, but is mandatory once a service is in scope. Set **In scope** to `yes`, `no` or `undetermined` on each row, and give the fact about this service that decides it.\n\n| Name | Applies when | In scope | Why, for this service |\n|---|---|---|---|\n| GDPR (EU) | the service processes personal data in the context of an establishment in the EU, or offers goods or services to people in the EU or monitors their behavior there, wherever the company is based (Art. 3) | undetermined |  |\n| HIPAA (US) | the organization is a covered entity (a health plan, a health care clearinghouse, or a provider that transmits health information electronically in standard transactions) or a business associate handling protected health information for one; business associates are directly liable under the Security Rule | undetermined |  |\n| PCI-DSS | the service stores, processes or transmits cardholder data, or can affect the security of systems that do; serving every card field from the payment provider keeps the application's own servers out of most of it | undetermined |  |\n| CCPA/CPRA (California) | the business is a for-profit doing business in California that meets one threshold: annual gross revenue over the inflation-adjusted limit (US$26,625,000 from January 2025), buying, selling or sharing the personal information of 100,000 or more California residents or households, or earning half or more of its revenue from selling or sharing it | undetermined |  |\n| ADA Title III (US accessibility) | the business is a public accommodation in the US (open to the public, such as retail, banking, hospitality or health care); the Department of Justice applies Title III to its websites and apps but sets no technical standard, and WCAG is the usual reference | undetermined |  |\n| European Accessibility Act (EU) | the service is one the Act covers (among others e-commerce, consumer banking, e-books, electronic communications, access to audiovisual media, and passenger transport websites and ticketing) offered to consumers in the EU; it applies from 28 June 2025, and microenterprises providing services are exempt | undetermined |  |\n| Executive Order 14028 / NIST SSDF (US federal software supply chain) | the software is sold to US federal agencies; since OMB memorandum M-26-05 (January 2026) rescinded the government-wide secure software development attestation, each agency sets its own requirements, often in the contract | undetermined |  |\n| Cyber Resilience Act (EU) | the service is a product with digital elements, or the remote data processing of one, made available on the EU market; pure SaaS that isn't the remote data processing of such a product is generally outside it. Reporting of actively exploited vulnerabilities and severe incidents applies from 11 September 2026, most other obligations from 11 December 2027 | undetermined |  |",
+        "Voluntary frameworks": "Attestations, certifications and standards: in scope when the business commits to them, usually because customers or contracts ask. Set **In scope** to `yes`, `no` or `undetermined` on each row, and give the fact about this service that decides it.\n\n| Name | Applies when | In scope | Why, for this service |\n|---|---|---|---|\n| SOC 2 | customers or contracts ask for a SOC 2 report; a Type II report attests controls operated throughout a period, so their evidence has to be retained | undetermined |  |\n| ISO 27001 | the organization holds or is pursuing ISO/IEC 27001 certification for an information security management system that covers this service | undetermined |  |\n| OWASP ASVS | the team verifies the application against an OWASP Application Security Verification Standard level, often because a customer, contract or penetration-test scope names one | undetermined |  |\n| CIS Benchmarks | the team hardens hosts, containers or clusters to a CIS Benchmark, often because an auditor or customer asks for a named one | undetermined |  |\n| WCAG | the team targets a WCAG conformance level for user-facing surfaces; 2.1 or 2.2 AA is the usual target, and the one most accessibility laws point to | undetermined |  |\n| EN 301 549 | the service is sold to or run for EU public-sector bodies, whose accessibility requirements (the Web Accessibility Directive, and public procurement) are based on EN 301 549 | undetermined |  |",
+        "More Information": "From the sourcerer production-readiness checklist: profile `regulatory-scope` (Regulatory and compliance scope), which decides how the checklist's tags apply to this service. Import it as a proposal with `adrctl import`, set every row, and record the decision. It is not legal advice."
+      },
+      "path": "adr-pack/madr/regulatory-scope.md"
+    },
+    {
+      "number": 2,
+      "title": "Which native addons may enter the dependency tree, and must each install from a prebuilt binary?",
+      "status": "proposed",
+      "date": "2026-10-08",
+      "consulted": [
+        "architect",
+        "sre-oncall"
+      ],
+      "tags": [
+        "dependency-supply-chain",
+        "module-tooling"
+      ],
+      "source_uri": "urn:sourcerer:checklist-item:architecture-codebase.native-addon-abi-compatibility-verified-across-node-upgrades",
+      "context": "Applies when the deployed dependency tree (production dependencies, or what the bundle or image ships) contains any native addon, direct or transitive.\n\nThe checklist's rule: Every native addon in the deployed dependency tree is inventoried and proven to load on the deployed Node.js version.\n\nA native addon — a compiled C/C++ Node module, or a pure-JS package with an optional native binding for performance (password hashing, image processing, compression, native database drivers) — is built against a specific Node ABI version. Node's N-API provides a genuinely stable ABI across versions, but plenty of native addons in the wild still link against Node's own unstable internal/V8 APIs instead, meaning a Node major-version bump can silently invalidate a prebuilt binary. The failure isn't always loud: a `NODE_MODULE_VERSION` mismatch crashes immediately at `require()` time, at least making the problem obvious — but an addon that loads without erroring while linked against assumptions that changed underneath it can behave subtly incorrectly instead, with no crash to point at the cause. Recording which native addons actually exist across the full dependency tree — direct and transitive, application code and library code alike — is what makes both risks catchable: the Node-version-bump risk, and a new native addon arriving silently through someone else's transitive dependency bump, with nobody having reviewed that a compiled binary just entered the tree. A routine Node LTS upgrade — done for exactly the reasons this checklist's own version-pinning item requires — can turn into a same-day outage because a native dependency three levels deep was never rebuilt for the new ABI, and nobody knew it was there to check. Native binaries used only by development tooling (a bundler's, linter's, or build orchestrator's platform-specific binary) never ship, so they're out of scope here; a Node bump that breaks one fails loudly in CI anyway. Which native addons may enter the tree at all, and whether each must install from a prebuilt binary or may compile from source, belongs in a specific, citable ADR (or equivalent decision record): compiling needs a C/C++ toolchain, Python and `node-gyp` in the build image, and a native addon's install script runs arbitrary code on every install, so the inventory above is only as good as the policy for what's allowed into it.",
+      "decision_drivers": [
+        "Priority in the production-readiness checklist: important"
+      ],
+      "considered_options": [
+        {
+          "name": "Any, tracked by the inventory",
+          "description": "No allow-list: any dependency may bring a native addon, and the committed inventory records what arrived. An addon without a prebuilt binary for a deployed platform compiles from source.",
+          "pros": [
+            "no review step before adopting a dependency",
+            "the inventory's drift check still shows each new addon as it arrives"
+          ],
+          "cons": [
+            "every dependency's install script runs on every install, before anyone reviews it",
+            "build images need a C/C++ toolchain, Python and `node-gyp` for whatever compiles from source"
+          ]
+        },
+        {
+          "name": "A reviewed allow-list, prebuilt binaries only",
+          "description": "Each native addon is approved by name before it enters the tree, and must install from a prebuilt binary for every deployed platform, so no image carries a compiler.",
+          "pros": [
+            "no unreviewed install script runs, and no compiler, Python or `node-gyp` sits in build or runtime images",
+            "installs are faster and don't depend on a working toolchain"
+          ],
+          "cons": [
+            "a package without a prebuilt binary for a deployed platform (often musl-based images or arm64) can't be adopted until one exists",
+            "the allow-list needs an owner, and upgrades that change install behavior wait on review"
+          ]
+        },
+        {
+          "name": "A reviewed allow-list, compiled in a build stage",
+          "description": "Each native addon is approved by name, and may compile from source in a dedicated build stage whose toolchain never reaches the runtime image.",
+          "pros": [
+            "any reviewed addon can be adopted on any platform, prebuilt binary or not",
+            "the runtime image stays free of the compiler toolchain"
+          ],
+          "cons": [
+            "the build stage has to be kept working for each deployed platform and Node.js version",
+            "compiled addons take longer to install and can break when the toolchain changes"
+          ]
+        }
+      ],
+      "confirmation": "- Generate an inventory of every native addon in the deployed dependency tree (production dependencies, or what the bundle or image ships), direct and transitive, application and library code: a package with a `binding.gyp`, a prebuilt `.node` binary, or a known native-binding wrapper. Passes if: The inventory is committed as a git-tracked file in a findable location (e.g. `native-addons.json` or a section in an architecture/dependency doc), not an ephemeral report. An empty inventory means the item does not apply.\n- For each inventory entry, determine whether it uses N-API or has a rebuild/reinstall step. Passes if: Every entry either uses N-API or has a confirmed, tested rebuild/reinstall step for the exact Node version actually deployed.\n- Inspect the CI run for the most recent (or a trial) Node version bump before merge. Passes if: CI reinstalls the full dependency tree cleanly and every native addon `require()`s successfully against the new version. Passing pure-JS tests alone does not count.\n- Compare the inventory with the recorded native-addon policy. Passes if: Every inventoried addon is allowed by the policy, and an unlisted package's install script fails the install or CI, for example through pnpm's build allow-list (`onlyBuiltDependencies` in pnpm 10) or a CI check on new `hasInstallScript` entries in `package-lock.json`.\n- Look for the decision record for the native-addon policy. Passes if: A specific, named ADR or decision record documents the choice and is findable by id or link.",
+      "custom_sections": {
+        "Keeping it true": "**CI Gate** — two checks: a script re-generates the native-addon inventory on every dependency change (a `package.json`/lockfile diff) and fails if it drifts from the committed inventory without a matching update, catching a native addon entering the tree silently through a transitive bump; and the CI job that runs against a Node version bump explicitly reinstalls every inventoried native addon and confirms it loads, rather than trusting a cached prebuilt binary that may silently predate the bump. **Scheduled Check** — a periodic query confirms the ADR log still has a findable, named entry recording which native addons are allowed and how they are built, and why, not just that ADRs exist as a general practice.",
+        "More Information": "From the sourcerer production-readiness checklist: item `architecture-codebase.native-addon-abi-compatibility-verified-across-node-upgrades` in section 1, Architecture & Codebase. Import it as a proposal with `adrctl import`, choose an option, and record the decision."
+      },
+      "path": "adr-pack/madr/native-addon-abi-compatibility-verified-across-node-upgrades.md"
+    },
+    {
+      "number": 3,
+      "title": "How do services run TypeScript: through Node's native type stripping, or a build step?",
+      "status": "proposed",
+      "date": "2026-10-08",
+      "consulted": [
+        "architect"
+      ],
+      "tags": [
+        "module-tooling"
+      ],
+      "source_uri": "urn:sourcerer:checklist-item:architecture-codebase.node-native-typescript-type-stripping-deliberate",
+      "context": "Applies when any service runs `.ts` files directly via Node without a build step.\n\nThe checklist's rule: Native TypeScript execution matches what the deployed Node version supports and never substitutes for a `tsc --noEmit` gate.\n\nNode has been adding native support for running `.ts` files directly by stripping type syntax at load time, without a separate compile step — but this support is narrow and still evolving: by default it only handles \"erasable\" syntax (type annotations, interfaces, type aliases) and does not handle constructs that require actual code generation (enums, namespaces containing runtime code, parameter-property shorthand) without an additional, separately-gated flag — and decorators aren't supported under any flag (Node leaves them untransformed, so they're a parse error). **Critically, type-stripping performs zero type-checking** — it is a syntax transform, not a compiler, so a file with real type errors runs exactly as written under type-stripping with no warning at all. If a service runs directly from `.ts` source via Node’s native support rather than a `tsc`/`esbuild`/`swc` build step, that decision needs to be verified against the exact Node version deployed (this capability's behavior has changed materially release to release: `--experimental-strip-types` first shipped in Node 22.6 (erasable syntax only, flag-gated); `--experimental-transform-types` arrived in Node 22.7 for non-erasable constructs; type stripping became the *default* (no flag needed) for erasable syntax in Node 23.6 and, via backport, Node 22.18; it graduated from experimental to *stable* in Node 24.12 and 25.2; and Node 26 removed `--experimental-transform-types` entirely as a breaking change — on Node 26+ there is no flag at all for enums, namespaces with runtime code, or parameter properties (and decorators never had one), so a codebase using any of them needs a real build step unconditionally, not a flag away), and a separate type-checking pass (`tsc --noEmit`) must still run as its own CI gate regardless — native execution support is not a substitute for it. Like any other deliberate tooling choice this checklist calls out, this decision belongs in a specific, citable ADR — a comment in `package.json` saying \"we use native execution\" is not the same as a findable record of when this was decided, against what Node version, and why.",
+      "decision_drivers": [
+        "Priority in the production-readiness checklist: important"
+      ],
+      "considered_options": [
+        {
+          "name": "Native type stripping (run `.ts` files directly with Node)",
+          "description": "No build step. Handles erasable syntax only (type annotations, interfaces, type aliases), and performs zero type-checking, so `tsc --noEmit` still runs as its own CI gate. What is supported, and under which flags, depends on the exact Node version deployed.",
+          "pros": [
+            "there is no build step and no build output to keep in step with the source",
+            "types are replaced with whitespace, so stack traces point at the right lines without source maps"
+          ],
+          "cons": [
+            "only erasable syntax runs: enums, namespaces with runtime code and parameter properties need a transform, and decorators are not supported at all",
+            "Node ignores `tsconfig.json`, so `paths` aliases fail (subpath imports are the closest substitute) and nothing is compiled down for older runtimes",
+            "imports must name the `.ts` file extension, type-only imports must use `import type`, and `.tsx` files do not run",
+            "Node will not run TypeScript inside `node_modules`, so internal packages still have to publish JavaScript",
+            "what works depends on the exact Node version deployed (unflagged from 22.18 and 23.6, stable from 24.12), so every runtime upgrade needs checking against it"
+          ]
+        },
+        {
+          "name": "A build step (`tsc`, `esbuild` or `swc`)",
+          "description": "Compiles to JavaScript before the code runs. Required whatever the Node version for decorators, and on Node 26+ for enums, namespaces with runtime code and parameter properties, which no longer have a flag. `tsc --noEmit` still runs as the type-checking gate.",
+          "pros": [
+            "all of TypeScript works, including enums, decorators, `paths` aliases and `.tsx`",
+            "the output runs on any supported Node version, so a runtime upgrade does not change what syntax works"
+          ],
+          "cons": [
+            "there is a build artifact to produce, ship and keep in step with the source",
+            "stack traces need source maps (for example `--enable-source-maps`) to point at the TypeScript lines"
+          ]
+        }
+      ],
+      "confirmation": "- Identify each service that runs `.ts` files directly via Node and the Node version it deploys. Passes if: The deployed Node version is recorded for each such service.\n- Compare the version to the thresholds: erasable-only and flag-gated before 22.18/23.6; erasable by default with `--experimental-transform-types` for non-erasable syntax from 22.18/23.6 through Node 25; stable from 24.12/25.2. Passes if: Every syntax construct the codebase uses is supported by the deployed version under its configured flags.\n- On Node 26 or later, where no flag enables non-erasable syntax, search the codebase for enums, namespaces-with-code, parameter-properties, and decorators. Passes if: None are used, or a real build step handles them.\n- Inspect the CI config for a type-check step. Passes if: `tsc --noEmit` runs as an independent CI gate. The runtime accepting the file without error does not count.\n- Look for the decision record. Passes if: A specific, named ADR records the decision to run `.ts` natively.",
+      "custom_sections": {
+        "Keeping it true": "**CI Gate** — the type-check step (`tsc --noEmit`) is required and independent of whatever runtime execution path is used, so a change that would fail type-checking still fails CI even though Node would happily run the stripped file. **Scheduled Check** — a periodic query confirms the ADR log still has a findable, named entry for this specific decision — not just that ADRs exist as a general practice — since a decision record can go stale or get lost track of long after the original choice was made. The same check also compares the actual live-running Node version against the version the ADR recorded, flagging a major-version upgrade that could have silently changed which syntax is erasable-only versus flag-gated versus unavailable entirely (Node 26 removing `--experimental-transform-types` outright being the sharpest version of this).",
+        "More Information": "From the sourcerer production-readiness checklist: item `architecture-codebase.node-native-typescript-type-stripping-deliberate` in section 1, Architecture & Codebase. Import it as a proposal with `adrctl import`, choose an option, and record the decision."
+      },
+      "path": "adr-pack/madr/node-native-typescript-type-stripping-deliberate.md"
+    },
+    {
+      "number": 4,
+      "title": "Is the codebase written as ES modules or CommonJS, and does anything it publishes ship both formats?",
+      "status": "proposed",
+      "date": "2026-10-08",
+      "consulted": [
+        "architect"
+      ],
+      "tags": [
+        "module-tooling"
+      ],
+      "source_uri": "urn:sourcerer:checklist-item:architecture-codebase.module-system-esm-or-commonjs-deliberate",
+      "context": "The checklist's rule: Every package declares its module system explicitly, and the deployed build loads under it on the production Node version without module-format errors.\n\nNode decides for every file whether it's an ES module or CommonJS: `.mjs` and `.cjs` say so outright, and a `.js` file follows the `\"type\"` field of the nearest `package.json`, which defaults to CommonJS, with syntax detection (on by default from Node 22.7 and 20.19) guessing from the code when no `\"type\"` is set. A repository that never decides ends up with both, and the boundary between them is where production breaks. A CommonJS service can `require()` an ES module only on Node 22.12 or 20.19 and later, and never one that uses top-level `await` (`ERR_REQUIRE_ASYNC_MODULE`); on older lines, a dependency that goes ES-module-only in a routine bump fails with `ERR_REQUIRE_ESM`: at startup if it's loaded at the top of a file, but only when a request first reaches the code if it's required lazily inside a function, which tests that never touch that path won't catch. A library published in both formats carries the opposite risk: a consumer that ends up loading both copies gets two separate module instances, so `instanceof` checks fail across them and any state the package keeps is split in two. Which module system the codebase uses, and whether anything it publishes ships both formats, belongs in a specific, citable ADR (or equivalent decision record), so the next dependency bump or Node upgrade is checked against a deliberate choice instead of discovered at first use.",
+      "decision_drivers": [
+        "Priority in the production-readiness checklist: important"
+      ],
+      "considered_options": [
+        {
+          "name": "ES modules",
+          "description": "Every package declares `\"type\": \"module\"`; code uses `import` and `export`, with `import.meta.dirname` in place of `__dirname`.",
+          "pros": [
+            "ES-module-only dependencies import directly, with no `require(esm)` version floor",
+            "top-level `await`, and static imports that tools can analyze for unused exports and dead code"
+          ],
+          "cons": [
+            "relative imports need explicit file extensions",
+            "tools that patch modules as they load, such as tracing instrumentation and some test mocking, need loader hooks for ES modules, and some still mark that support experimental"
+          ]
+        },
+        {
+          "name": "CommonJS",
+          "description": "Every package declares `\"type\": \"commonjs\"`; code uses `require()`, and loads ES-module-only dependencies through `require(esm)` or a dynamic `import()`.",
+          "pros": [
+            "every tool supports it without loader configuration, including instrumentation that patches modules as they load",
+            "`require()` is synchronous, so lazy and conditional loading need no `await`"
+          ],
+          "cons": [
+            "an ES-module-only dependency loads through `require()` only on Node.js 22.12 and 20.19 or later, and never if it uses top-level `await`; otherwise it needs an asynchronous `import()`",
+            "any dependency's major bump can make it ES-module-only, so each one has to be checked against those limits"
+          ]
+        },
+        {
+          "name": "Both formats, for a published library",
+          "description": "A library the repository publishes ships ES module and CommonJS builds, selected through conditional `exports`.",
+          "pros": [
+            "CommonJS consumers on Node.js versions without `require(esm)` can still use it"
+          ],
+          "cons": [
+            "two builds to produce and test",
+            "a consumer that loads both copies gets two module instances: `instanceof` checks fail across them, and any state the library keeps is split in two",
+            "on Node.js 22.12 and 20.19 or later, CommonJS consumers can already `require()` an ES-module-only build without top-level `await`, which may make the second build unnecessary"
+          ]
+        }
+      ],
+      "confirmation": "- Read every `package.json` in the repository, workspace packages included. Passes if: Each declares `\"type\"` explicitly, as `\"module\"` or `\"commonjs\"`.\n- List the `.mjs` and `.cjs` files. Passes if: Each is a deliberate exception to its package's `\"type\"`, not a leftover.\n- On the Node version deployed to production, run a smoke test that loads every module of the build, lazily required ones included. Passes if: No module fails with `ERR_REQUIRE_ESM`, `ERR_REQUIRE_ASYNC_MODULE` or `ERR_MODULE_NOT_FOUND`.\n- For each library the repository publishes, run a packaging linter such as `publint` or `arethetypeswrong` against its `exports` map. Passes if: The map resolves for every format the library promises, for `import` and `require` consumers alike where both are promised. Skip this check if the repository publishes nothing.\n- Look for the decision record for the module-system choice. Passes if: A specific, named ADR or decision record documents the choice and is findable by id or link.",
+      "custom_sections": {
+        "Keeping it true": "**CI Gate** — on every PR, a check fails any `package.json` without an explicit `\"type\"`, and the module-loading smoke test runs on the production Node version (with the packaging linter, for a published library), so a dependency bump that turns ES-module-only, or a new lazily required module, fails in CI instead of at first use in production. **Scheduled Check** — a periodic query confirms the ADR log still has a findable, named entry recording which module system was chosen and why, not just that ADRs exist as a general practice.",
+        "More Information": "From the sourcerer production-readiness checklist: item `architecture-codebase.module-system-esm-or-commonjs-deliberate` in section 1, Architecture & Codebase. Import it as a proposal with `adrctl import`, choose an option, and record the decision."
+      },
+      "path": "adr-pack/madr/module-system-esm-or-commonjs-deliberate.md"
+    },
+    {
+      "number": 5,
+      "title": "Do the services and packages live in one repository, or in one repository each?",
+      "status": "proposed",
+      "date": "2026-10-08",
+      "consulted": [
+        "architect"
+      ],
+      "tags": [
+        "module-tooling",
+        "documentation"
+      ],
+      "source_uri": "urn:sourcerer:checklist-item:architecture-codebase.monorepo-vs-polyrepo-deliberate-choice",
+      "context": "Applies when the codebase spans more than one service or package.\n\nThe checklist's rule: The monorepo-versus-polyrepo choice is recorded in a specific, findable ADR naming the tradeoffs accepted.\n\nA monorepo (all services/packages in one repository) trades faster cross-cutting changes, atomic commits across package boundaries, and easier shared-tooling enforcement for a larger blast radius per change, slower CI without the right tooling, and a repository that keeps growing regardless of team boundaries. A polyrepo (one repository per service) trades the reverse: strong isolation and independent release cadence for the exact cross-service-consistency problems this checklist repeatedly calls out (shared boilerplate drifting, dependency versions diverging, edge-layer config reimplemented per service). Neither is universally correct — the choice (and a plan for the failure modes it doesn’t solve) should be a documented decision, not an accident of how the codebase happened to grow.",
+      "decision_drivers": [
+        "Priority in the production-readiness checklist: important"
+      ],
+      "considered_options": [
+        {
+          "name": "Monorepo",
+          "description": "All services and packages in one repository: faster cross-cutting changes, atomic commits across package boundaries and easier shared-tooling enforcement, for a larger blast radius per change, slower CI without the right tooling, and a repository that keeps growing regardless of team boundaries.",
+          "pros": [
+            "a change across several packages lands in one atomic commit and one review",
+            "one set of tooling, lint rules and CI configuration applies everywhere, and one lockfile keeps dependency versions consistent"
+          ],
+          "cons": [
+            "CI has to build and test only what a change affects, or it slows down as the repository grows",
+            "permissions are repository-wide, so ownership has to come from path-based rules such as code owners",
+            "a broken main branch blocks every team at once"
+          ]
+        },
+        {
+          "name": "Polyrepo",
+          "description": "One repository per service: strong isolation and an independent release cadence, at the cost of cross-service consistency (shared boilerplate drifting, dependency versions diverging, edge-layer configuration reimplemented per service).",
+          "pros": [
+            "each service's CI, permissions and release cadence are independent of every other service",
+            "a change can only break the service it is in"
+          ],
+          "cons": [
+            "a change across services needs coordinated pull requests and releases",
+            "shared boilerplate and dependency versions drift apart unless automation keeps them aligned",
+            "shared code has to be published as versioned libraries before services can use it"
+          ]
+        }
+      ],
+      "confirmation": "- Look for an ADR (per `documentation-runbooks.architecture-decision-records-adrs`) covering the monorepo-vs-polyrepo choice. Passes if: An ADR documents the choice as a deliberate decision and names the specific tradeoffs accepted.\n- Ask for that specific ADR by name or link. Passes if: The specific ADR can be named or linked. Pointing to a general ADR process does not pass.",
+      "custom_sections": {
+        "Keeping it true": "**Scheduled Check** — a periodic review re-evaluates whether the original tradeoffs still hold as the codebase and team have grown, since the right choice at 3 services and 5 engineers is not necessarily the right one at 30 and 50.",
+        "More Information": "From the sourcerer production-readiness checklist: item `architecture-codebase.monorepo-vs-polyrepo-deliberate-choice` in section 1, Architecture & Codebase. Import it as a proposal with `adrctl import`, choose an option, and record the decision."
+      },
+      "path": "adr-pack/madr/monorepo-vs-polyrepo-deliberate-choice.md"
+    },
+    {
+      "number": 6,
+      "title": "Which single package manager does the repository use, and what stops a second one being used?",
+      "status": "proposed",
+      "date": "2026-10-08",
+      "consulted": [
+        "architect"
+      ],
+      "tags": [
+        "dependency-supply-chain",
+        "ci-cd"
+      ],
+      "source_uri": "urn:sourcerer:checklist-item:architecture-codebase.single-package-manager-enforced",
+      "context": "The checklist's rule: The repository enforces exactly one package manager through tooling that runs in CI.\n\n`architecture-codebase.dependency-lockfile-committed` only guarantees that whichever lockfile exists gets installed deterministically — it doesn't prevent two developers from independently running `npm install` and `yarn install` against the same `package.json` on different days, each generating and committing their own lockfile, or a new hire following an outdated internal wiki page that names the wrong tool. Once more than one lockfile is present, whichever one CI happens to read becomes load-bearing by accident rather than decision, and the others silently drift out of date — worse, npm/yarn/pnpm can resolve the identical semver ranges in `package.json` to different transitive dependency versions, so \"which lockfile got installed this time\" can change what code actually ships. This is a tooling-consistency problem distinct from lockfile determinism, and needs its own enforcement: a `packageManager` field in `package.json` (enforced via Corepack — bundled with Node only through the 24.x line and no longer distributed from Node 25, so install it explicitly wherever it's relied on — or via npm's own `devEngines.packageManager` check), or an `only-allow`-style preinstall guard that fails immediately if the wrong CLI is used, plus a CI check that fails if more than one lockfile file is present in the repo. This choice belongs in a specific, citable ADR (or equivalent decision record) alongside the tooling enforcement above — a team that enforces one package manager via `packageManager`/Corepack but never actually recorded which one was chosen or why leaves the next engineer, or an AI agent auditing the repo, unable to tell a deliberate choice from an arbitrary default, or to find the tradeoffs that were weighed if the choice is ever revisited.",
+      "decision_drivers": [
+        "Priority in the production-readiness checklist: important",
+        "OWASP Top 10: A08:2025-Software or Data Integrity Failures"
+      ],
+      "considered_options": [
+        {
+          "name": "npm",
+          "description": "Enforced with npm's own `devEngines.packageManager` check or an `only-allow`-style preinstall guard, plus a CI check that `package-lock.json` is the only lockfile.",
+          "pros": [
+            "it ships with Node.js, so there is nothing extra to install or pin, and every Node.js CI image and tool supports it",
+            "enforcement needs no extra tool: npm's own `devEngines.packageManager` check runs before `install`, `ci` and `run`"
+          ],
+          "cons": [
+            "its flat, hoisted `node_modules` lets code import packages it never declared, which then break when a hoisted version changes",
+            "it runs dependencies' install scripts by default, so a compromised package runs code on every install unless `ignore-scripts` is set",
+            "`devEngines` is read only by npm, so it cannot stop someone running another package manager; the CI check that `package-lock.json` is the only lockfile has to do that"
+          ]
+        },
+        {
+          "name": "pnpm",
+          "description": "Pinned with the `packageManager` field (enforced via Corepack, which has to be installed explicitly from Node 25 onward) or an `only-allow`-style preinstall guard, plus a CI check that `pnpm-lock.yaml` is the only lockfile.",
+          "pros": [
+            "each package sees only the dependencies it declares, so an undeclared import fails at once instead of after a hoisting change",
+            "from pnpm 10, dependencies' install scripts run only for packages listed in `onlyBuiltDependencies`, closing a common supply-chain attack path (10.26 and later also cover git-hosted dependencies)",
+            "one content-addressable store shares each package version across projects, so installs are faster and use less disk"
+          ],
+          "cons": [
+            "it has to be installed and pinned separately, through Corepack (which Node.js stops distributing from v25) or an install step in every CI image and developer setup",
+            "tools that assume a flat `node_modules` can fail until hoisting is configured for them (a public-hoist pattern, or the hoisted node linker)"
+          ]
+        },
+        {
+          "name": "Yarn",
+          "description": "Pinned with the `packageManager` field (enforced via Corepack, which has to be installed explicitly from Node 25 onward) or an `only-allow`-style preinstall guard, plus a CI check that `yarn.lock` is the only lockfile.",
+          "pros": [
+            "its default Plug'n'Play install has no `node_modules`: packages resolve through one generated map, so an undeclared import fails at once",
+            "it can install into `node_modules` instead when a tool needs that, without changing package manager"
+          ],
+          "cons": [
+            "it has to be installed and pinned separately, through Corepack (which Node.js stops distributing from v25) or an install step in every CI image and developer setup",
+            "Plug'n'Play needs editor SDKs, and some packages need `packageExtensions` entries, before everything works",
+            "Yarn 1 (Classic) is frozen and takes only security fixes, so this means Yarn 2 or later, and a repository still on Yarn 1 has a migration first"
+          ]
+        }
+      ],
+      "confirmation": "- Inspect `package.json` for package-manager enforcement. Passes if: `package.json` declares a `packageManager` field, or equivalent enforcement exists via `devEngines.packageManager` or `only-allow`.\n- Inspect the CI config for the enforcement mechanism. Passes if: The enforcement actually runs in CI. If it relies on Corepack, CI installs Corepack explicitly, since it is not bundled from Node 25 onward.\n- List the lockfiles committed to the repository. Passes if: No more than one lockfile type is committed.\n- Look for the decision record for the package-manager choice. Passes if: A specific, named ADR or decision record documents the choice and is findable by id or link.",
+      "custom_sections": {
+        "Keeping it true": "**CI Gate** — a check on every PR fails the build if a lockfile belonging to a non-standard package manager is ever committed, or if the `packageManager` field is missing/altered. **Scheduled Check** — a periodic query confirms the ADR log still has a findable, named entry recording which package manager was chosen and why, not just that ADRs exist as a general practice.",
+        "More Information": "From the sourcerer production-readiness checklist: item `architecture-codebase.single-package-manager-enforced` in section 1, Architecture & Codebase. Import it as a proposal with `adrctl import`, choose an option, and record the decision."
+      },
+      "path": "adr-pack/madr/single-package-manager-enforced.md"
+    },
+    {
+      "number": 7,
+      "title": "How are financial amounts represented, and which rounding mode applies?",
+      "status": "proposed",
+      "date": "2026-10-08",
+      "consulted": [
+        "architect",
+        "qa-test"
+      ],
+      "tags": [
+        "business-metrics"
+      ],
+      "source_uri": "urn:sourcerer:checklist-item:architecture-codebase.money-arithmetic-uses-integer-minor-units-or-decimal-library",
+      "context": "Applies when the service computes, stores, or displays financial amounts.\n\nThe checklist's rule: Financial amounts use integer minor units or a decimal library, never floating-point `Number` arithmetic.\n\nJavaScript's `Number` type is IEEE 754 double-precision floating point, which cannot exactly represent most decimal fractions — `0.1 + 0.2` evaluates to `0.30000000000000004`, not `0.3`, and the error compounds every time a value derived this way is added, multiplied, or persisted again. A single off-by-a-fraction-of-a-cent discrepancy on one transaction looks like noise; the same bug running across every transaction for months is a books-don't-reconcile problem finance discovers at close, a customer-facing total that's visibly wrong by a cent on a receipt, or — worse — a rounding direction that consistently favors the house, which reads as fraud even when it's an honest bug. Money is represented as an integer count of the currency's minor unit (cents, not dollars) or via an arbitrary-precision decimal library (`decimal.js`, `dinero.js`, `currency.js`), never `Number` arithmetic on a fractional/dollar amount. This item is about how a financial amount is *computed and represented* once the server already has it; whether the server trusts a client-submitted amount at all is `security-posture.server-side-financial-amount-computation`'s separate concern. Which representation and rounding mode (round-half-up, banker's rounding, or a specific library's default) a codebase uses is a decision that belongs in a specific, citable ADR, not an unrecorded default — a later engineer switching libraries or \"fixing\" a rounding call site without revisiting that record is exactly how a codebase ends up with two incompatible money representations quietly disagreeing with each other by a cent.",
+      "decision_drivers": [
+        "Priority in the production-readiness checklist: important",
+        "Compliance: SOC 2 (Processing Integrity trust category)"
+      ],
+      "considered_options": [
+        {
+          "name": "Integer minor units",
+          "description": "Amounts are an integer count of the currency's minor unit (cents, not dollars) everywhere. The rounding mode (for example round-half-up or banker's rounding) is recorded, and applied wherever a fraction of a minor unit arises.",
+          "pros": [
+            "integer arithmetic is exact and needs no dependency",
+            "amounts store in integer database columns and survive JSON without precision loss"
+          ],
+          "cons": [
+            "currencies have different minor units (0 decimal places for JPY, 3 for KWD), so the exponent has to travel with each amount",
+            "rates, tax and currency conversion produce fractions of a minor unit, so every such step needs an explicit rounding call",
+            "amounts above `Number.MAX_SAFE_INTEGER` minor units need `BigInt`"
+          ]
+        },
+        {
+          "name": "One arbitrary-precision decimal library",
+          "description": "A single named library (such as `decimal.js`, `dinero.js` or `currency.js`) represents every amount, never mixed with raw floats across services. The rounding mode, or the library's default, is recorded.",
+          "pros": [
+            "rates, tax and currency conversion keep their full precision until the one point where they are rounded",
+            "rounding modes are built into the library, so the recorded mode is applied the same way everywhere"
+          ],
+          "cons": [
+            "every money path depends on the library, and its values must cross JSON, the database and service boundaries as strings or a decimal column type, never as a `Number`",
+            "decimal arithmetic is slower than integer arithmetic on hot paths",
+            "a second library or a raw float creeping in reintroduces the bug, so the choice needs enforcing in review or lint"
+          ]
+        }
+      ],
+      "confirmation": "- Grep for arithmetic operators (`+`, `-`, `*`, `/`) applied directly to a currency field/variable stored as a JS `Number` with a fractional/dollar value. Passes if: Zero hits. Each hit is a candidate bug.\n- Survey every code path that computes, stores, or displays a financial amount. Passes if: A single representation (integer minor units, or one specific named decimal library) is used everywhere, with no mix of raw floats and a decimal library across services.\n- Run the actual money-arithmetic path against an IEEE-754-adversarial input pair (values that sum to `0.30000000000000004` in raw floating point). Passes if: The result is exact.\n- Look for the decision record and compare it against the code. Passes if: A specific, named ADR documents the chosen representation and rounding mode, and the code enforces what it states.",
+      "custom_sections": {
+        "Keeping it true": "**CI Gate** — money values use a branded/nominal type (or a `Money`/decimal-library wrapper class with no public arithmetic on raw `number`) so that accidental floating-point arithmetic on a financial amount is a type error, caught by the same `tsc --noEmit` gate as the rest of the codebase's type safety — not a runtime bug discovered later. **Scheduled Check** — a periodic reconciliation job sums individual transaction amounts and compares the total against an independent ledger/accounting total (or a fixed-point recomputation of the same period), flagging any drift beyond a defined tolerance, since a systemic rounding bug shows up here even if it slipped past code review and every individual transaction looks fine in isolation; the same cadence also confirms the ADR for the chosen representation/rounding mode still has a findable, named entry and still matches what's actually enforced in code.",
+        "More Information": "From the sourcerer production-readiness checklist: item `architecture-codebase.money-arithmetic-uses-integer-minor-units-or-decimal-library` in section 1, Architecture & Codebase. Import it as a proposal with `adrctl import`, choose an option, and record the decision."
+      },
+      "path": "adr-pack/madr/money-arithmetic-uses-integer-minor-units-or-decimal-library.md"
+    },
+    {
+      "number": 8,
+      "title": "Which roles and account types must use phishing-resistant MFA?",
+      "status": "proposed",
+      "date": "2026-10-08",
+      "consulted": [
+        "security-infosec",
+        "compliance-auditor"
+      ],
+      "tags": [
+        "auth-authorization"
+      ],
+      "source_uri": "urn:sourcerer:checklist-item:authentication-authorization.mfa-required-for-privileged-roles",
+      "context": "Applies when the service has interactive user accounts with privileged or administrative roles.\n\nThe checklist's rule: Privileged roles require phishing-resistant MFA, with enrollment enforced before any privileged capability can be used.\n\nA privileged role is exactly the account an attacker most wants to reach, and a leaked or phished password alone is often all it takes to get there if nothing else stands in the way — MFA is the control that still holds after the password itself is compromised — provided it's phishing-resistant: adversary-in-the-middle phishing kits relay SMS codes, TOTP codes, and push approvals in real time, so privileged roles should use WebAuthn/passkeys or hardware security keys rather than a code a user can be tricked into typing into the wrong page. MFA doesn’t need to be required for every user on day one to be worth having — but for any role with access to refunds, financial data, user bans, or configuration changes, it should be non-optional, and enrollment should be enforced the first time an account is granted such a role (not offered as a skippable setting the user might never revisit). A privileged role with an unenrolled account should be blocked from using that role’s capabilities until MFA enrollment completes. Exactly which roles and account types fall under \"non-optional\" — every account, or only a named subset (admin, finance, support-with-refund-access) — is itself a decision that belongs in a specific, citable ADR, not an assumption baked silently into whichever roles happen to be hardcoded in the enrollment-enforcement check today; a role added later without revisiting that record is exactly how a genuinely privileged role ends up quietly outside MFA's scope. Credentials with no interactive login (an admin API token, a CLI service credential) cannot carry MFA; their scoping and revocation are covered by `authentication-authorization.scoped-hashed-revocable-api-keys` instead.",
+      "decision_drivers": [
+        "Priority in the production-readiness checklist: critical",
+        "Regulatory driver: PCI-DSS",
+        "OWASP Top 10: A07:2025-Authentication Failures",
+        "Compliance: SOC 2 CC6.1",
+        "Compliance: PCI-DSS 8.4.1",
+        "Compliance: PCI-DSS 8.4.2"
+      ],
+      "considered_options": [
+        {
+          "name": "Every interactive account",
+          "description": "Every account must enroll in MFA, and privileged roles accept only phishing-resistant factors (WebAuthn/passkeys or hardware security keys), not SMS or TOTP alone.",
+          "pros": [
+            "there is no gap when an account is granted a privileged role later, because it is already enrolled",
+            "ordinary accounts, and the user data they reach, are also protected from password-only takeover"
+          ],
+          "cons": [
+            "every user faces enrollment, and support handles lost devices and recovery for all of them",
+            "account recovery becomes the weakest path, so it needs the same scrutiny as sign-in"
+          ]
+        },
+        {
+          "name": "A named set of privileged roles",
+          "description": "Only the roles the record names (for example admin, finance, support with refund access) require phishing-resistant MFA, with enrollment enforced when the role is granted. The enforcement check must list exactly those roles, so a role added later is reviewed against the record.",
+          "pros": [
+            "enrollment friction and support cost fall only where the risk is concentrated",
+            "the record and the enforcement check list the same roles, so the scope is explicit"
+          ],
+          "cons": [
+            "a role added later is outside the scope until someone revisits the record",
+            "ordinary accounts stay open to password-only takeover, which matters if they can escalate or reach sensitive data"
+          ]
+        }
+      ],
+      "confirmation": "- Grant a privileged role to a test account with no MFA enrolled, then attempt a privileged capability. Passes if: The account is required to enroll before it can exercise any privileged capability, not merely encouraged to.\n- Inspect the factors accepted for privileged roles. Passes if: Only phishing-resistant factors (WebAuthn/passkeys or hardware keys) are accepted, not SMS or TOTP alone.\n- Locate the specific, named ADR (or equivalent recorded decision) that enumerates which roles/account types require MFA. Passes if: Such a record exists and names the roles explicitly.\n- Compare the role list enforced by the enrollment-enforcement code against the ADR's list. Passes if: The lists match exactly, with no superset or subset.",
+      "custom_sections": {
+        "Keeping it true": "**Runtime Metric + Alert** — track the count of privileged-role accounts without completed MFA enrollment; this should be zero in steady state, so any non-zero reading is an alertable gap, not a dashboard curiosity. **Scheduled Check** — a periodic query confirms the ADR defining MFA-required roles still has a findable, named entry, and diffs the actual enforced role list against what the ADR specifies — flagging drift in either direction, a role added to the enforcement check without updating the record, or a role named in the ADR the enforcement check no longer actually covers.",
+        "More Information": "From the sourcerer production-readiness checklist: item `authentication-authorization.mfa-required-for-privileged-roles` in section 2, Authentication & Authorization. Import it as a proposal with `adrctl import`, choose an option, and record the decision."
+      },
+      "path": "adr-pack/madr/mfa-required-for-privileged-roles.md"
+    },
+    {
+      "number": 9,
+      "title": "Which tenant isolation model does the service use, and what enforces it on every query?",
+      "status": "proposed",
+      "date": "2026-10-08",
+      "consulted": [
+        "security-infosec",
+        "compliance-auditor",
+        "privacy-dpo",
+        "architect"
+      ],
+      "tags": [
+        "data-privacy",
+        "auth-authorization",
+        "documentation",
+        "database"
+      ],
+      "source_uri": "urn:sourcerer:checklist-item:security-posture.multi-tenant-data-isolation-verified",
+      "context": "Applies when the service is multi-tenant.\n\nThe checklist's rule: No tenant can read or write another tenant's data, as proven by active cross-tenant access tests.\n\nShared-schema (a `tenant_id` column filtering every query), schema-per-tenant, and database-per-tenant each trade isolation strength against operational cost and complexity differently, and the choice should be explicit rather than defaulted into. Whichever model is chosen, the failure mode that matters most is the same: a query that's supposed to be scoped to one tenant but isn't — a forgotten `WHERE tenant_id = ?`, an ORM default scope that doesn't apply to a raw query, a cache key missing the tenant dimension — silently returning or writing another tenant's data. This is a more severe failure than most security bugs this checklist covers, since it's a direct breach of the specific promise a multi-tenant product makes to every customer simultaneously, and it's easy for it to go undetected in normal testing since everything still 'looks like it's working' from the perspective of whichever tenant's test account happened to be used. That choice belongs in a specific, citable ADR too — the isolation model is exactly the kind of decision `documentation-runbooks.architecture-decision-records-adrs` requires be traceable to a named record, not just \"the team discussed it once.\" A test suite that tries the specific cross-tenant attack catches a bug only if that suite's coverage happens to include the code path where it was introduced — a genuinely blanket, structural mechanism is the stronger defense, since it doesn't depend on a human remembering to write a new test for a new query. For shared-schema Postgres specifically, Row-Level Security (RLS) policies (`ALTER TABLE ... ENABLE ROW LEVEL SECURITY`, a `CREATE POLICY` scoping every row to the session's tenant context) enforce isolation at the database itself, independent of whether the application code remembers a `WHERE tenant_id = ?` clause — even a raw, hand-written query that forgot the filter is still scoped correctly, since the database, not the application, is what's enforcing it — with two traps that silently disable it. RLS doesn't apply to the table's owner unless the table also has `FORCE ROW LEVEL SECURITY`, and never applies to superuser or `BYPASSRLS` roles, so an application that connects as the migration/owner role gets no protection at all while `relrowsecurity` still reads true. And the tenant context has to be scoped to a transaction (`SET LOCAL`, or `set_config(..., true)`): a plain `SET` on a pooled connection carries the previous request's tenant into the next request that borrows that connection. Where RLS isn't available (a database that doesn't support it, or a schema/database-per-tenant model instead), the equivalent blanket-coverage pattern is centralizing all data access through one data-access layer that reads the current tenant from request-scoped context (Node's `AsyncLocalStorage`, set once at the top of the request) and applies it automatically — this doesn't eliminate the risk of a bypass entirely (a raw query issued outside that layer still isn't protected), but it narrows where a mistake can even be made to one reviewable chokepoint instead of every individual query site in the codebase. Isolation also depends on where each request's tenant comes from. If any ingress (an API, an ingest or telemetry endpoint, a message consumer) takes the tenant from a value the sender controls, such as the `Host` header, a subdomain, a path segment, or a body field, without checking it against an authenticated credential, then every query can be scoped perfectly and still serve or store the wrong tenant's data, because the attacker chose the scope. Stores without row-level security (an analytics database, object storage, a search index, a cache) need the same blanket coverage from somewhere else: the centralized data-access layer, a per-tenant credential or key prefix, or the store's own row policy where it has one.",
+      "decision_drivers": [
+        "Priority in the production-readiness checklist: critical",
+        "OWASP Top 10: A01:2025-Broken Access Control",
+        "Compliance: SOC 2 CC6.1",
+        "Compliance: ISO 27001 A.8.3 (information access restriction)"
+      ],
+      "considered_options": [
+        {
+          "name": "Shared schema with a `tenant_id` column",
+          "description": "The least isolation and least operational cost of the three: every query must be scoped. On Postgres, Row-Level Security policies enforce the scope in the database itself (with `FORCE ROW LEVEL SECURITY`, an application role that is neither the owner nor `BYPASSRLS`, and transaction-scoped tenant context); elsewhere, one centralized data-access layer applies the tenant from request-scoped context.",
+          "pros": [
+            "the lowest cost: one schema, one migration, one connection pool, and many small tenants are cheap",
+            "Row-Level Security can enforce the scope in the database itself, independent of application code"
+          ],
+          "cons": [
+            "one unscoped query, raw SQL or cache key leaks data across every tenant at once",
+            "one tenant's heavy load affects every other tenant",
+            "exporting, restoring or deleting one tenant is a filtered operation across shared tables"
+          ]
+        },
+        {
+          "name": "Schema per tenant",
+          "description": "Each tenant's data in its own schema: stronger isolation than a shared schema, at more operational cost and complexity. The tenant's schema is selected in one centralized place, from an authenticated credential.",
+          "pros": [
+            "a query cannot reach another tenant's tables without naming its schema",
+            "one tenant can be exported, restored or dropped on its own"
+          ],
+          "cons": [
+            "every migration runs once per schema, and thousands of schemas strain the database catalog",
+            "pooled connections must set the tenant schema on every checkout, or a stale setting serves the wrong tenant"
+          ]
+        },
+        {
+          "name": "Database per tenant",
+          "description": "The strongest isolation of the three, at the most operational cost and complexity. The database is selected from an authenticated credential, never from a value the sender controls.",
+          "pros": [
+            "the strongest isolation: a tenant can have its own region, encryption keys, backups and capacity",
+            "one tenant's load or outage stays with that tenant"
+          ],
+          "cons": [
+            "cost and operational work grow with every tenant, including migrations across every database",
+            "reporting across tenants needs a separate pipeline",
+            "connection counts grow with the number of tenants"
+          ]
+        }
+      ],
+      "confirmation": "- For a sample of data-access code paths, inspect every query that reads or writes tenant-scoped data. Passes if: Every query is explicitly filtered by tenant identity, not reliant on an ORM default that a raw query or new code path could bypass.\n- Run a test that attempts to access one tenant's data using another tenant's authenticated session. Passes if: The access is rejected.\n- At every ingress (HTTP APIs, ingest or telemetry endpoints, message consumers, scheduled jobs), trace how the tenant for each request or message is determined. Passes if: It comes from an authenticated credential or server-side state. A client-controlled value such as the `Host` header, a subdomain, or a body field only selects a tenant the credential is then checked against.\n- Locate the documentation of the isolation-model choice. Passes if: A specific, named ADR or decision record documents the choice.\n- Where Postgres holds tenant-scoped data, check for RLS on every tenant-scoped table: policies enabled and forced (`relforcerowsecurity`), the app's role neither table owner nor `BYPASSRLS`, and tenant context set with `SET LOCAL` in each transaction. Passes if: All these conditions hold, or a single centralized data-access layer is required for every query.\n- If neither structural mechanism from the RLS check exists, read the ADR. Passes if: The ADR explicitly states that verification rests entirely on the cross-tenant test suite's coverage completeness.\n- For every tenant-scoped store without RLS (an analytics database, object storage, a search index, a cache), inspect how reads and writes are scoped. Passes if: Every access goes through the centralized data-access layer, a per-tenant credential or key prefix, or the store's own row policy.",
+      "custom_sections": {
+        "Keeping it true": "**CI Gate** — an automated cross-tenant-isolation test suite runs on every PR that touches data-access code, attempting the specific failure mode (tenant A's session reading tenant B's data, and a request to each ingress that names another tenant through a client-controlled value) and failing the build if it ever succeeds. **Scheduled Check** — a periodic query confirms the ADR log still has a findable, named entry for the multi-tenancy isolation-model decision, not just that ADRs exist as a general practice. **Runtime Enforcement** — where Postgres Row-Level Security (or an equivalent database-native mechanism) is the chosen isolation layer, tenant scoping is enforced by the database itself for every query, including one that bypasses the application's own data-access layer entirely — a control that holds even if a future code change reintroduces the exact bug the CI test suite above exists to catch.",
+        "More Information": "From the sourcerer production-readiness checklist: item `security-posture.multi-tenant-data-isolation-verified` in section 4, Security Posture. Import it as a proposal with `adrctl import`, choose an option, and record the decision."
+      },
+      "path": "adr-pack/madr/multi-tenant-data-isolation-verified.md"
+    },
+    {
+      "number": 10,
+      "title": "Do internal service-to-service calls authenticate both sides with mutual TLS, or only the server with one-way TLS?",
+      "status": "proposed",
+      "date": "2026-10-08",
+      "consulted": [
+        "security-infosec",
+        "architect"
+      ],
+      "tags": [
+        "tls-crypto",
+        "networking"
+      ],
+      "source_uri": "urn:sourcerer:checklist-item:security-posture.mutual-tls-for-internal-service-identity",
+      "context": "Applies when the service makes internal service-to-service calls, typically via a service mesh.\n\nThe checklist's rule: Internal service-to-service calls authenticate both sides with mutual TLS, or a citable ADR records the one-way TLS decision.\n\nOne-way internal TLS (`security-posture.tls-everywhere-internally-not-just-at-the-edge`) encrypts traffic between services but only proves the server's identity to the client — it does nothing to stop another workload on the same network from calling a service and being treated as legitimate, since the server never verifies who's calling it. Mutual TLS (mTLS) has both sides present and verify a certificate, giving every internal call cryptographic proof of which service is actually calling, not just network-level trust. Implementing this per-service (issuing and rotating certificates in application code) is enough overhead that most teams adopt it via a service mesh (Istio, Linkerd, Consul Connect) that handles certificate issuance, rotation, and enforcement transparently via a sidecar — evaluate that operational complexity against the actual threat this closes (a compromised or rogue workload on the internal network impersonating a legitimate caller) rather than adopting a mesh reflexively or dismissing mTLS as unnecessary without weighing the tradeoff.",
+      "decision_drivers": [
+        "Priority in the production-readiness checklist: important",
+        "OWASP Top 10: A04:2025-Cryptographic Failures"
+      ],
+      "considered_options": [
+        {
+          "name": "Mutual TLS through a service mesh",
+          "description": "A mesh (Istio, Linkerd, Consul Connect) issues, rotates and enforces certificates in a sidecar, so every internal call proves which service is calling. The cost is the operational complexity of running the mesh.",
+          "pros": [
+            "certificates are issued and rotated automatically, so they can be short-lived",
+            "the same identity and policy apply to every service whatever its language, and policies can authorize by calling service"
+          ],
+          "cons": [
+            "the mesh is another system to run and upgrade, and proxies add latency and resource use",
+            "connection problems are harder to debug, because the proxy sits between the application and the network"
+          ]
+        },
+        {
+          "name": "Mutual TLS in application code",
+          "description": "Each service presents and verifies certificates itself, which means issuing and rotating certificates in application code: enough overhead that most teams adopt a mesh instead.",
+          "pros": [
+            "no mesh to run, and it works wherever the services run",
+            "each service sees the caller's certificate itself and can authorize on it"
+          ],
+          "cons": [
+            "every service has to load, verify and rotate certificates itself (in Node, `requestCert`, `rejectUnauthorized` and `server.setSecureContext()`), in every language the services use",
+            "one service that skips verification silently weakens the whole scheme"
+          ]
+        },
+        {
+          "name": "One-way TLS, with a recorded rationale",
+          "description": "Encrypts traffic but proves only the server's identity, so another workload on the network can call a service and be treated as legitimate. The record says whether other workloads share the network, whether services authorize based on the caller's identity, and whether a compliance requirement mandates authenticated service identity.",
+          "pros": [
+            "the simplest setup: certificates only on servers, and traffic is still encrypted"
+          ],
+          "cons": [
+            "any workload that can reach the network can call a service and be treated as legitimate",
+            "the caller's identity has to come from somewhere else, such as a token each service validates",
+            "a compliance requirement for authenticated service identity is not met"
+          ]
+        }
+      ],
+      "confirmation": "- Determine whether internal service-to-service calls use one-way TLS (encryption only) or mutual TLS (encryption plus service identity verification). Passes if: The mode is identified; if mutual TLS, the item passes.\n- If one-way TLS only, look for evidence the choice was deliberately weighed against mutual TLS. Passes if: A decision record shows mutual TLS was considered and rejected with a rationale.\n- If one-way TLS only, locate the documenting ADR. Passes if: A specific, citable ADR documents the gap.\n- If one-way TLS only, read the ADR against the three decision criteria. Passes if: The ADR addresses whether other workloads share the network, whether services authorize based on the caller's identity, and whether a compliance requirement mandates authenticated service identity.",
+      "custom_sections": {
+        "Keeping it true": "**Scheduled Check** — where mTLS is in use, a periodic check confirms certificate rotation is actually happening automatically and a call presenting no certificate or an expired one is genuinely rejected, not silently allowed through a misconfigured mesh policy.",
+        "More Information": "From the sourcerer production-readiness checklist: item `security-posture.mutual-tls-for-internal-service-identity` in section 4, Security Posture. Import it as a proposal with `adrctl import`, choose an option, and record the decision."
+      },
+      "path": "adr-pack/madr/mutual-tls-for-internal-service-identity.md"
+    },
+    {
+      "number": 11,
+      "title": "How does each service use every allocated CPU core: more single-process replicas, or several worker processes inside each container?",
+      "status": "proposed",
+      "date": "2026-10-08",
+      "consulted": [
+        "architect",
+        "sre-oncall"
+      ],
+      "tags": [
+        "cpu-performance",
+        "deployment-release"
+      ],
+      "source_uri": "urn:sourcerer:checklist-item:performance-scalability.multi-core-utilization",
+      "context": "The checklist's rule: Request handling runs across every allocated CPU core rather than in one Node process on a single core.\n\nNode runs JavaScript on a single thread — GC, the compiler, and the libuv threadpool do use other cores, but one process's request-handling JavaScript can only ever use one core, so running exactly one Node process on a multi-core machine leaves the other cores completely idle while that single process becomes the bottleneck under real load, long before the machine's actual capacity is exhausted. Use PM2 in cluster mode, Node's `cluster` module, or (preferred at scale) multiple container replicas orchestrated by Kubernetes/ECS; `worker_threads` suit offloading CPU-heavy work, not scaling request handling (Node's own docs note they don't help much with I/O-bound work). In `cluster` mode (or a process manager's cluster mode, e.g. PM2), the primary has to coordinate shutdown explicitly: on `SIGTERM` it should disconnect every worker so each drains its in-flight requests within the grace period (see `architecture-codebase.graceful-shutdown`) — and if the primary itself dies, its workers exit with it, dropping every in-flight request across all of them at once. Size the worker count to the CPU actually allocated to the container rather than the host — `os.cpus()` reports the host's cores — and prefer `os.availableParallelism()` over `os.cpus().length`. Which of the two a service uses (more single-process replicas, or several worker processes inside each container) belongs in a specific, citable ADR (or equivalent decision record), because memory sizing, health checks and shutdown work differently in each: with workers inside a container, each worker's heap limit (`--max-old-space-size`) has to fit its share of the container's memory limit, or one worker's growth gets the whole container killed.",
+      "decision_drivers": [
+        "Priority in the production-readiness checklist: critical"
+      ],
+      "considered_options": [
+        {
+          "name": "Single-process replicas",
+          "description": "Each container runs one Node.js process, and the orchestrator runs enough replicas to use the CPU the service is allocated.",
+          "pros": [
+            "the orchestrator already restarts, health-checks and scales each process, so there's no in-container supervisor to get wrong",
+            "each process has the container's whole memory limit, so heap sizing is one number per container"
+          ],
+          "cons": [
+            "what every process holds (the runtime, connection pools, in-memory caches) is paid once per replica, so memory use and database connections grow with the replica count",
+            "in-memory caches aren't shared between replicas"
+          ]
+        },
+        {
+          "name": "Worker processes inside each container",
+          "description": "A primary process (Node's `cluster` module, or a process manager's cluster mode) forks one worker per allocated core and coordinates their shutdown.",
+          "pros": [
+            "fewer, larger containers to schedule, with the workers sharing one listening port through the primary",
+            "a crashed worker is replaced in-process by the primary, without the orchestrator scheduling a new container"
+          ],
+          "cons": [
+            "the container's memory limit is shared: each worker's `--max-old-space-size` has to fit its share, or one worker's growth gets the whole container killed",
+            "if the primary dies, every worker exits with it, dropping all their in-flight requests at once",
+            "health checks reach whichever worker accepts the connection, so one hung worker can go unnoticed while the others answer"
+          ]
+        }
+      ],
+      "confirmation": "- Apply load high enough that a single process would reach at least 80% of one core, using a single-process baseline run to find that level. Passes if: The load test runs at or above that level (or a documented, reviewed alternative load level).\n- Observe per-core and per-process CPU usage across the allocated cores during the load. Passes if: CPU is spread across the allocated cores; no single process is pinned near 100% while other cores idle.\n- Inspect the deployment configuration against the recorded choice. Passes if: With replicas, each container runs one process and the replicas cover the allocated CPU; with workers, the worker count comes from `os.availableParallelism()` and each worker's `--max-old-space-size` fits its share of the container's memory limit.\n- Look for the decision record for how the service uses every CPU core. Passes if: A specific, named ADR or decision record documents the choice and is findable by id or link.",
+      "custom_sections": {
+        "Keeping it true": "**Runtime Metric + Alert** — per-core CPU utilization and replica-count metrics, alerting on imbalance or on replica count dropping below the configured minimum. **Scheduled Check** — a periodic query confirms the ADR log still has a findable, named entry recording which approach was chosen and why, not just that ADRs exist as a general practice.",
+        "More Information": "From the sourcerer production-readiness checklist: item `performance-scalability.multi-core-utilization` in section 6, Performance & Scalability. Import it as a proposal with `adrctl import`, choose an option, and record the decision."
+      },
+      "path": "adr-pack/madr/multi-core-utilization.md"
+    },
+    {
+      "number": 12,
+      "title": "How are services instrumented for tracing: with the OpenTelemetry SDK, a tracing vendor's own agent, or tracing built into the Node.js runtime?",
+      "status": "proposed",
+      "date": "2026-10-08",
+      "consulted": [
+        "sre-oncall",
+        "architect"
+      ],
+      "tags": [
+        "observability-metrics-tracing"
+      ],
+      "source_uri": "urn:sourcerer:checklist-item:observability-monitoring-logging-alerting.apm-distributed-tracing",
+      "context": "The checklist's rule: Distributed traces let an engineer drill from a slow endpoint to the specific slow span and pivot to the same request's logs and metrics.\n\nWhen a request spans multiple services, each service's own logs and metrics only show that its own piece ran fast — with nothing connecting the dots across services, the actual bottleneck (a slow downstream call, an N+1 query three hops away) is invisible unless someone manually stitches together timestamps from every service involved by hand. Traces request latency end-to-end, identifies slow DB queries/N+1 patterns, ties traces back to logs and metrics. In Node, instrumentation libraries work by patching modules as they load, so they have to be registered before the application's own modules: a preload such as `--require` for CommonJS, or `--import` with a loader hook for ES modules, which OpenTelemetry's Node instrumentation still marks experimental. A service that skips the preload, or bundles the modules it should patch, runs with no spans and no error while the tracing pipeline as a whole looks alive. Which approach the services use (the vendor-neutral OpenTelemetry SDK, a tracing vendor's own agent, or tracing built into the Node.js runtime distribution) is hard to reverse once spans, context propagation and custom attributes are wired through every service, so it belongs in a specific, citable ADR (or equivalent decision record), not an accident of which service was instrumented first.",
+      "decision_drivers": [
+        "Priority in the production-readiness checklist: important"
+      ],
+      "considered_options": [
+        {
+          "name": "The OpenTelemetry SDK",
+          "description": "The vendor-neutral OpenTelemetry API, SDK and instrumentation libraries, exporting over OTLP to whichever backend the team runs, often through a collector.",
+          "pros": [
+            "the backend can change by reconfiguring the exporter or collector, without touching instrumentation code",
+            "one API and one context-propagation format across services and languages"
+          ],
+          "cons": [
+            "it's assembled from parts (SDK, instrumentation libraries, exporter, often a collector), and instrumentation libraries vary in maturity",
+            "instrumentation has to be registered before the modules it patches load, and ES modules need a loader hook that OpenTelemetry marks experimental"
+          ]
+        },
+        {
+          "name": "A tracing vendor's agent",
+          "description": "The vendor's own Node.js agent, loaded at startup, instrumenting libraries automatically and reporting to that vendor's backend.",
+          "pros": [
+            "the least setup: one package loaded at startup, with automatic instrumentation and a matching backend",
+            "the vendor maintains instrumentation for the libraries it covers"
+          ],
+          "cons": [
+            "custom spans and attributes written against the vendor's API tie the code to that vendor, so switching means re-instrumenting",
+            "the agent has to support a new Node.js major before services can upgrade to it"
+          ]
+        },
+        {
+          "name": "Tracing built into the Node.js runtime",
+          "description": "A Node.js runtime distribution that records spans itself, with no instrumentation package to preload, and exports them to a tracing backend.",
+          "pros": [
+            "no preload or module ordering to get wrong: spans come from the runtime itself",
+            "nothing to add to application code for the operations the runtime covers"
+          ],
+          "cons": [
+            "it covers only the operations the runtime instruments itself, so database and queue spans still need instrumentation libraries",
+            "tracing is tied to running that runtime distribution in every service"
+          ]
+        }
+      ],
+      "confirmation": "- Pick a slow endpoint from a dashboard and open its trace. Passes if: You can drill from the trace into the specific slow span, down to an identifiable slow DB query or N+1 pattern, not a generic service-level span.\n- From that same trace, follow links to the logs and metrics for the same request. Passes if: A working trace-to-log and trace-to-metric link exists, for example via a shared trace ID.\n- Inspect each service's start command (or `NODE_OPTIONS`) for its instrumentation setup. Passes if: Instrumentation is registered before the application's own modules load, through a `--require` or `--import` preload, and the modules it patches aren't bundled.\n- Query the trace backend for recent spans from each service. Passes if: Every service has produced spans recently; none has dropped out of traces while the pipeline as a whole still reports.\n- Look for the decision record for the instrumentation approach. Passes if: A specific, named ADR or decision record documents the choice and is findable by id or link.",
+      "custom_sections": {
+        "Keeping it true": "**Runtime Metric + Alert** — alert if trace volume drops to near-zero unexpectedly, overall or for any one service; a broken tracing pipeline is worse than none, because dashboards look \"healthy\" with no data, and a service that lost its instrumentation preload drops out silently while the others keep reporting. **Scheduled Check** — a periodic query confirms the ADR log still has a findable, named entry recording which instrumentation approach was chosen and why, not just that ADRs exist as a general practice.",
+        "More Information": "From the sourcerer production-readiness checklist: item `observability-monitoring-logging-alerting.apm-distributed-tracing` in section 10, Observability: Monitoring, Logging & Alerting. Import it as a proposal with `adrctl import`, choose an option, and record the decision."
+      },
+      "path": "adr-pack/madr/apm-distributed-tracing.md"
+    },
+    {
+      "number": 13,
+      "title": "What support backs the Node.js runtime in production, and how is it reached?",
+      "status": "proposed",
+      "date": "2026-10-08",
+      "consulted": [
+        "sre-oncall",
+        "architect"
+      ],
+      "tags": [
+        "vendor-management",
+        "deployment-release"
+      ],
+      "source_uri": "urn:sourcerer:checklist-item:vendor-support-escalation-matrix.node-js-runtime-support-vendor-identified",
+      "context": "The checklist's rule: The Node.js runtime support vendor, contract ID, contact channel, and SLA are documented alongside a dated record of why that choice was made.\n\nDocument whether the runtime is on community LTS support only, or backed by a paid commercial support contract (from a commercial Node.js support vendor) — including the exact contact channel (support portal URL, email, phone, dedicated Slack Connect channel), account/contract ID, and guaranteed SLA response time. \"We're on our own once this version hits EOL\" should be a known, deliberate decision, not something discovered mid-incident.",
+      "decision_drivers": [
+        "Priority in the production-readiness checklist: critical"
+      ],
+      "considered_options": [
+        {
+          "name": "Community LTS only",
+          "description": "No paid contract. The team relies on the community LTS releases, and has decided deliberately what happens once a version reaches end of life, rather than discovering it mid-incident.",
+          "pros": [
+            "no cost, and LTS lines receive security fixes on a published schedule"
+          ],
+          "cons": [
+            "there is no guaranteed response time: help during an incident comes through public channels",
+            "after end of life there are no fixes at all, so upgrades have to be planned against the published dates"
+          ]
+        },
+        {
+          "name": "A commercial Node.js support contract",
+          "description": "A paid contract from a commercial Node.js support vendor, documented with its contact channel (support portal, email, phone or shared chat channel), account or contract ID, and guaranteed SLA response time, and linked from the incident-response runbook.",
+          "pros": [
+            "a guaranteed response time and a named escalation path when the runtime itself is the problem",
+            "some contracts include security fixes for release lines past end of life, which buys time for an upgrade"
+          ],
+          "cons": [
+            "it costs money, and the contract, contact channel and ID have to be kept current in the runbook",
+            "it does not remove the need to upgrade"
+          ]
+        }
+      ],
+      "confirmation": "- Inspect the incident-response runbook for the Node.js runtime support entry. Passes if: The runtime support vendor (or an explicit community-LTS-only statement), contract ID, contact channel, and SLA response time are documented and linked from the incident-response runbook.\n- Locate the record of the runtime support decision itself. Passes if: An ADR entry, or a clearly dated section of the runbook, names the decision and its rationale. Current vendor contact information with no record of when or why that vendor was chosen fails.",
+      "custom_sections": {
+        "Keeping it true": "**Scheduled Check** — periodic verification that the support contract is still active (not lapsed at renewal) and that the named contact/channel still works.",
+        "More Information": "From the sourcerer production-readiness checklist: item `vendor-support-escalation-matrix.node-js-runtime-support-vendor-identified` in section 15, Vendor Support & Escalation Matrix. Import it as a proposal with `adrctl import`, choose an option, and record the decision."
+      },
+      "path": "adr-pack/madr/node-js-runtime-support-vendor-identified.md"
+    },
+    {
+      "number": 14,
+      "title": "How does the team record architectural decisions so each one is findable by id or link?",
+      "status": "proposed",
+      "date": "2026-10-08",
+      "consulted": [
+        "architect"
+      ],
+      "tags": [
+        "documentation"
+      ],
+      "source_uri": "urn:sourcerer:checklist-item:documentation-runbooks.architecture-decision-records-adrs",
+      "context": "The checklist's rule: Every major architectural choice, including each deliberate choice this checklist flags, resolves to a findable, named ADR.\n\nA decision with no recorded reasoning is a decision the next person has to either blindly preserve out of fear of breaking something they don't understand, or blindly reverse without knowing what tradeoff they're giving up — either way, the actual reasoning that justified the original choice is gone the moment the people who made it leave or forget. ADRs exist for consequential, hard-to-reverse decisions, so the \"why\" survives past the people who made the call. Several other items in this checklist explicitly call out a choice as deliberate — package manager selection, monorepo vs. polyrepo, relying on Node’s native TypeScript execution, the multi-tenant data isolation model, one-way vs. mutual TLS, which Node.js support tier to run on, how services are instrumented for tracing and use every CPU core, which native addons may enter the dependency tree, ES modules vs. CommonJS — and each one requires being traceable to a *specific*, named ADR, not just covered by a general practice of writing ADRs for \"major\" decisions. A repo that writes ADRs for some architectural choices but has no findable record for these specific ones has the form of decision-tracking without the substance: a human or an AI agent auditing the codebase later can’t actually answer \"why did we choose this\" by looking anything up.",
+      "decision_drivers": [
+        "Priority in the production-readiness checklist: important"
+      ],
+      "considered_options": [
+        {
+          "name": "ADRs in each repository",
+          "description": "Decision records live next to the code they govern (for example MADR files in `docs/decisions`). A decision that spans several repositories has no single home.",
+          "pros": [
+            "a decision and the code it governs land in the same pull request and review",
+            "plain files in `docs/decisions` work with standard ADR tools and need no extra access"
+          ],
+          "cons": [
+            "a decision spanning several repositories has no single home, so it is duplicated or missing",
+            "seeing every decision across the organization means visiting every repository"
+          ]
+        },
+        {
+          "name": "A shared decision repository",
+          "description": "One repository of decision records that every code repository points to: a decision spanning repositories is recorded once, but a decision and its implementation land in different pull requests.",
+          "pros": [
+            "a decision spanning repositories is recorded once, with one numbering and one review process",
+            "every code repository can point to the same decisions"
+          ],
+          "cons": [
+            "a decision and its implementation land in different pull requests, so they can drift apart",
+            "each code repository needs configuration or tooling to find the decisions that govern it"
+          ]
+        },
+        {
+          "name": "A wiki or document system",
+          "description": "Easy for anyone to edit; whether each decision is findable by id or link, and whether its history is kept, depends on the tool and on discipline.",
+          "pros": [
+            "anyone can write and comment, including people outside engineering"
+          ],
+          "cons": [
+            "there is no review gate by default, and stable ids, status and history depend on the tool and on discipline",
+            "agents and CI can read the decisions only through that tool's API"
+          ]
+        }
+      ],
+      "confirmation": "- Search the ADR log for the major architectural choices (database, auth strategy, messaging). Passes if: An ADR exists for each of the three choices.\n- List every checklist item framed as a deliberate/documented choice (tagged with the `decision-record` topic) and look up the corresponding ADR. Passes if: Every such item resolves to a findable, named ADR.",
+      "custom_sections": {
+        "Keeping it true": "**Scheduled Check** — periodic review correlating large architecture-related PRs against ADR additions, flagging decisions made without one.",
+        "More Information": "From the sourcerer production-readiness checklist: item `documentation-runbooks.architecture-decision-records-adrs` in section 18, Documentation & Runbooks. Import it as a proposal with `adrctl import`, choose an option, and record the decision."
+      },
+      "path": "adr-pack/madr/architecture-decision-records-adrs.md"
+    }
+  ]
+}
