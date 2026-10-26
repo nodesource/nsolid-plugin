@@ -14,7 +14,8 @@
  * Output (stdout): markdown table, e.g.
  *   | Major | Status | Latest | Active Support End | EOL |
  *   |-------|--------|--------|--------------------|-----|
- *   | 22    | LTS (Jod) | 22.14.0 | 2025-10-21    | 2027-04-30 |
+ *   | 26 | Current (LTS on 2026-10-28) | 26.12.1 | 2027-10-20 | 2029-04-30 |
+ *   | 24 | LTS (2025-10-28) | 24.22.1 | 2026-10-20 | 2028-04-30 |
  *   ...
  *
  * Exit code 0 always (table is always emitted, even on network failure).
@@ -22,15 +23,24 @@
 
 // Embedded snapshot — update when a new major LTS ships.
 const FALLBACK = [
-  { cycle: '24', lts: false, eol: '2027-04-30', support: '2025-10-28', latest: '24.0.0' },
-  { cycle: '22', lts: 'Jod', eol: '2027-04-30', support: '2025-10-21', latest: '22.14.0' },
-  { cycle: '20', lts: 'Iron', eol: '2026-04-30', support: '2024-10-22', latest: '20.18.3' },
-  { cycle: '18', lts: 'Hydrogen', eol: '2025-04-30', support: '2023-10-18', latest: '18.20.7' }
+  { cycle: '26', lts: '2026-10-28', eol: '2029-04-30', support: '2027-10-20', latest: '26.12.1' },
+  { cycle: '24', lts: 'Krypton', eol: '2028-04-30', support: '2026-10-20', latest: '24.22.1' },
+  { cycle: '22', lts: 'Jod', eol: '2027-04-30', support: '2025-10-21', latest: '22.23.4' },
+  { cycle: '20', lts: 'Iron', eol: '2026-04-30', support: '2024-10-22', latest: '20.20.2' },
+  { cycle: '18', lts: 'Hydrogen', eol: '2025-04-30', support: '2023-10-18', latest: '18.20.8' }
 ]
 
-function formatTable (releases) {
+// endoflife.date's `lts` is the date a line becomes LTS (false if it never
+// does). Until that date the line is still Current.
+function formatStatus (lts, now) {
+  if (!lts) return 'Current'
+  if (/^\d{4}-\d{2}-\d{2}$/.test(lts) && new Date(lts) > now) return `Current (LTS on ${lts})`
+  return `LTS (${lts})`
+}
+
+function formatTable (releases, now = new Date()) {
   const rows = releases.map(r => {
-    const status = r.lts ? `LTS (${r.lts})` : 'Current'
+    const status = formatStatus(r.lts, now)
     return `| ${r.cycle} | ${status} | ${r.latest} | ${r.support} | ${r.eol} |`
   })
   return [

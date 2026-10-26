@@ -14,8 +14,8 @@ The script prints a markdown table fetched from `endoflife.date` (with an offlin
 ```
 | Major | Status | Latest | Active Support End | EOL |
 |-------|--------|--------|--------------------|-----|
-| 24    | Current | 24.x.x | ...               | ... |
-| 22    | LTS (Jod) | 22.x.x | ...            | ... |
+| 26    | Current (LTS on 2026-10-28) | 26.x.x | ... | ... |
+| 24    | LTS (2025-10-28) | 24.x.x | ...          | ... |
 ...
 ```
 
