@@ -60,8 +60,7 @@
     {
       "name": "ns-audit-dependencies",
       "path": "skills/ns-audit-dependencies",
-      "description": "Audit project dependencies for known vulnerabilities and quality issues",
-      "requiresMcp": ["ncm"]
+      "description": "Audit project dependencies for known vulnerabilities and quality issues"
     },
     {
       "name": "ns-benchmark-run",
