@@ -9,6 +9,7 @@ import { installWithRuntime, setup, uninstall, logout, doctor, restore, loadCred
 import type { AuthConfirmation, HarnessType } from './types.js'
 import { HARNESS_VALUES, PLUGIN_OWNED_HARNESSES } from './types.js'
 import { formatPluginError } from './errors.js'
+import { runChecklist } from './checklist.js'
 import { listConfigBackups } from './utils/backup.js'
 import { C, supportsColor } from './utils/format.js'
 import { createConsoleProgress, silentProgress } from './utils/progress.js'
@@ -61,6 +62,7 @@ Commands:
   switch-org Force re-authentication to switch NodeSource organizations (opens a browser; affects all harnesses)
   doctor     Check installation health for a harness
   restore    Restore a harness MCP config from the latest backup
+  checklist  Run the pinned @nodesource/checklist CLI (development build; arguments and output pass through)
 
 Options:
   --harness <harness>    Target harness (required in non-interactive mode): ${HARNESS_VALUES.join(', ')}
@@ -564,6 +566,13 @@ async function main (): Promise<void> {
       printUsage()
       process.exit(1)
   }
+}
+
+// `checklist` is a pass-through to the pinned module: dispatch before parseArgs so its own
+// flags, output and exit codes are untouched, and outside main().catch so its stderr JSON is
+// never reformatted.
+if (process.argv[2] === 'checklist') {
+  process.exit(await runChecklist(process.argv.slice(3)))
 }
 
 main().catch((err) => {
