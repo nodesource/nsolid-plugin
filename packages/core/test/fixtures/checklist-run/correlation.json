@@ -1,0 +1,36 @@
+{
+  "tenant": "acme-prod",
+  "app": "checkout-api",
+  "observed_at": "2026-10-23T15:02:11Z",
+  "lockfile": "pnpm-lock.yaml",
+  "findings": [
+    {
+      "advisory": "GHSA-9c4x-5h2m-7v3q",
+      "severity": "high",
+      "package": "undici",
+      "deployed_version": "6.21.0",
+      "lockfile_versions": [
+        "6.21.0"
+      ],
+      "match": "same-version"
+    },
+    {
+      "advisory": "GHSA-2f8r-1k6w-4p9z",
+      "severity": "moderate",
+      "package": "cookie",
+      "deployed_version": "0.6.0",
+      "lockfile_versions": [
+        "0.7.2"
+      ],
+      "match": "other-version"
+    },
+    {
+      "advisory": "GHSA-7m3d-8q5t-2n6v",
+      "severity": "low",
+      "package": "left-pad",
+      "deployed_version": "1.3.0",
+      "lockfile_versions": [],
+      "match": "not-in-lockfile"
+    }
+  ]
+}

@@ -1,0 +1,582 @@
+import assert from 'node:assert/strict'
+import { spawnSync } from 'node:child_process'
+import fs from 'node:fs/promises'
+import { createRequire } from 'node:module'
+import os from 'node:os'
+import path from 'node:path'
+import test, { after } from 'node:test'
+import { fileURLToPath } from 'node:url'
+
+const require = createRequire(import.meta.url)
+const here = path.dirname(fileURLToPath(import.meta.url))
+const rendererPath = path.resolve(here, '../../../../../skill-assets/render-checklist-report.cjs')
+const fixturesDir = path.resolve(here, '../../fixtures/checklist-run')
+const {
+  formatScoreLine,
+  renderChecklistReport
+} = require(rendererPath) as {
+  formatScoreLine: (entry: Record<string, any>) => string
+  renderChecklistReport: (runDir: string) => Promise<{
+    markdown: string
+    reportPath: string
+    run: Record<string, any>
+    summary: string
+  }>
+}
+
+const tempRoots: string[] = []
+
+async function makeRunDir (options: { stamp?: string } = {}): Promise<{ root: string, runDir: string, stamp: string }> {
+  // The renderer resolves the run directory with realpath, so compare against the resolved
+  // path too: macOS's tmpdir is under the /var -> /private/var symlink, and Windows's can be
+  // an 8.3 short name (RUNNER~1).
+  const root = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), 'checklist-renderer-')))
+  tempRoots.push(root)
+  const stamp = options.stamp || '2026-10-23T15-00-00-000Z'
+  const runDir = path.join(root, '.nsolid', 'checklist', 'runs', stamp)
+  await fs.mkdir(runDir, { recursive: true, mode: 0o700 })
+  await fs.cp(fixturesDir, runDir, { recursive: true })
+  return { root, runDir, stamp }
+}
+
+async function readJson (file: string): Promise<Record<string, any>> {
+  return JSON.parse(await fs.readFile(file, 'utf8'))
+}
+
+async function writeJson (file: string, value: unknown): Promise<void> {
+  await fs.writeFile(file, `${JSON.stringify(value, null, 2)}\n`)
+}
+
+function runCli (runDir: string) {
+  return spawnSync(process.execPath, [rendererPath, runDir], { encoding: 'utf8' })
+}
+
+async function reportFiles (runDir: string): Promise<string[]> {
+  const names = await fs.readdir(runDir)
+  return names.filter(name => name.startsWith('checklist-audit-'))
+}
+
+after(async () => {
+  for (const root of tempRoots) await fs.rm(root, { recursive: true, force: true })
+})
+
+test('report renders the sections in the design order', async () => {
+  const { runDir } = await makeRunDir()
+  const result = await renderChecklistReport(runDir)
+  assert.deepEqual(result.markdown.match(/^## .+$/gm), [
+    '## Production readiness: critical gaps present',
+    '## Verified — Source',
+    '## Needs execution',
+    '## Verified — Live',
+    '## Live signal missing',
+    '## Not checked live',
+    '## Self-attested',
+    '## Deployed vulnerabilities and the lockfile',
+    '## What N|Solid would additionally verify',
+    '## Alerts N|Solid can host',
+    '## Not applicable',
+    '## Carried forward'
+  ])
+  assert.ok(result.markdown.indexOf('### Critical gaps (4)') < result.markdown.indexOf('## Verified — Source'))
+  assert.match(result.markdown, /^---$/m)
+  assert.match(result.markdown, /applicability\.yaml/)
+  assert.match(result.markdown, /runs\/\.gitignore/)
+})
+
+test('disagreements are counted in the scope line and listed before Not applicable', async () => {
+  const { runDir } = await makeRunDir()
+  const run = await readJson(path.join(runDir, 'run.json'))
+  run.disagreements = [
+    {
+      question: 'applies_if:security-posture.multi-tenant-data-isolation-verified',
+      answers: [
+        { group: 'security', answer: 'yes', evidence: 'the tenant middleware scopes every query' },
+        { group: 'delivery', answer: 'no', evidence: 'the shared schema has no tenant column' }
+      ]
+    },
+    {
+      question: 'applies_if:security-posture.http-header-hardening',
+      answers: [
+        { group: 'security', answer: 'yes', evidence: 'helmet is registered' },
+        { group: 'operations', answer: 'no', evidence: 'the edge proxy strips it' }
+      ]
+    }
+  ]
+  await writeJson(path.join(runDir, 'run.json'), run)
+
+  const result = await renderChecklistReport(runDir)
+  assert.match(result.summary, /^Kept in scope, the groups disagreed: the service is multi-tenant, the service serves HTTP responses\.$/m)
+  const section = result.markdown.split('## Answered differently by two groups')[1].split('## Not applicable')[0]
+  assert.match(section, /^- the service is multi-tenant$/m)
+  assert.match(section, /^ {2}- security: yes — the tenant middleware scopes every query$/m)
+  assert.match(section, /^ {2}- delivery: no — the shared schema has no tenant column$/m)
+  assert.match(section, /^- the service serves HTTP responses$/m)
+  assert.ok(result.markdown.indexOf('## Answered differently by two groups') < result.markdown.indexOf('## Not applicable'))
+
+  run.disagreements = Array.from({ length: 4 }, (_, index) => ({
+    question: `applies_if:extra-section.extra-item-${index}`,
+    answers: [
+      { group: 'security', answer: 'yes', evidence: 'one reading' },
+      { group: 'operations', answer: 'no', evidence: 'another reading' }
+    ]
+  }))
+  await writeJson(path.join(runDir, 'run.json'), run)
+  const counted = await renderChecklistReport(runDir)
+  assert.match(counted.summary, /^Kept in scope, the groups disagreed: 4 questions, listed in the report\.$/m)
+  for (let index = 0; index < 4; index++) {
+    assert.match(counted.markdown, new RegExp(`^- extra-section\\.extra-item-${index}$`, 'm'))
+  }
+})
+
+test('a carried verdict uses its own group for Verified — Source', async () => {
+  const { runDir } = await makeRunDir()
+  const operationsFile = path.join(runDir, 'verdicts', 'operations.json')
+  const operations = await readJson(operationsFile)
+  const carried = operations.verdicts.find((entry: Record<string, any>) => {
+    return entry.id === 'incident-response-disaster-recovery.post-incident-reviews-blameless-with-tracked-actions'
+  })
+  operations.verdicts = operations.verdicts.filter((entry: Record<string, any>) => entry.id !== carried.id)
+  await writeJson(operationsFile, operations)
+  await writeJson(path.join(runDir, 'verdicts', 'carried.json'), {
+    group: 'operations',
+    verdicts: [{ ...carried, group: 'security' }]
+  })
+
+  const result = await renderChecklistReport(runDir)
+  const verified = result.markdown.split('## Verified — Source')[1].split('## Needs execution')[0]
+  const security = verified.split('### security')[1].split('###')[0]
+  const operationsSection = verified.split('### operations')[1].split('###')[0]
+  assert.match(security, /incident-response-disaster-recovery\.post-incident-reviews-blameless-with-tracked-actions/)
+  assert.doesNotMatch(operationsSection, /incident-response-disaster-recovery\.post-incident-reviews-blameless-with-tracked-actions/)
+  assert.match(result.markdown.split('## Carried forward')[1], /post-incident-reviews-blameless-with-tracked-actions/)
+})
+
+test('the alerts section lists failures N|Solid can host and excludes the rest', async () => {
+  const { runDir } = await makeRunDir()
+  const result = await renderChecklistReport(runDir)
+  const alerts = result.markdown.split('## Alerts N|Solid can host')[1].split('## Not applicable')[0]
+  assert.match(alerts, /`ns-manage-alerts`/)
+  assert.match(alerts, /security-posture\.redos-algorithmic-complexity-protection/)
+  assert.match(alerts, /no alert rule watches event-loop delay for the service/)
+  assert.match(alerts, /Runtime Metric \+ Alert — the same event-loop-delay\/ELU metric/)
+  assert.doesNotMatch(alerts, /security-posture\.non-root-container-execution/)
+  assert.doesNotMatch(alerts, /security-posture\.input-validation-on-every-boundary/)
+  assert.ok(result.markdown.indexOf('## What N|Solid would additionally verify') < result.markdown.indexOf('## Alerts N|Solid can host'))
+
+  const reportItemsFile = path.join(runDir, 'report-items.json')
+  const reportItems = await readJson(reportItemsFile)
+  const noSignalItem = reportItems.items.find((item: Record<string, any>) => {
+    return item.id === 'security-posture.orphaned-handles-audited-for-unexplained-resources'
+  })
+  noSignalItem.observe.mechanisms = ['Runtime Metric + Alert']
+  await writeJson(reportItemsFile, reportItems)
+  const noSignal = await renderChecklistReport(runDir)
+  const noSignalAlerts = noSignal.markdown.split('## Alerts N|Solid can host')[1].split('## Not applicable')[0]
+  assert.match(noSignalAlerts, /security-posture\.orphaned-handles-audited-for-unexplained-resources/)
+
+  for (const item of reportItems.items) delete item.observe
+  await writeJson(reportItemsFile, reportItems)
+  const withoutObserve = await renderChecklistReport(runDir)
+  assert.doesNotMatch(withoutObserve.markdown, /## Alerts N|Solid can host/)
+})
+
+test('more than three exclusions are counted in the scope line, not listed', async () => {
+  const { runDir } = await makeRunDir()
+  const scope = await readJson(path.join(runDir, 'scope.json'))
+  for (let index = 0; index < 4; index++) {
+    scope.excluded.push({ id: `extra-section.extra-item-${index}`, question: `applies_if:extra-section.extra-item-${index}`, answer: 'no' })
+  }
+  await writeJson(path.join(runDir, 'scope.json'), scope)
+
+  const result = await renderChecklistReport(runDir)
+  const scopeLine = result.summary.split('\n').find(line => line.startsWith('Scope: '))
+  assert.match(scopeLine ?? '', /Excluded on a strong signal: 6 conditions, listed under Not applicable in the report\.$/)
+  assert.match(result.markdown, /extra-section\.extra-item-3/)
+})
+
+test('an unknown score name renders generically', async () => {
+  assert.equal(
+    formatScoreLine({
+      name: 'observability',
+      label: 'Observability',
+      percent: 80,
+      passed: 4,
+      scored: 5,
+      cap: null,
+      notes: ['1 gap remains']
+    }),
+    'Observability: 80% (4/5 scored) · 1 gap remains'
+  )
+  assert.equal(
+    formatScoreLine({ name: 'coverage', label: 'Coverage', percent: null, passed: 0, scored: 0, cap: null, notes: [] }),
+    'Coverage: not scored this run (no items)'
+  )
+
+  const { runDir } = await makeRunDir()
+  const score = await readJson(path.join(runDir, 'score.json'))
+  score.scores.push({
+    name: 'observability',
+    label: 'Observability',
+    percent: 80,
+    passed: 4,
+    scored: 5,
+    cap: null,
+    notes: ['1 gap remains']
+  })
+  await writeJson(path.join(runDir, 'score.json'), score)
+  const result = await renderChecklistReport(runDir)
+  assert.match(result.summary, /^Observability: 80% \(4\/5 scored\) · 1 gap remains$/m)
+})
+
+test('capped, uncapped and not-scored lines render from the score entries', async () => {
+  const { runDir } = await makeRunDir()
+  const result = await renderChecklistReport(runDir)
+  assert.match(result.summary, /^Live: 83% \(2\/3 scored\)$/m)
+  assert.match(result.summary, /^Static: 49% \(38\/43 scored; capped at 49%\) · 1 need execution, 1 of them critical$/m)
+  assert.match(result.summary, /^Self-attested: not scored this run \(1 need the team's confirmation\)$/m)
+})
+
+test('a note that already says "not scored this run" is not repeated', () => {
+  assert.equal(
+    formatScoreLine({ name: 'live', label: 'Live', percent: null, passed: 0, scored: 0, cap: null, notes: ['not scored this run: no live results'] }),
+    'Live: not scored this run (no live results)'
+  )
+})
+
+test('a malformed score entry stops the render instead of printing as not scored', async () => {
+  const cases: Array<[Record<string, any>, RegExp]> = [
+    [{ label: 'Static', percent: '49', passed: 1, scored: 2, cap: null, notes: [] }, /scores\[\d+\]\.percent must be null or a number from 0 to 100/],
+    [{ label: 'Static', percent: 120, passed: 1, scored: 2, cap: null, notes: [] }, /scores\[\d+\]\.percent/],
+    [{ label: 'Static', percent: 50, passed: 1.5, scored: 2, cap: null, notes: [] }, /scores\[\d+\]\.passed must be a whole number/],
+    [{ percent: 50, passed: 1, scored: 2, cap: null, notes: [] }, /scores\[\d+\] needs a label or a name/]
+  ]
+  for (const [entry, message] of cases) {
+    const { runDir } = await makeRunDir()
+    const score = await readJson(path.join(runDir, 'score.json'))
+    score.scores.push(entry)
+    await writeJson(path.join(runDir, 'score.json'), score)
+    await assert.rejects(renderChecklistReport(runDir), message)
+    assert.deepEqual(await reportFiles(runDir), [])
+  }
+})
+
+test('an empty live tier shows every N|Solid pitch and no correlation section', async () => {
+  const { runDir } = await makeRunDir()
+  await fs.rm(path.join(runDir, 'correlation.json'))
+  const liveItems = await readJson(path.join(runDir, 'live-items.json'))
+  const result = await renderChecklistReport(runDir)
+  assert.doesNotMatch(result.markdown, /## Deployed vulnerabilities and the lockfile/)
+
+  const section = result.markdown.split('## What N|Solid would additionally verify')[1].split('## Alerts N|Solid can host')[0]
+  assert.match(section, /N\|Solid wasn't connected this run/)
+  for (const item of liveItems.items) {
+    assert.match(section, new RegExp(item.id.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')))
+    assert.match(section, new RegExp(item.nodesource.pitch.slice(0, 40).replace(/[.*+?^${}()|[\]\\]/g, '\\$&')))
+  }
+})
+
+test('the lifecycle line appears only for a not-deployed service', async () => {
+  const { runDir } = await makeRunDir()
+  const first = await renderChecklistReport(runDir)
+  assert.match(first.summary, /^Not yet deployed: operational items \(alerting, on-call, runbooks, backups\) count as gaps until it is\.$/m)
+
+  const profile = await readJson(path.join(runDir, 'profile.json'))
+  profile.lifecycle = 'deployed'
+  await writeJson(path.join(runDir, 'profile.json'), profile)
+  const second = await renderChecklistReport(runDir)
+  assert.doesNotMatch(second.summary, /^Not yet deployed:/m)
+})
+
+test('regulatory tags are undetermined without a profile scope and offered ns-decision-records', async () => {
+  const { runDir } = await makeRunDir()
+  await writeJson(path.join(runDir, 'profile.json'), { lifecycle: 'deployed' })
+  const result = await renderChecklistReport(runDir)
+  assert.match(result.markdown, /PCI-DSS \(undetermined\)/)
+  assert.match(result.markdown, /Regulatory scope is not recorded/)
+  assert.match(result.markdown, /`ns-decision-records`/)
+})
+
+test('regulatory tags follow the profile scope map', async () => {
+  const { runDir } = await makeRunDir()
+  const result = await renderChecklistReport(runDir)
+  assert.match(result.markdown, /PCI-DSS \(in scope\)/)
+  assert.match(result.markdown, /GDPR \(EU\) \(out of scope\)/)
+  assert.match(result.markdown, /Cyber Resilience Act \(EU\) \(undetermined\)/)
+  assert.doesNotMatch(result.markdown, /Regulatory scope is not recorded/)
+})
+
+test('correlation findings are grouped by match with the lockfile caveat', async () => {
+  const { runDir } = await makeRunDir()
+  const result = await renderChecklistReport(runDir)
+  assert.match(result.markdown, /### same-version/)
+  assert.match(result.markdown, /### other-version/)
+  assert.match(result.markdown, /### not-in-lockfile/)
+  assert.match(result.markdown, /GHSA-9c4x-5h2m-7v3q/)
+  assert.match(result.markdown, /GHSA-2f8r-1k6w-4p9z/)
+  assert.match(result.markdown, /GHSA-7m3d-8q5t-2n6v/)
+  assert.match(result.markdown, /Lockfile packages the app doesn't load weren't checked/)
+  assert.match(result.markdown, /`ns-audit-dependencies`/)
+})
+
+test('run.json records every in-scope item, the report path and complete status', async () => {
+  const { runDir, stamp } = await makeRunDir()
+  const result = await renderChecklistReport(runDir)
+  const run = await readJson(path.join(runDir, 'run.json'))
+  const scope = await readJson(path.join(runDir, 'scope.json'))
+  const verdicts = (await Promise.all(
+    (await fs.readdir(path.join(runDir, 'verdicts'))).map(name => readJson(path.join(runDir, 'verdicts', name)))
+  )).flatMap(file => file.verdicts)
+  const outcomeById = new Map(verdicts.map(verdict => [verdict.id, verdict.outcome]))
+
+  assert.equal(run.status, 'complete')
+  assert.equal(run.report, result.reportPath)
+  assert.equal(path.basename(result.reportPath), `checklist-audit-${stamp}.md`)
+  assert.equal(path.dirname(run.report), runDir)
+  assert.equal(run.items.length, scope.items.length)
+  for (let index = 0; index < scope.items.length; index++) {
+    assert.deepEqual(run.items[index], {
+      id: scope.items[index].id,
+      hash: scope.items[index].hash,
+      outcome: outcomeById.get(scope.items[index].id)
+    })
+  }
+})
+
+test('the chat summary on stdout matches the design shape and ends with the absolute report path', async () => {
+  const { runDir } = await makeRunDir()
+  const cli = runCli(runDir)
+  assert.equal(cli.status, 0, cli.stderr)
+  const lines = cli.stdout.trimEnd().split('\n')
+  assert.equal(lines[0], '## Production readiness: critical gaps present')
+  assert.equal(lines[1], '')
+  assert.match(lines[2], /^Live: /)
+  assert.match(lines[3], /^Static: /)
+  assert.match(lines[4], /^Self-attested: /)
+  assert.match(lines[5], /^Scope: 48 of 50 items apply\. Excluded on a strong signal: /)
+  assert.match(lines[6], /^Kept in scope, unconfirmed: /)
+  assert.match(lines[7], /^Not yet deployed: /)
+  assert.match(lines[8], /^Live overrules static: 1 item passed the source check /)
+  assert.equal(lines[9], '')
+  assert.equal(lines[10], '### Critical gaps (4)')
+  assert.match(lines[11], /^- secrets-management\.no-hardcoded-secrets: /)
+  assert.equal(lines[15], '')
+  const reportLine = lines[lines.length - 1]
+  assert.match(reportLine, /^Full report: /)
+  const reportPath = reportLine.slice('Full report: '.length)
+  assert.ok(path.isAbsolute(reportPath))
+  assert.ok(reportPath.startsWith(`${runDir}${path.sep}`))
+  assert.equal(path.dirname(reportPath), runDir)
+  assert.match(await fs.readFile(reportPath, 'utf8'), /^## Production readiness:/)
+})
+
+test('the saved report is 0o600 in a 0o700 run directory', { skip: process.platform === 'win32' }, async () => {
+  const { runDir } = await makeRunDir()
+  const result = await renderChecklistReport(runDir)
+  assert.equal((await fs.stat(result.reportPath)).mode & 0o777, 0o600)
+  assert.equal((await fs.stat(runDir)).mode & 0o777, 0o700)
+})
+
+test('an unsafe evidence path is rejected before anything is written', async () => {
+  const { runDir } = await makeRunDir()
+  const verdictFile = path.join(runDir, 'verdicts', 'security.json')
+  const verdicts = await readJson(verdictFile)
+  const verdict = verdicts.verdicts.find((entry: Record<string, any>) => entry.id === 'security-posture.http-header-hardening')
+  verdict.evidence[0].path = '../outside.txt'
+  await writeJson(verdictFile, verdicts)
+  const before = await fs.readFile(path.join(runDir, 'run.json'), 'utf8')
+
+  const cli = runCli(runDir)
+  assert.equal(cli.status, 1)
+  assert.match(cli.stderr, /security-posture\.http-header-hardening/)
+  assert.match(cli.stderr, /evidence\[0\]\.path/)
+  assert.match(cli.stderr, /must not contain a '\.\.' segment/)
+  assert.equal(await fs.readFile(path.join(runDir, 'run.json'), 'utf8'), before)
+  assert.deepEqual(await reportFiles(runDir), [])
+})
+
+test('absolute and drive-letter evidence paths are rejected', async () => {
+  const cases: Array<[string, RegExp]> = [
+    ['/etc/passwd', /must not be absolute/],
+    ['C:/secrets', /must not start with a drive letter/]
+  ]
+  for (const [unsafePath, expected] of cases) {
+    const { runDir } = await makeRunDir()
+    const verdictFile = path.join(runDir, 'verdicts', 'security.json')
+    const verdicts = await readJson(verdictFile)
+    const verdict = verdicts.verdicts.find((entry: Record<string, any>) => entry.id === 'security-posture.http-header-hardening')
+    verdict.evidence[0].path = unsafePath
+    await writeJson(verdictFile, verdicts)
+
+    const cli = runCli(runDir)
+    assert.equal(cli.status, 1)
+    assert.match(cli.stderr, /security-posture\.http-header-hardening/)
+    assert.match(cli.stderr, /evidence\[0\]\.path/)
+    assert.match(cli.stderr, expected)
+    assert.deepEqual(await reportFiles(runDir), [])
+  }
+})
+
+test('an unsafe searched entry is rejected before anything is written', async () => {
+  const { runDir } = await makeRunDir()
+  const verdictFile = path.join(runDir, 'verdicts', 'operations.json')
+  const verdicts = await readJson(verdictFile)
+  const verdict = verdicts.verdicts.find((entry: Record<string, any>) => entry.id === 'incident-response-disaster-recovery.incident-response-runbook-exists-per-common-failure-mode')
+  verdict.searched[0] = 'C:\\secrets'
+  await writeJson(verdictFile, verdicts)
+  const before = await fs.readFile(path.join(runDir, 'run.json'), 'utf8')
+
+  const cli = runCli(runDir)
+  assert.equal(cli.status, 1)
+  assert.match(cli.stderr, /incident-response-disaster-recovery\.incident-response-runbook-exists-per-common-failure-mode/)
+  assert.match(cli.stderr, /searched\[0\]/)
+  assert.match(cli.stderr, /must not contain a backslash/)
+  assert.equal(await fs.readFile(path.join(runDir, 'run.json'), 'utf8'), before)
+  assert.deepEqual(await reportFiles(runDir), [])
+})
+
+test('verdict HTML and table pipes are neutralized in the report and summary', async () => {
+  const { runDir } = await makeRunDir()
+  const verdictFile = path.join(runDir, 'verdicts', 'security.json')
+  const verdicts = await readJson(verdictFile)
+  const verdict = verdicts.verdicts.find((entry: Record<string, any>) => entry.id === 'security-posture.http-header-hardening')
+  verdict.summary = '<script>alert("x")</script> | injected'
+  await writeJson(verdictFile, verdicts)
+
+  const result = await renderChecklistReport(runDir)
+  assert.doesNotMatch(result.markdown, /<script>/)
+  assert.match(result.markdown, /&lt;script&gt;alert\("x"\)&lt;\/script&gt; \\\| injected/)
+  assert.match(result.summary, /&lt;script&gt;alert\("x"\)&lt;\/script&gt; \\\| injected/)
+})
+
+test('a failed save leaves run.json unchanged and exits non-zero', {
+  skip: process.platform === 'win32' || (typeof process.getuid === 'function' && process.getuid() === 0)
+}, async () => {
+  const { runDir } = await makeRunDir()
+  const before = await fs.readFile(path.join(runDir, 'run.json'), 'utf8')
+  await fs.chmod(runDir, 0o500)
+  try {
+    const cli = runCli(runDir)
+    assert.equal(cli.status, 1)
+    assert.match(cli.stderr, /audit is incomplete/)
+    assert.match(cli.stderr, /could not save the report/)
+    assert.equal(await fs.readFile(path.join(runDir, 'run.json'), 'utf8'), before)
+    assert.deepEqual(await reportFiles(runDir), [])
+  } finally {
+    await fs.chmod(runDir, 0o700)
+  }
+})
+
+test('a missing required input names the file and exits non-zero', async () => {
+  const { runDir } = await makeRunDir()
+  await fs.rm(path.join(runDir, 'score.json'))
+  const cli = runCli(runDir)
+  assert.equal(cli.status, 1)
+  assert.match(cli.stderr, /missing required input: score\.json/)
+  assert.deepEqual(await reportFiles(runDir), [])
+})
+
+test('a run file that resolves outside the run directory is refused', { skip: process.platform === 'win32' }, async () => {
+  const { root, runDir } = await makeRunDir()
+  const outside = path.join(root, 'outside-facts.json')
+  await fs.writeFile(outside, '{"checklist_version":"0.1.0-dev.1","answers":{}}\n')
+  await fs.rm(path.join(runDir, 'facts.json'))
+  await fs.symlink(outside, path.join(runDir, 'facts.json'))
+
+  const cli = runCli(runDir)
+  assert.equal(cli.status, 1)
+  assert.match(cli.stderr, /facts\.json resolves outside the run directory/)
+  assert.deepEqual(await reportFiles(runDir), [])
+})
+
+test('a static fail overruled by a live confirmation is explained in the summary', async () => {
+  const { runDir } = await makeRunDir()
+  const file = path.join(runDir, 'verdicts', 'security.json')
+  const group = await readJson(file)
+  const verdict = group.verdicts.find((entry: Record<string, any>) => entry.id === 'security-posture.http-header-hardening')
+  verdict.live = { status: 'confirmed', tools: ['list_alert_rules'], observed_at: '2026-10-27T15:00:00Z', note: 'rule healthy' }
+  await writeJson(file, group)
+
+  const result = await renderChecklistReport(runDir)
+  assert.match(result.summary, /^Live overrules static: 1 item failed the source check but N\|Solid confirmed the control live, so it scores as a pass\.$/m)
+})
+
+test('needs-execution and self-attested items with a live result are listed only in the live tier', async () => {
+  const { runDir } = await makeRunDir()
+  const file = path.join(runDir, 'verdicts', 'security.json')
+  const group = await readJson(file)
+  const live = { status: 'confirmed', tools: ['list_apps'], observed_at: '2026-10-27T15:00:00Z', note: 'seen live' }
+  for (const id of ['security-posture.dependency-confusion-prevention', 'security-posture.multi-tenant-data-isolation-verified']) {
+    group.verdicts.find((entry: Record<string, any>) => entry.id === id).live = live
+  }
+  await writeJson(file, group)
+
+  const result = await renderChecklistReport(runDir)
+  assert.doesNotMatch(result.markdown, /^## Needs execution$/m)
+  assert.doesNotMatch(result.markdown, /^## Self-attested$/m)
+  const section = result.markdown.split('## Verified — Live')[1].split('\n## ')[0]
+  assert.match(section, /security-posture\.dependency-confusion-prevention/)
+  assert.match(section, /security-posture\.multi-tenant-data-isolation-verified/)
+})
+
+test('a failed vulnerability listing is reported as an error, not as no findings or no connection', async () => {
+  const { runDir } = await makeRunDir()
+  await writeJson(path.join(runDir, 'correlation.json'), {
+    tenant: 'acme-prod',
+    app: 'orders-api',
+    observed_at: '2026-10-27T15:00:00Z',
+    error: 'list_vulnerabilities timed out',
+    findings: [],
+  })
+
+  const result = await renderChecklistReport(runDir)
+  assert.match(result.markdown, /^N\|Solid couldn't list deployed vulnerabilities for tenant `acme-prod`, app `orders-api`, observed `2026-10-27T15:00:00Z`: list_vulnerabilities timed out$/m)
+  assert.doesNotMatch(result.markdown, /No deployed vulnerability findings were returned/)
+  assert.doesNotMatch(result.markdown, /N\|Solid wasn't connected this run/)
+})
+
+test('critical items that need execution are named in the report', async () => {
+  const { runDir } = await makeRunDir()
+  const score = await readJson(path.join(runDir, 'score.json'))
+  score.critical_needs_execution = [{ id: 'security-posture.dependency-confusion-prevention' }]
+  await writeJson(path.join(runDir, 'score.json'), score)
+
+  const result = await renderChecklistReport(runDir)
+  assert.match(result.markdown, /^Critical, not yet checked: `security-posture\.dependency-confusion-prevention`\.$/m)
+})
+
+test('a static pass the live check found no signal for is explained in the summary and its section', async () => {
+  const { runDir } = await makeRunDir()
+  const result = await renderChecklistReport(runDir)
+  assert.match(result.summary, /^Live overrules static: 1 item passed the source check but N\|Solid saw no signal from the app, so it scores as a fail\.$/m)
+  const section = result.markdown.split('## Live signal missing')[1].split('\n## ')[0]
+  assert.match(section, /^- `security-posture\.orphaned-handles-audited-for-unexplained-resources` — Source check passed, scored as a fail: /m)
+})
+
+test('an excluded item\'s verdict is checked only for its id, as the checklist module does', async () => {
+  const { runDir } = await makeRunDir()
+  const file = path.join(runDir, 'verdicts', 'security.json')
+  const group = await readJson(file)
+  group.verdicts.push({
+    id: 'security-posture.child-processes-spawned-without-a-shell',
+    outcome: 'pass',
+    summary: 'Judged before the item was excluded.',
+    evidence: [{ path: '/etc/passwd', note: 'stale' }],
+    searched: ['../outside']
+  })
+  await writeJson(file, group)
+
+  const result = await renderChecklistReport(runDir)
+  assert.equal(result.run.status, 'complete')
+  assert.doesNotMatch(result.markdown, /etc\/passwd/)
+})
+
+test('the report says which commit, checklist and N|Solid app it audited', async () => {
+  const { runDir } = await makeRunDir()
+  const run = await readJson(path.join(runDir, 'run.json'))
+  run.dirty = true
+  await writeJson(path.join(runDir, 'run.json'), run)
+
+  const result = await renderChecklistReport(runDir)
+  assert.match(result.markdown, /^Audited: commit `23613d2f9a4c` with uncommitted changes · checklist `0\.1\.0-dev\.1` · scoring model `1` · N\|Solid tenant `acme-prod`, app `checkout-api`\.$/m)
+  assert.doesNotMatch(result.summary, /^Audited:/m)
+})

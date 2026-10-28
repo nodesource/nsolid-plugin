@@ -1,0 +1,401 @@
+{
+  "checklist_version": "0.1.0-dev.1",
+  "items": [
+    {
+      "id": "secrets-management.no-hardcoded-secrets",
+      "section": "secrets-management",
+      "priority": "critical",
+      "title": "No hardcoded secrets.",
+      "hash": "sha256:b68bd2aec52896b9fe08d9d4a6bf280d4781d4cf07cc3f6f1a0a8ab5bc95536a",
+      "nsolid_live_verifiable": false
+    },
+    {
+      "id": "secrets-management.secrets-rotation-cadence",
+      "section": "secrets-management",
+      "priority": "critical",
+      "title": "Secrets rotation cadence.",
+      "hash": "sha256:9ef7a7b79d5baa7425c226cd99cbc29fc8bfd4d0e971c26304caa7220a4564f0",
+      "nsolid_live_verifiable": true
+    },
+    {
+      "id": "secrets-management.secret-cache-ttl-and-rotation-retry",
+      "section": "secrets-management",
+      "priority": "critical",
+      "title": "Application-side secret caching has a bounded TTL and a retry-on-auth-failure fallback, so an automatic credential rotation doesn’t cause an outage.",
+      "hash": "sha256:d64086a3cf0185090e7850d9779d4723fdeb8aceac40120a99b2159cd1fb5ca5",
+      "nsolid_live_verifiable": false
+    },
+    {
+      "id": "secrets-management.secrets-fetched-via-iam-scoped-runtime-access",
+      "section": "secrets-management",
+      "priority": "important",
+      "title": "Secrets are fetched at runtime via least-privilege IAM/role-scoped access to a secrets manager, not stored as plaintext platform environment variables.",
+      "hash": "sha256:b52e56e200c3d47c51dae9f26735f621ac3179d1e29712ec23eb6ac67a8afa84",
+      "nsolid_live_verifiable": false
+    },
+    {
+      "id": "secrets-management.dependency-environment-variable-scoping",
+      "section": "secrets-management",
+      "priority": "important",
+      "title": "Dependencies don't get ambient access to the full process environment — sensitive variables are scoped to only the code that actually needs them.",
+      "hash": "sha256:ca1b6fe6211b31fd44ce91f7ef2f46cf28179a656d475eb1ccb3f40b00095b8a",
+      "nsolid_live_verifiable": false
+    },
+    {
+      "id": "secrets-management.cryptographic-key-management-program",
+      "section": "secrets-management",
+      "priority": "important",
+      "title": "Cryptographic keys (KMS master keys, signing keys) have their own rotation and access-control program, distinct from application secrets.",
+      "hash": "sha256:d0c5e847ba407031ee467200f048c19a35cb9a71177d3442389d1af7c215c49e",
+      "nsolid_live_verifiable": false
+    },
+    {
+      "id": "security-posture.http-header-hardening",
+      "section": "security-posture",
+      "priority": "critical",
+      "title": "HTTP header hardening.",
+      "hash": "sha256:1f13951f620a5d819e67d1cdaf86da05bc68993d4851e43c2efc861c73f802d7",
+      "nsolid_live_verifiable": false
+    },
+    {
+      "id": "security-posture.error-responses-expose-no-internal-details",
+      "section": "security-posture",
+      "priority": "critical",
+      "title": "Error responses expose no internal details to clients.",
+      "hash": "sha256:39f46805b46e91053c13c925cd0ba33cb0395a3ba1379f2591ffea8b4df051b9",
+      "nsolid_live_verifiable": true
+    },
+    {
+      "id": "security-posture.input-validation-on-every-boundary",
+      "section": "security-posture",
+      "priority": "critical",
+      "title": "Input validation on every boundary.",
+      "hash": "sha256:50dd393383dca394f9806a644ef5e7ae1a6ee171f3e61694ec66223d39e96672",
+      "nsolid_live_verifiable": true
+    },
+    {
+      "id": "security-posture.server-side-request-forgery-ssrf-protection",
+      "section": "security-posture",
+      "priority": "critical",
+      "title": "Server-side request forgery (SSRF) protection.",
+      "hash": "sha256:b19b790d098b862cdcafa404322e11b04784211aacf9959a93fd7265ec75aee2",
+      "nsolid_live_verifiable": false
+    },
+    {
+      "id": "security-posture.redos-algorithmic-complexity-protection",
+      "section": "security-posture",
+      "priority": "critical",
+      "title": "ReDoS / algorithmic-complexity protection.",
+      "hash": "sha256:871598f84c940cfffb2940adc4bd75e98da56de5a68863d26787b2bdb1dadbd2",
+      "nsolid_live_verifiable": true
+    },
+    {
+      "id": "security-posture.rate-limiting-brute-force-prevention",
+      "section": "security-posture",
+      "priority": "critical",
+      "title": "Rate limiting & brute-force prevention.",
+      "hash": "sha256:01fbab5da7cb25e574ecec7071a1449b5e9a5e7169391035f9d14bb4d4f6c546",
+      "nsolid_live_verifiable": false
+    },
+    {
+      "id": "security-posture.non-root-container-execution",
+      "section": "security-posture",
+      "priority": "critical",
+      "title": "Non-root process execution, containerized or not.",
+      "hash": "sha256:3a6a449d604bd07198c03ab6fcb273dc9463ae174ebce8b64a0162daadabac1e",
+      "nsolid_live_verifiable": true
+    },
+    {
+      "id": "security-posture.cors-locked-to-explicit-origins",
+      "section": "security-posture",
+      "priority": "critical",
+      "title": "CORS locked to explicit origins.",
+      "hash": "sha256:2e996ae5a40b94564acdfd4386c639d13bbff0a56cc6372bac11a22a1a7e4a9a",
+      "nsolid_live_verifiable": false
+    },
+    {
+      "id": "security-posture.security-critical-flags-fail-closed",
+      "section": "security-posture",
+      "priority": "critical",
+      "title": "Security- and capacity-critical feature flags fail closed, not open.",
+      "hash": "sha256:dd106991a4d61156c4910726f453d1bc16ad5f2c3090c8665b7f401ea966d419",
+      "nsolid_live_verifiable": true
+    },
+    {
+      "id": "security-posture.output-encoding-for-server-rendered-views",
+      "section": "security-posture",
+      "priority": "critical",
+      "title": "Output encoding for server-rendered views.",
+      "hash": "sha256:75f0d9d4b08dcba41da94afb9f35e5adec968aaa59a8c6951b8e4ced089e0f5a",
+      "nsolid_live_verifiable": false
+    },
+    {
+      "id": "security-posture.inbound-webhook-signature-verification",
+      "section": "security-posture",
+      "priority": "critical",
+      "title": "Inbound webhooks verify the sender’s cryptographic signature before processing the payload.",
+      "hash": "sha256:40ddf9d914d31bde37da10df80ba85884d6e7f30d324cb1ac896651583ed1a2f",
+      "nsolid_live_verifiable": false
+    },
+    {
+      "id": "security-posture.server-side-financial-amount-computation",
+      "section": "security-posture",
+      "priority": "critical",
+      "title": "Prices, quantities, and other financial amounts are computed or validated server-side from trusted data at transaction time, never trusted from client input.",
+      "hash": "sha256:7361d839c75be56b5e94f5618c1e24e4a95ddc69e76489775f551effaec79951",
+      "nsolid_live_verifiable": false
+    },
+    {
+      "id": "security-posture.dynamic-code-execution-restricted",
+      "section": "security-posture",
+      "priority": "critical",
+      "title": "Dynamic code execution primitives (`eval`, `new Function`, `vm.runInContext`, string-based timers) are disabled or tightly restricted.",
+      "hash": "sha256:84466cd76897533fcc8b2ff1e494b9e0b50b9de0f3456fe8010575778dbaf8db",
+      "nsolid_live_verifiable": true
+    },
+    {
+      "id": "security-posture.request-body-size-limits-enforced",
+      "section": "security-posture",
+      "priority": "critical",
+      "title": "Request body size limits are explicitly configured on every endpoint, not left at a framework default or disabled.",
+      "hash": "sha256:3613289a75d39e5103d48e36ea5ebf7fd8e9a548a4674a01e8fbe04f04b8b603",
+      "nsolid_live_verifiable": false
+    },
+    {
+      "id": "security-posture.deserialization-of-untrusted-data-restricted",
+      "section": "security-posture",
+      "priority": "critical",
+      "title": "Deserialization of untrusted data uses a safe/restricted mode, never a general-purpose deserializer capable of reconstructing arbitrary objects or code.",
+      "hash": "sha256:f81be7bb2372625e6ca85dce93379c547024e6629ac466971c73ba05d1535ef8",
+      "nsolid_live_verifiable": false
+    },
+    {
+      "id": "security-posture.multi-tenant-data-isolation-verified",
+      "section": "security-posture",
+      "priority": "critical",
+      "title": "The multi-tenant data isolation model is a deliberate choice, and cross-tenant data leakage is actively tested for, not assumed away by convention.",
+      "hash": "sha256:539f712e42f24262e8cb1fdb5e84f593b6c038795e6a08f9bbab8ffc366bd4bd",
+      "nsolid_live_verifiable": false
+    },
+    {
+      "id": "security-posture.sql-nosql-injection-prevention",
+      "section": "security-posture",
+      "priority": "critical",
+      "title": "SQL/NoSQL injection prevented via parameterized queries.",
+      "hash": "sha256:22651b62940ea186bbb424050abacd96ac3d18c8689d76c9f9f6ad8f7ba2dd93",
+      "nsolid_live_verifiable": false
+    },
+    {
+      "id": "security-posture.file-paths-and-module-specifiers-from-input-confined",
+      "section": "security-posture",
+      "priority": "critical",
+      "title": "File paths and module specifiers built from input are confined to an allowed base.",
+      "hash": "sha256:b37eb6b37feda54e08a1112c52df0daf965688b9491af78cd828fe1732c0cbbb",
+      "nsolid_live_verifiable": false
+    },
+    {
+      "id": "security-posture.host-header-treated-as-untrusted-input",
+      "section": "security-posture",
+      "priority": "critical",
+      "title": "The `Host` header is treated as untrusted input.",
+      "hash": "sha256:b3ca5d6522ffb3b110ac69ca0e7729e1d75e89f9806547ec50ced2f52615a695",
+      "nsolid_live_verifiable": false
+    },
+    {
+      "id": "security-posture.prototype-pollution-prevention",
+      "section": "security-posture",
+      "priority": "important",
+      "title": "Prototype pollution prevented in user-keyed object handling.",
+      "hash": "sha256:560cb95de71f50ea23ed8d6af024360f993667d308131f5d9d37b39f932b5469",
+      "nsolid_live_verifiable": false
+    },
+    {
+      "id": "security-posture.unsafe-buffer-allocation-information-disclosure",
+      "section": "security-posture",
+      "priority": "hardening",
+      "title": "Buffers from untrusted-length input are zeroed, not allocated unsafely.",
+      "hash": "sha256:1868d606a082201d20ed88d59757a52ace4d4dc00aeb339a2a4bb37ed37379f0",
+      "nsolid_live_verifiable": false
+    },
+    {
+      "id": "security-posture.file-upload-validation-malware-scanning",
+      "section": "security-posture",
+      "priority": "important",
+      "title": "File upload validation & malware scanning.",
+      "hash": "sha256:e98a53a226bf384578bdb2a795d22369320653f90a336404021cfc98b7441601",
+      "nsolid_live_verifiable": false
+    },
+    {
+      "id": "security-posture.least-privilege-runtime-restrictions",
+      "section": "security-posture",
+      "priority": "important",
+      "title": "Least-privilege runtime restrictions.",
+      "hash": "sha256:7dd9f1c6e1419d67936c6c8ef89abae93a6189d52c45b23c527a32d850a6d98e",
+      "nsolid_live_verifiable": false
+    },
+    {
+      "id": "security-posture.tls-everywhere-internally-not-just-at-the-edge",
+      "section": "security-posture",
+      "priority": "important",
+      "title": "TLS everywhere internally, not just at the edge.",
+      "hash": "sha256:898a74463491cbfdb06bb7772b85532b89071c7120ff614da4d5590c56852e37",
+      "nsolid_live_verifiable": false
+    },
+    {
+      "id": "security-posture.orphaned-handles-audited-for-unexplained-resources",
+      "section": "security-posture",
+      "priority": "important",
+      "title": "Open network, file, and timer handles with no traceable application-level owner are periodically audited.",
+      "hash": "sha256:b8177db8e0773a9b36793fe134281f42049b0578bf0c0d1835d96cea4407db7e",
+      "nsolid_live_verifiable": true
+    },
+    {
+      "id": "security-posture.mutual-tls-for-internal-service-identity",
+      "section": "security-posture",
+      "priority": "important",
+      "title": "Mutual TLS (not just one-way TLS) authenticates service identity for internal service-to-service calls, typically via a service mesh.",
+      "hash": "sha256:62d1e542834fd802234a594041f32ee4ae4594ad5f8b01292bc644f13f9b5bb3",
+      "nsolid_live_verifiable": false
+    },
+    {
+      "id": "security-posture.dependency-confusion-prevention",
+      "section": "security-posture",
+      "priority": "critical",
+      "title": "Dependency confusion prevention.",
+      "hash": "sha256:33410dd9342d26172f42546cdaa89e1e17a85476f83f22b543b5641c4501c161",
+      "nsolid_live_verifiable": false
+    },
+    {
+      "id": "security-posture.runtime-application-self-protection-rasp-or-waf",
+      "section": "security-posture",
+      "priority": "hardening",
+      "title": "Runtime application self-protection (RASP) or a WAF.",
+      "hash": "sha256:b43aff7a8959a88622b98b6bd9defa6722866442a53d3c9b40e13892718f0fcd",
+      "nsolid_live_verifiable": false
+    },
+    {
+      "id": "incident-response-disaster-recovery.on-call-rotation-and-escalation-path-defined",
+      "section": "incident-response-disaster-recovery",
+      "priority": "critical",
+      "title": "On-call rotation and escalation path defined.",
+      "hash": "sha256:1594afe10a17f905871e638eb0a391ab69b36f24acea3a7ce514e213ab67b527",
+      "nsolid_live_verifiable": true
+    },
+    {
+      "id": "incident-response-disaster-recovery.regulatory-breach-notification-runbook-with-legal-timelines",
+      "section": "incident-response-disaster-recovery",
+      "priority": "critical",
+      "title": "A breach-notification runbook maps incident severity to the specific legal and contractual notification deadlines that apply.",
+      "hash": "sha256:e07b97f7a1e58382a5634a6c486b19fe96334c2779a8cb907b35dd978b40ea0a",
+      "nsolid_live_verifiable": false
+    },
+    {
+      "id": "incident-response-disaster-recovery.actively-exploited-vulnerability-reported-within-24-hours",
+      "section": "incident-response-disaster-recovery",
+      "priority": "critical",
+      "title": "Actively exploited vulnerabilities and severe incidents in a shipped product can be reported to the EU within 24 hours.",
+      "hash": "sha256:447cacca1c3837f96d5c7faa8e2e4690d05ab1ae23756b4002146686844f350c",
+      "nsolid_live_verifiable": true
+    },
+    {
+      "id": "incident-response-disaster-recovery.evidence-preservation-before-remediation",
+      "section": "incident-response-disaster-recovery",
+      "priority": "critical",
+      "title": "Evidence is preserved (isolated, snapshotted) before a compromised or anomalous system is remediated, restarted, or redeployed.",
+      "hash": "sha256:a6f592823d1345a6a19985ca0b836ee875873aff9df01ac97a4f230ad9b0e6e1",
+      "nsolid_live_verifiable": true
+    },
+    {
+      "id": "incident-response-disaster-recovery.incident-response-runbook-exists-per-common-failure-mode",
+      "section": "incident-response-disaster-recovery",
+      "priority": "important",
+      "title": "Incident response runbook exists per common failure mode.",
+      "hash": "sha256:4ad0b246760454a2193e498e041b6ca92bc2582793dc7f15b74d91e8025c7e2b",
+      "nsolid_live_verifiable": false
+    },
+    {
+      "id": "incident-response-disaster-recovery.post-incident-reviews-blameless-with-tracked-actions",
+      "section": "incident-response-disaster-recovery",
+      "priority": "important",
+      "title": "Post-incident reviews are blameless and produce tracked action items.",
+      "hash": "sha256:ce6213a02e812d88a01b8e56f53c8f2dc4b7b3439ebf37b0d466aaecee9be8a6",
+      "nsolid_live_verifiable": false
+    },
+    {
+      "id": "incident-response-disaster-recovery.customer-facing-status-page-and-communication-plan",
+      "section": "incident-response-disaster-recovery",
+      "priority": "important",
+      "title": "Customer-facing status page and communication plan.",
+      "hash": "sha256:480ccd056acdbce715b671884a15a3ab41e6fc7afaaa47c430a204a24a803888",
+      "nsolid_live_verifiable": false
+    },
+    {
+      "id": "incident-response-disaster-recovery.on-call-sustainability-bounded-and-monitored",
+      "section": "incident-response-disaster-recovery",
+      "priority": "important",
+      "title": "On-call load is bounded and monitored for sustainability, not left to grow until someone burns out.",
+      "hash": "sha256:801304c3f70db8bc2bbf85b88c8e0fd37abf1ba37af219712b53e557190b39cd",
+      "nsolid_live_verifiable": false
+    },
+    {
+      "id": "incident-response-disaster-recovery.security-incident-command-structure-defined",
+      "section": "incident-response-disaster-recovery",
+      "priority": "important",
+      "title": "A defined incident command structure for security incidents specifically names who can isolate systems, engage outside counsel/forensics, and communicate externally.",
+      "hash": "sha256:eb0a31ca75202f49fbd16400369d4df50eb013489b0ff96d200fc25cdbb2c37a",
+      "nsolid_live_verifiable": false
+    },
+    {
+      "id": "incident-response-disaster-recovery.out-of-band-incident-communication-channel",
+      "section": "incident-response-disaster-recovery",
+      "priority": "important",
+      "title": "An out-of-band communication channel exists for incident response, independent of the primary infrastructure that might itself be affected or compromised.",
+      "hash": "sha256:a3179cb128507de07b300f86c5ef911fd74ea3a4db746bcf4750883d0401d461",
+      "nsolid_live_verifiable": false
+    },
+    {
+      "id": "incident-response-disaster-recovery.synchronized-clocks-for-forensic-timeline-reconstruction",
+      "section": "incident-response-disaster-recovery",
+      "priority": "important",
+      "title": "System clocks are synchronized (NTP) across every system whose logs might need correlating during an investigation.",
+      "hash": "sha256:b84c991018cead39ace0f21f8325174231d429ded48c472dea6f275994b9bbac",
+      "nsolid_live_verifiable": false
+    },
+    {
+      "id": "incident-response-disaster-recovery.forensic-telemetry-retained-for-realistic-dwell-time",
+      "section": "incident-response-disaster-recovery",
+      "priority": "important",
+      "title": "Security-relevant telemetry (network flow logs, process execution records, authentication logs) is retained long enough to cover a realistic breach dwell time, not just an operational log-retention window.",
+      "hash": "sha256:a7413d481b987db139344d86f73c73b21cca834f16f2aa3992f4bb28e3e5f386",
+      "nsolid_live_verifiable": false
+    },
+    {
+      "id": "incident-response-disaster-recovery.blast-radius-limiting",
+      "section": "incident-response-disaster-recovery",
+      "priority": "hardening",
+      "title": "Blast-radius limiting.",
+      "hash": "sha256:348927ee80ecc76f276679f89082e9158ac89c0ce12ec0261ae4dd2c22c1bf4e",
+      "nsolid_live_verifiable": false
+    },
+    {
+      "id": "incident-response-disaster-recovery.disaster-recovery-objectives-rto-rpo-are-defined-and-tested",
+      "section": "incident-response-disaster-recovery",
+      "priority": "important",
+      "title": "Disaster recovery objectives (RTO/RPO) are defined and tested.",
+      "hash": "sha256:3022c2045beed922a118feff341c7897e9204f3ed797da95aa43ced247169ba8",
+      "nsolid_live_verifiable": false
+    }
+  ],
+  "excluded": [
+    {
+      "id": "security-posture.child-processes-spawned-without-a-shell",
+      "question": "applies_if:security-posture.child-processes-spawned-without-a-shell",
+      "answer": "no"
+    },
+    {
+      "id": "security-posture.sourcemaps-never-served-publicly",
+      "question": "applies_if:security-posture.sourcemaps-never-served-publicly",
+      "answer": "no"
+    }
+  ]
+}

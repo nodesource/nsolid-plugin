@@ -1,0 +1,69 @@
+{
+  "checklist_version": "0.1.0-dev.1",
+  "scoring_model": "1",
+  "status": "critical-gaps-present",
+  "scores": [
+    {
+      "name": "live",
+      "label": "Live",
+      "percent": 83,
+      "passed": 2,
+      "scored": 3,
+      "cap": null,
+      "notes": []
+    },
+    {
+      "name": "static",
+      "label": "Static",
+      "percent": 49,
+      "passed": 38,
+      "scored": 43,
+      "cap": 49,
+      "notes": [
+        "1 need execution, 1 of them critical"
+      ]
+    },
+    {
+      "name": "self-attested",
+      "label": "Self-attested",
+      "percent": null,
+      "passed": 0,
+      "scored": 0,
+      "cap": null,
+      "notes": [
+        "1 need the team's confirmation"
+      ]
+    }
+  ],
+  "critical_gaps": [
+    {
+      "id": "secrets-management.no-hardcoded-secrets",
+      "outcome": "fail"
+    },
+    {
+      "id": "security-posture.http-header-hardening",
+      "outcome": "fail"
+    },
+    {
+      "id": "security-posture.redos-algorithmic-complexity-protection",
+      "outcome": "fail"
+    },
+    {
+      "id": "security-posture.cors-locked-to-explicit-origins",
+      "outcome": "fail"
+    }
+  ],
+  "counts": {
+    "pass": 41,
+    "fail": 5,
+    "needs-execution": 1,
+    "self-attested": 1,
+    "not-applicable": 2
+  },
+  "ignored": [
+    {
+      "id": "security-posture.sourcemaps-never-served-publicly",
+      "reason": "excluded by applies_if:security-posture.sourcemaps-never-served-publicly = no"
+    }
+  ]
+}

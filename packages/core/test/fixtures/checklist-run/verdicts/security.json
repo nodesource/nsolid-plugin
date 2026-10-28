@@ -1,0 +1,839 @@
+{
+  "group": "security",
+  "facts_updates": {},
+  "verdicts": [
+    {
+      "id": "security-posture.http-header-hardening",
+      "outcome": "fail",
+      "confidence": "computable",
+      "summary": "helmet is a dependency but the Fastify app never registers it",
+      "evidence": [
+        {
+          "path": "src/server.ts",
+          "lines": "12-40",
+          "note": "registers cors and rate-limit, not helmet"
+        }
+      ],
+      "checks": [
+        {
+          "result": "fail"
+        },
+        {
+          "result": "pass"
+        },
+        {
+          "result": "pass"
+        },
+        {
+          "result": "pass"
+        }
+      ]
+    },
+    {
+      "id": "security-posture.error-responses-expose-no-internal-details",
+      "outcome": "pass",
+      "confidence": "proxy",
+      "summary": "the checked files implement the control and no contradicting signal was found",
+      "evidence": [
+        {
+          "path": "src/server.ts",
+          "lines": "12-64",
+          "note": "server bootstrap and middleware registration"
+        }
+      ],
+      "checks": [
+        {
+          "result": "pass"
+        },
+        {
+          "result": "pass"
+        },
+        {
+          "result": "pass"
+        },
+        {
+          "result": "pass"
+        },
+        {
+          "result": "pass"
+        },
+        {
+          "result": "pass"
+        },
+        {
+          "result": "pass"
+        }
+      ]
+    },
+    {
+      "id": "security-posture.input-validation-on-every-boundary",
+      "outcome": "pass",
+      "confidence": "computable",
+      "summary": "every HTTP handler validates its body and query against a schema",
+      "evidence": [
+        {
+          "path": "src/server.ts",
+          "lines": "70-110",
+          "note": "Fastify schema validation is registered per route"
+        }
+      ],
+      "live": {
+        "status": "confirmed",
+        "tools": [
+          "search_spans"
+        ],
+        "observed_at": "2026-10-23T15:02:11Z",
+        "note": "all 1,204 sampled HTTP spans returned 4xx for malformed bodies"
+      },
+      "checks": [
+        {
+          "result": "pass"
+        }
+      ]
+    },
+    {
+      "id": "security-posture.server-side-request-forgery-ssrf-protection",
+      "outcome": "pass",
+      "confidence": "computable",
+      "summary": "the checked files implement the control and no contradicting signal was found",
+      "evidence": [
+        {
+          "path": ".github/workflows/ci.yml",
+          "lines": "20-70",
+          "note": "CI gate and install steps"
+        }
+      ],
+      "checks": [
+        {
+          "result": "pass"
+        },
+        {
+          "result": "pass"
+        }
+      ]
+    },
+    {
+      "id": "security-posture.redos-algorithmic-complexity-protection",
+      "outcome": "fail",
+      "confidence": "proxy",
+      "summary": "no alert rule watches event-loop delay for the service",
+      "evidence": [
+        {
+          "path": "Dockerfile",
+          "lines": "1-30",
+          "note": "runtime image and process user"
+        }
+      ],
+      "checks": [
+        {
+          "result": "fail"
+        },
+        {
+          "result": "pass"
+        }
+      ]
+    },
+    {
+      "id": "security-posture.rate-limiting-brute-force-prevention",
+      "outcome": "pass",
+      "confidence": "judgment",
+      "summary": "the checked files implement the control and no contradicting signal was found",
+      "evidence": [
+        {
+          "path": "docs/runbooks/incidents.md",
+          "lines": "1-120",
+          "note": "incident procedures and escalation"
+        }
+      ],
+      "checks": [
+        {
+          "result": "pass"
+        },
+        {
+          "result": "pass"
+        }
+      ]
+    },
+    {
+      "id": "security-posture.non-root-container-execution",
+      "outcome": "pass",
+      "confidence": "computable",
+      "summary": "the checked files implement the control and no contradicting signal was found",
+      "evidence": [
+        {
+          "path": "package.json",
+          "lines": "1-48",
+          "note": "manifest, scripts and dependency ranges reviewed"
+        }
+      ],
+      "checks": [
+        {
+          "result": "pass"
+        },
+        {
+          "result": "pass"
+        },
+        {
+          "result": "pass"
+        },
+        {
+          "result": "pass"
+        }
+      ]
+    },
+    {
+      "id": "security-posture.cors-locked-to-explicit-origins",
+      "outcome": "fail",
+      "confidence": "judgment",
+      "summary": "cors accepts any origin whenever NODE_ENV is not production",
+      "evidence": [
+        {
+          "path": "src/server.ts",
+          "lines": "44-58",
+          "note": "origin callback returns true outside production"
+        }
+      ],
+      "checks": [
+        {
+          "result": "fail"
+        },
+        {
+          "result": "pass"
+        },
+        {
+          "result": "pass"
+        }
+      ]
+    },
+    {
+      "id": "security-posture.security-critical-flags-fail-closed",
+      "outcome": "pass",
+      "confidence": "judgment",
+      "summary": "the checked files implement the control and no contradicting signal was found",
+      "evidence": [
+        {
+          "path": "src/config.ts",
+          "lines": "1-80",
+          "note": "configuration loading and validation"
+        }
+      ],
+      "checks": [
+        {
+          "result": "pass"
+        },
+        {
+          "result": "pass"
+        }
+      ]
+    },
+    {
+      "id": "security-posture.output-encoding-for-server-rendered-views",
+      "outcome": "pass",
+      "confidence": "computable",
+      "summary": "the checked files implement the control and no contradicting signal was found",
+      "evidence": [
+        {
+          "path": ".github/workflows/ci.yml",
+          "lines": "20-70",
+          "note": "CI gate and install steps"
+        }
+      ],
+      "checks": [
+        {
+          "result": "pass"
+        }
+      ]
+    },
+    {
+      "id": "security-posture.inbound-webhook-signature-verification",
+      "outcome": "pass",
+      "confidence": "proxy",
+      "summary": "the checked files implement the control and no contradicting signal was found",
+      "evidence": [
+        {
+          "path": "Dockerfile",
+          "lines": "1-30",
+          "note": "runtime image and process user"
+        }
+      ],
+      "checks": [
+        {
+          "result": "pass"
+        }
+      ]
+    },
+    {
+      "id": "security-posture.server-side-financial-amount-computation",
+      "outcome": "pass",
+      "confidence": "judgment",
+      "summary": "the checked files implement the control and no contradicting signal was found",
+      "evidence": [
+        {
+          "path": "docs/runbooks/incidents.md",
+          "lines": "1-120",
+          "note": "incident procedures and escalation"
+        }
+      ],
+      "checks": [
+        {
+          "result": "pass"
+        }
+      ]
+    },
+    {
+      "id": "security-posture.dynamic-code-execution-restricted",
+      "outcome": "pass",
+      "confidence": "computable",
+      "summary": "eval is blocked at runtime and no dependency calls it at import time",
+      "evidence": [
+        {
+          "path": "src/bootstrap.ts",
+          "lines": "1-24",
+          "note": "sets --disallow-code-generation-from-strings"
+        }
+      ],
+      "equivalent": {
+        "named": "ESLint's no-eval",
+        "used": "Biome noGlobalEval",
+        "misses": "does not cover `new Function` in generated code"
+      },
+      "checks": [
+        {
+          "result": "pass"
+        },
+        {
+          "result": "pass"
+        },
+        {
+          "result": "pass"
+        },
+        {
+          "result": "pass"
+        }
+      ]
+    },
+    {
+      "id": "security-posture.request-body-size-limits-enforced",
+      "outcome": "pass",
+      "confidence": "proxy",
+      "summary": "the checked files implement the control and no contradicting signal was found",
+      "evidence": [
+        {
+          "path": "src/server.ts",
+          "lines": "12-64",
+          "note": "server bootstrap and middleware registration"
+        }
+      ],
+      "checks": [
+        {
+          "result": "pass"
+        }
+      ]
+    },
+    {
+      "id": "security-posture.deserialization-of-untrusted-data-restricted",
+      "outcome": "pass",
+      "confidence": "judgment",
+      "summary": "the checked files implement the control and no contradicting signal was found",
+      "evidence": [
+        {
+          "path": "src/config.ts",
+          "lines": "1-80",
+          "note": "configuration loading and validation"
+        }
+      ],
+      "checks": [
+        {
+          "result": "pass"
+        }
+      ]
+    },
+    {
+      "id": "security-posture.multi-tenant-data-isolation-verified",
+      "outcome": "self-attested",
+      "confidence": "judgment",
+      "summary": "the team has not confirmed a cross-tenant isolation test against production-like data",
+      "question": "Has a cross-tenant access test run against production-like data, and where is its result recorded?"
+    },
+    {
+      "id": "security-posture.sql-nosql-injection-prevention",
+      "outcome": "pass",
+      "confidence": "proxy",
+      "summary": "the checked files implement the control and no contradicting signal was found",
+      "evidence": [
+        {
+          "path": "Dockerfile",
+          "lines": "1-30",
+          "note": "runtime image and process user"
+        }
+      ],
+      "checks": [
+        {
+          "result": "pass"
+        },
+        {
+          "result": "pass"
+        },
+        {
+          "result": "pass"
+        },
+        {
+          "result": "pass"
+        },
+        {
+          "result": "pass"
+        }
+      ]
+    },
+    {
+      "id": "security-posture.file-paths-and-module-specifiers-from-input-confined",
+      "outcome": "pass",
+      "confidence": "judgment",
+      "summary": "the checked files implement the control and no contradicting signal was found",
+      "evidence": [
+        {
+          "path": "docs/runbooks/incidents.md",
+          "lines": "1-120",
+          "note": "incident procedures and escalation"
+        }
+      ],
+      "checks": [
+        {
+          "result": "pass"
+        },
+        {
+          "result": "pass"
+        },
+        {
+          "result": "pass"
+        },
+        {
+          "result": "pass"
+        },
+        {
+          "result": "pass"
+        }
+      ]
+    },
+    {
+      "id": "security-posture.host-header-treated-as-untrusted-input",
+      "outcome": "pass",
+      "confidence": "computable",
+      "summary": "the checked files implement the control and no contradicting signal was found",
+      "evidence": [
+        {
+          "path": "package.json",
+          "lines": "1-48",
+          "note": "manifest, scripts and dependency ranges reviewed"
+        }
+      ],
+      "checks": [
+        {
+          "result": "pass"
+        },
+        {
+          "result": "pass"
+        },
+        {
+          "result": "pass"
+        },
+        {
+          "result": "pass"
+        },
+        {
+          "result": "pass"
+        },
+        {
+          "result": "pass"
+        }
+      ]
+    },
+    {
+      "id": "security-posture.prototype-pollution-prevention",
+      "outcome": "pass",
+      "confidence": "proxy",
+      "summary": "the checked files implement the control and no contradicting signal was found",
+      "evidence": [
+        {
+          "path": "src/server.ts",
+          "lines": "12-64",
+          "note": "server bootstrap and middleware registration"
+        }
+      ],
+      "checks": [
+        {
+          "result": "pass"
+        },
+        {
+          "result": "pass"
+        }
+      ]
+    },
+    {
+      "id": "security-posture.unsafe-buffer-allocation-information-disclosure",
+      "outcome": "pass",
+      "confidence": "judgment",
+      "summary": "the checked files implement the control and no contradicting signal was found",
+      "evidence": [
+        {
+          "path": "src/config.ts",
+          "lines": "1-80",
+          "note": "configuration loading and validation"
+        }
+      ],
+      "checks": [
+        {
+          "result": "pass"
+        }
+      ]
+    },
+    {
+      "id": "security-posture.file-upload-validation-malware-scanning",
+      "outcome": "pass",
+      "confidence": "computable",
+      "summary": "the checked files implement the control and no contradicting signal was found",
+      "evidence": [
+        {
+          "path": ".github/workflows/ci.yml",
+          "lines": "20-70",
+          "note": "CI gate and install steps"
+        }
+      ],
+      "checks": [
+        {
+          "result": "pass"
+        },
+        {
+          "result": "pass"
+        }
+      ]
+    },
+    {
+      "id": "security-posture.least-privilege-runtime-restrictions",
+      "outcome": "pass",
+      "confidence": "proxy",
+      "summary": "the checked files implement the control and no contradicting signal was found",
+      "evidence": [
+        {
+          "path": "Dockerfile",
+          "lines": "1-30",
+          "note": "runtime image and process user"
+        }
+      ],
+      "checks": [
+        {
+          "result": "pass"
+        },
+        {
+          "result": "pass"
+        },
+        {
+          "result": "pass"
+        },
+        {
+          "result": "pass"
+        }
+      ]
+    },
+    {
+      "id": "security-posture.tls-everywhere-internally-not-just-at-the-edge",
+      "outcome": "pass",
+      "confidence": "judgment",
+      "summary": "the checked files implement the control and no contradicting signal was found",
+      "evidence": [
+        {
+          "path": "docs/runbooks/incidents.md",
+          "lines": "1-120",
+          "note": "incident procedures and escalation"
+        }
+      ],
+      "checks": [
+        {
+          "result": "pass"
+        },
+        {
+          "result": "pass"
+        },
+        {
+          "result": "pass"
+        },
+        {
+          "result": "pass"
+        }
+      ]
+    },
+    {
+      "id": "security-posture.orphaned-handles-audited-for-unexplained-resources",
+      "outcome": "pass",
+      "confidence": "judgment",
+      "summary": "the runbook asks for open handles to be checked when a process fails to exit",
+      "evidence": [
+        {
+          "path": "docs/runbooks/incidents.md",
+          "lines": "60-90",
+          "note": "open-handle checklist"
+        }
+      ],
+      "live": {
+        "status": "no-signal",
+        "tools": [
+          "query_metric"
+        ],
+        "observed_at": "2026-10-23T15:02:11Z",
+        "note": "no active-handle metric was reported for the app in the last 24 hours"
+      },
+      "checks": [
+        {
+          "result": "pass"
+        },
+        {
+          "result": "pass"
+        }
+      ]
+    },
+    {
+      "id": "security-posture.mutual-tls-for-internal-service-identity",
+      "outcome": "pass",
+      "confidence": "proxy",
+      "summary": "the checked files implement the control and no contradicting signal was found",
+      "evidence": [
+        {
+          "path": "src/server.ts",
+          "lines": "12-64",
+          "note": "server bootstrap and middleware registration"
+        }
+      ],
+      "checks": [
+        {
+          "result": "pass"
+        },
+        {
+          "result": "pass"
+        },
+        {
+          "result": "pass"
+        },
+        {
+          "result": "pass"
+        }
+      ]
+    },
+    {
+      "id": "security-posture.dependency-confusion-prevention",
+      "outcome": "needs-execution",
+      "confidence": "computable",
+      "summary": "the registry scope and lockfile are configured; the audit has not run in this environment",
+      "evidence": [
+        {
+          "path": "package.json",
+          "lines": "1-48",
+          "note": "all internal packages use the @acme scope"
+        }
+      ],
+      "action": {
+        "kind": "ci",
+        "command": "pnpm install --frozen-lockfile && pnpm audit --prod --audit-level=high"
+      },
+      "checks": [
+        {
+          "result": "needs-execution"
+        },
+        {
+          "result": "pass"
+        },
+        {
+          "result": "pass"
+        },
+        {
+          "result": "pass"
+        }
+      ]
+    },
+    {
+      "id": "security-posture.runtime-application-self-protection-rasp-or-waf",
+      "outcome": "pass",
+      "confidence": "computable",
+      "summary": "the checked files implement the control and no contradicting signal was found",
+      "evidence": [
+        {
+          "path": ".github/workflows/ci.yml",
+          "lines": "20-70",
+          "note": "CI gate and install steps"
+        }
+      ],
+      "checks": [
+        {
+          "result": "pass"
+        }
+      ]
+    },
+    {
+      "id": "secrets-management.no-hardcoded-secrets",
+      "outcome": "fail",
+      "confidence": "computable",
+      "summary": "a fallback database credential is committed in src/config.ts",
+      "evidence": [
+        {
+          "path": "src/config.ts",
+          "lines": "8-14",
+          "note": "fallback credential used when the environment variable is unset"
+        }
+      ],
+      "checks": [
+        {
+          "result": "fail"
+        },
+        {
+          "result": "pass"
+        },
+        {
+          "result": "pass"
+        }
+      ]
+    },
+    {
+      "id": "secrets-management.secrets-rotation-cadence",
+      "outcome": "pass",
+      "confidence": "computable",
+      "summary": "the secrets manager rotates every credential on a 90-day schedule",
+      "evidence": [
+        {
+          "path": "src/secrets.ts",
+          "lines": "1-60",
+          "note": "reads the rotation metadata from Secrets Manager"
+        }
+      ],
+      "live": {
+        "status": "confirmed",
+        "tools": [
+          "agent_config",
+          "list_audit_events"
+        ],
+        "observed_at": "2026-10-23T15:02:11Z",
+        "note": "a rotation event was observed within the last 24 hours"
+      },
+      "checks": [
+        {
+          "result": "pass"
+        },
+        {
+          "result": "pass"
+        },
+        {
+          "result": "pass"
+        }
+      ]
+    },
+    {
+      "id": "secrets-management.secret-cache-ttl-and-rotation-retry",
+      "outcome": "pass",
+      "confidence": "computable",
+      "summary": "the checked files implement the control and no contradicting signal was found",
+      "evidence": [
+        {
+          "path": "package.json",
+          "lines": "1-48",
+          "note": "manifest, scripts and dependency ranges reviewed"
+        }
+      ],
+      "checks": [
+        {
+          "result": "pass"
+        }
+      ]
+    },
+    {
+      "id": "secrets-management.secrets-fetched-via-iam-scoped-runtime-access",
+      "outcome": "pass",
+      "confidence": "proxy",
+      "summary": "the checked files implement the control and no contradicting signal was found",
+      "evidence": [
+        {
+          "path": "src/server.ts",
+          "lines": "12-64",
+          "note": "server bootstrap and middleware registration"
+        }
+      ],
+      "checks": [
+        {
+          "result": "pass"
+        },
+        {
+          "result": "pass"
+        }
+      ]
+    },
+    {
+      "id": "secrets-management.dependency-environment-variable-scoping",
+      "outcome": "pass",
+      "confidence": "judgment",
+      "summary": "the checked files implement the control and no contradicting signal was found",
+      "evidence": [
+        {
+          "path": "src/config.ts",
+          "lines": "1-80",
+          "note": "configuration loading and validation"
+        }
+      ],
+      "checks": [
+        {
+          "result": "pass"
+        },
+        {
+          "result": "pass"
+        },
+        {
+          "result": "pass"
+        },
+        {
+          "result": "pass"
+        },
+        {
+          "result": "pass"
+        }
+      ]
+    },
+    {
+      "id": "secrets-management.cryptographic-key-management-program",
+      "outcome": "pass",
+      "confidence": "computable",
+      "summary": "the checked files implement the control and no contradicting signal was found",
+      "evidence": [
+        {
+          "path": ".github/workflows/ci.yml",
+          "lines": "20-70",
+          "note": "CI gate and install steps"
+        }
+      ],
+      "checks": [
+        {
+          "result": "pass"
+        },
+        {
+          "result": "pass"
+        },
+        {
+          "result": "pass"
+        }
+      ]
+    },
+    {
+      "id": "security-posture.sourcemaps-never-served-publicly",
+      "outcome": "pass",
+      "confidence": "computable",
+      "summary": "the browser bundle publishes no sourcemaps and the build strips them",
+      "evidence": [
+        {
+          "path": "vite.config.ts",
+          "lines": "1-30",
+          "note": "build.sourcemap is false"
+        }
+      ],
+      "checks": [
+        {
+          "result": "pass"
+        }
+      ]
+    }
+  ]
+}
