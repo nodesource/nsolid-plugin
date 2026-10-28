@@ -96,7 +96,28 @@ it in, so `--check` can still compare it with the pack.
 
 The status becomes `accepted` only when the user says the decision makers agreed.
 
-### 4. Keep agents and audits pointed at the decisions
+### 4. Turn failed audit items into proposals
+
+When an `ns-audit-checklist` run exists, use the newest
+`.nsolid/checklist/runs/*/run.json` with `"status": "complete"`. Read its
+`verdicts/*.json`: each verdict has an `id`, an `outcome`, a `summary` and, when N|Solid
+checked it, `live.status`. Take the items the report scores as failing, which can differ
+from `outcome`:
+
+- every verdict with `"outcome": "fail"`, unless its `live.status` is `confirmed` (N|Solid
+  confirmed the control, so it scores as a pass);
+- every verdict whose `live.status` is `no-signal`, whatever its outcome;
+- minus the ids in that run's `score.json` `ignored`, whose verdicts the facts excluded.
+
+For each, find the pack entry whose `source_uri` is
+`urn:sourcerer:checklist-item:<id>`, where `<id>` is the verdict's `id`. If the repository
+has no ADR for that entry yet (step 3's `--list` shows it as not adopted), offer to import
+that pack entry as a proposed ADR, listing the audit's summary as the reason. Import only
+the entries the user accepts, with the command in step 3; they arrive as proposals. Never
+write an ADR the user didn't accept, and never invent one for an item the pack doesn't
+cover.
+
+### 5. Keep agents and audits pointed at the decisions
 
 - **Agent instructions:** `adrctl agents` writes the accepted decisions into a
   generated block in `AGENTS.md` and/or `CLAUDE.md`, which agents load every session.
@@ -120,7 +141,7 @@ The status becomes `accepted` only when the user says the decision makers agreed
   regulatory-scope record has no checklist item: index it as `profile: regulatory-scope`
   (its `source` is `urn:sourcerer:profile:regulatory-scope`).
 
-### 5. Later: pack updates
+### 6. Later: pack updates
 
 After a plugin update, run
 `adrctl import "<skill-dir>/vendor/sourcerer-decision-pack.json" --check`. It lists

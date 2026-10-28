@@ -58,5 +58,12 @@
     "to": [
       "ns-audit-checklist/vendor/checklist.mjs"
     ]
+  },
+  "sourcerer-decision-pack.json": {
+    "package": "@nodesource/checklist",
+    "file": "pack.json",
+    "to": [
+      "ns-decision-records/vendor/sourcerer-decision-pack.json"
+    ]
   }
 }
