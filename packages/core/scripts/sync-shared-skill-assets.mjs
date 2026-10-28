@@ -11,6 +11,7 @@ import {
 import { createHash } from 'node:crypto'
 import { join, resolve, dirname } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { findPinMismatches } from './skill-pins.mjs'
 
 const __dirname = dirname(fileURLToPath(import.meta.url))
 const REPO_ROOT = resolve(__dirname, '..', '..', '..')
@@ -20,6 +21,7 @@ const PACKAGE_SKILLS_DIR = resolve(__dirname, '..', 'skills')
 
 const manifestPath = join(__dirname, 'skill-assets.manifest.json')
 const manifest = JSON.parse(readFileSync(manifestPath, 'utf-8'))
+const { version } = JSON.parse(readFileSync(resolve(__dirname, '..', 'package.json'), 'utf-8'))
 
 function hashFile (filePath) {
   return createHash('sha256').update(readFileSync(filePath)).digest('hex')
@@ -46,13 +48,25 @@ for (const [file, skillNames] of Object.entries(manifest)) {
   }
 }
 
+// A pin can't be fixed by syncing, so it fails both modes.
+const pinMismatches = findPinMismatches(SOURCE_SKILLS_DIR, version)
+for (const { file, line, found } of pinMismatches) {
+  console.error(found === null
+    ? `PIN: skills/${file}:${line} runs npx nsolid-plugin with no version; pin it to nsolid-plugin@${version}`
+    : `PIN: skills/${file}:${line} pins nsolid-plugin@${found}, but packages/core is ${version}`)
+}
+
 if (drift) {
   if (checking) {
     console.error('check: FAILED — some per-skill copies have drifted from skill-assets/. Run "pnpm run skills:sync" to fix.')
-    process.exit(1)
+  } else {
+    console.error('Auto-fixed by running sync.')
   }
-  console.error('Auto-fixed by running sync.')
 }
+if (pinMismatches.length > 0) {
+  console.error(`check: FAILED — update the nsolid-plugin@ pins in skills/ to ${version}.`)
+}
+if (pinMismatches.length > 0 || (drift && checking)) process.exit(1)
 
 if (!checking) {
   rmSync(PACKAGE_SKILLS_DIR, { recursive: true, force: true })
