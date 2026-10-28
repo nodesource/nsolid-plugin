@@ -34,9 +34,29 @@ A new run:
 
 1. If `<runs-dir>/.gitignore` is missing, create `<runs-dir>` and write that file containing `*`. Do this before any run file. Never edit the team's own `.gitignore`.
 2. Pick `<stamp>`, the current UTC time as `YYYY-MM-DDTHH-mm-ss-SSSZ` (for example `2026-10-27T15-04-05-123Z`), and run `$CL version --out "<run-dir>/version.json"`. That creates the run folder.
-3. Write `<run-dir>/run.json`: `{ "status": "in-progress", "checklist_version", "schema_version", "scoring_model", "package_version" }` copied from `version.json`, plus `"commit"` (`git rev-parse HEAD`), `"dirty"` (whether `git status --porcelain` printed anything) and `"started_at"`.
+3. Write `<run-dir>/run.json`: `{ "status": "in-progress", "checklist_version", "schema_version", "scoring_model", "package_version" }` copied from `version.json`, plus `"commit"` (`git rev-parse HEAD`), `"dirty_paths"`, `"dirty"` (whether `dirty_paths` has any path) and `"started_at"`. `dirty_paths` lists every path these two commands print, `[]` when there are none:
+
+   ```bash
+   git -c core.quotePath=false diff --relative --name-only --no-renames HEAD
+   git -c core.quotePath=false ls-files --others --exclude-standard
+   ```
+
+   Run both in `<repo>`, the directory that holds `.nsolid`, which may be a package inside a monorepo. Both then print paths relative to that directory, as evidence paths are, and leave out the rest of the repository. `core.quotePath=false` keeps a name like `docs/café.md` unquoted. A re-audit treats each dirty path as changed, since the commit doesn't hold what was judged.
 
 If `vendor/checklist.mjs` is missing or doesn't run on a supported Node.js, stop before reading any code, and say the checklist couldn't load and reinstalling the plugin fixes it. Never score from memory.
+
+## Re-audit
+
+When the newest complete run exists and the user asks to audit again, or a new run starts while a complete one exists, run steps 0–3 as usual. Then diff the checklist and carry what still holds:
+
+```bash
+$CL changed --hashes "<previous-run-dir>/run.json" --out "<run-dir>/changed.json"
+node "<skill-dir>/checklist-reaudit.cjs" --previous "<previous-run-dir>" --run "<run-dir>"
+```
+
+`--allow-fs-read` already covers `<runs-dir>`, which contains both runs. In step 4 judge only the ids in `reaudit.json`'s `rejudge`; each group's items file can still be written whole, and judges skip carried ids. In step 6 query the `relive` ids too, and write their `live` results into their verdicts in `carried.json`. `score` reads `verdicts/`, including `carried.json`. Never carry a live result forward.
+
+When the script exits 1 with "run a full audit" (the previous commit isn't in the repository, its uncommitted changes weren't recorded, or its schema version differs), judge every item in step 4, and say why the earlier verdicts weren't reused.
 
 ## 1. Profile the project
 
@@ -143,7 +163,7 @@ Judges follow these rules:
 - **Never invent an ADR** for a decision-record item that has none: report it missing.
 - **Facts are the only way out of scope.** A judge never writes a `not-applicable` verdict. If it settles an `unknown` question, it adds `"<question id>": { "answer", "source", "evidence" }` to `facts_updates` instead.
 
-After all groups: merge every `facts_updates` into `facts.json` and run step 3 again. When two groups settled the same question differently, keep it `unknown` and note both answers in `run.json` under `disagreements`.
+After all groups: merge every `facts_updates` into `facts.json` and run step 3 again. When two groups settled the same question differently, keep it `unknown`, and add it to `run.json` as `"disagreements": [{ "question": "<question id>", "answers": [{ "group", "answer", "evidence" }] }]`; the report lists both answers.
 
 ## 5. Report fields
 

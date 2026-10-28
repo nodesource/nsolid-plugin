@@ -1,0 +1,565 @@
+// checklist-reaudit.cjs — Decides what a re-audit must judge again. Reads the
+// previous run, the new run's scope, facts, questions and the checklist module's
+// changed output, diffs the repository against the previous run's commit, and
+// writes reaudit.json and verdicts/carried.json. It reads only those run
+// directories and runs git; it never judges an item.
+//
+// Usage:
+//   node checklist-reaudit.cjs --previous <prev-run-dir> --run <new-run-dir>
+
+'use strict'
+
+const crypto = require('crypto')
+const fs = require('fs')
+const path = require('path')
+const { execFileSync } = require('child_process')
+
+const REASON_ORDER = [
+  'checklist-changed',
+  'evidence-changed',
+  'absence-resolved',
+  'answer-changed',
+  'no-previous-verdict'
+]
+const COMMIT_PATTERN = /^[0-9a-f]{7,64}$/i
+const USAGE = 'usage: node checklist-reaudit.cjs --previous <prev-run-dir> --run <new-run-dir>'
+
+function reauditError (message) {
+  const error = new Error(message)
+  error.code = 'CHECKLIST_REAUDIT_ERROR'
+  return error
+}
+
+function isRecord (value) {
+  return value !== null && typeof value === 'object' && !Array.isArray(value)
+}
+
+function oneLine (value) {
+  return String(value == null ? '' : value).replace(/\r\n?|\n/g, ' ').trim()
+}
+
+function pathProblem (value) {
+  if (typeof value !== 'string') return 'must be a string'
+  if (value === '') return 'must not be empty'
+  if (value.includes('\\')) return 'must not contain a backslash'
+  if (/^[A-Za-z]:/.test(value)) return 'must not start with a drive letter'
+  if (value.startsWith('/')) return 'must not be absolute'
+  if (value.split('/').includes('..')) return "must not contain a '..' segment"
+  return null
+}
+
+function resolveDirectory (value, label) {
+  if (typeof value !== 'string' || value === '') {
+    throw reauditError(`${label} is required`)
+  }
+  const resolved = path.resolve(value)
+  let stat
+  try {
+    stat = fs.statSync(resolved)
+  } catch (error) {
+    throw reauditError(`could not read ${label} ${value}: ${oneLine(error && error.code ? error.code : error)}`)
+  }
+  if (!stat.isDirectory()) throw reauditError(`${label} is not a directory: ${value}`)
+  return resolved
+}
+
+function readJson (dir, relative, required = true) {
+  const file = path.join(dir, relative)
+  let text
+  try {
+    text = fs.readFileSync(file, 'utf8')
+  } catch (error) {
+    if (error && error.code === 'ENOENT') {
+      if (!required) return null
+      throw reauditError(`missing required input: ${relative}`)
+    }
+    throw reauditError(`could not read ${relative}: ${oneLine(error && error.code ? error.code : error)}`)
+  }
+  try {
+    return JSON.parse(text)
+  } catch (error) {
+    throw reauditError(`${relative} is not valid JSON: ${oneLine(error && error.message)}`)
+  }
+}
+
+function findRepoRoot (start) {
+  let current = path.resolve(start)
+  for (;;) {
+    const candidate = path.join(current, '.nsolid')
+    try {
+      if (fs.statSync(candidate).isDirectory()) return current
+    } catch {
+      // Keep walking: a parent may hold the .nsolid directory.
+    }
+    const parent = path.dirname(current)
+    if (parent === current) return null
+    current = parent
+  }
+}
+
+function readPreviousVerdicts (previousDir) {
+  const verdictsDir = path.join(previousDir, 'verdicts')
+  let entries
+  try {
+    entries = fs.readdirSync(verdictsDir, { withFileTypes: true })
+  } catch (error) {
+    if (error && error.code === 'ENOENT') return []
+    throw reauditError(`could not read verdicts/: ${oneLine(error && error.code ? error.code : error)}`)
+  }
+  const names = entries
+    .filter(entry => (entry.isFile() || entry.isSymbolicLink()) && entry.name.endsWith('.json'))
+    .map(entry => entry.name)
+    .sort()
+
+  const verdicts = []
+  for (const name of names) {
+    const relative = `verdicts/${name}`
+    const data = readJson(previousDir, relative, true)
+    if (!isRecord(data) || !Array.isArray(data.verdicts)) {
+      throw reauditError(`${relative} must contain a verdicts array`)
+    }
+    const group = typeof data.group === 'string' && data.group
+      ? data.group
+      : name.replace(/\.json$/, '')
+    for (const verdict of data.verdicts) {
+      if (!isRecord(verdict) || typeof verdict.id !== 'string' || verdict.id === '') {
+        throw reauditError(`${relative}: every verdict needs an id`)
+      }
+      verdicts.push({ verdict, group })
+    }
+  }
+  return verdicts
+}
+
+function verdictMap (entries) {
+  const byId = new Map()
+  for (const entry of entries) {
+    if (!byId.has(entry.verdict.id)) byId.set(entry.verdict.id, entry)
+  }
+  return byId
+}
+
+function parseNameStatus (output) {
+  const added = new Set()
+  const changed = new Set()
+  const paths = new Set()
+
+  function record (status, first, second) {
+    const letter = String(status || '').charAt(0)
+    if (letter === 'R' || letter === 'C') {
+      for (const file of [first, second]) {
+        if (!file) continue
+        paths.add(file)
+        changed.add(file)
+      }
+      // The destination is new at its path: a runbook moved into docs/ resolves a fail by
+      // absence the same as one written there.
+      if (second) added.add(second)
+      return
+    }
+    if (!first) return
+    paths.add(first)
+    if (letter === 'A') added.add(first)
+    else changed.add(first)
+  }
+
+  if (typeof output !== 'string' || output === '') return { added, changed, paths }
+
+  if (output.includes('\0')) {
+    const parts = output.split('\0')
+    let index = 0
+    while (index < parts.length) {
+      const status = parts[index++]
+      if (!status) continue
+      if (String(status).charAt(0) === 'R' || String(status).charAt(0) === 'C') {
+        record(status, parts[index++], parts[index++])
+      } else {
+        record(status, parts[index++], null)
+      }
+    }
+    return { added, changed, paths }
+  }
+
+  for (const line of output.split('\n')) {
+    if (!line) continue
+    const fields = line.split('\t')
+    record(fields[0], fields[1], fields[2])
+  }
+  return { added, changed, paths }
+}
+
+function git (args, cwd) {
+  return execFileSync('git', args, {
+    cwd,
+    encoding: 'utf8',
+    stdio: ['ignore', 'pipe', 'pipe']
+  })
+}
+
+function diffSince (repoRoot, commit) {
+  if (typeof commit !== 'string' || !COMMIT_PATTERN.test(commit)) {
+    throw reauditError("the previous run's commit is not in this repository; run a full audit")
+  }
+  try {
+    git(['rev-parse', '--verify', '--quiet', `${commit}^{commit}`], repoRoot)
+  } catch {
+    throw reauditError("the previous run's commit is not in this repository; run a full audit")
+  }
+  let output
+  let untracked
+  try {
+    // --relative makes the paths relative to the directory holding .nsolid, as ls-files and
+    // evidence paths are, and leaves out the rest of a monorepo.
+    output = git(['diff', '--relative', '--name-status', '-z', commit, '--'], repoRoot)
+    // git diff leaves out files nobody has added yet, such as a runbook written since the last
+    // run and not committed. They count as added, or a fail by absence would be carried forward.
+    untracked = git(['ls-files', '--others', '--exclude-standard', '-z'], repoRoot)
+  } catch (error) {
+    throw reauditError(`could not diff against the previous run's commit: ${oneLine(error && error.message ? error.message : error)}`)
+  }
+  const diff = parseNameStatus(output)
+  for (const file of untracked.split('\0')) {
+    if (!file) continue
+    diff.added.add(file)
+    diff.paths.add(file)
+  }
+  return diff
+}
+
+// The previous run's commit doesn't hold what it audited when the tree had uncommitted changes.
+// A fix judged then and reverted since leaves no trace in a diff against that commit, and neither
+// does a runbook deleted then and restored since, so every path that was dirty counts as changed,
+// and as added when it exists now. A run that was dirty without saying where can't be trusted.
+function previousDirtyPaths (run) {
+  if (Array.isArray(run.dirty_paths)) {
+    run.dirty_paths.forEach((file, index) => {
+      const problem = pathProblem(file)
+      if (problem) throw reauditError(`run.json dirty_paths[${index}] ${problem}; run a full audit`)
+    })
+    return run.dirty_paths
+  }
+  if (run.dirty === false) return []
+  throw reauditError("the previous run doesn't record which files had uncommitted changes; run a full audit")
+}
+
+function escapeRegExp (value) {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+}
+
+function globMatches (pattern, file) {
+  if (typeof pattern !== 'string' || pattern === '') return false
+  if (typeof file !== 'string' || file === '') return false
+
+  if (pattern.endsWith('/')) {
+    const prefix = pattern.replace(/\/+$/, '')
+    return prefix !== '' && file.startsWith(`${prefix}/`)
+  }
+  if (!/[*?]/.test(pattern)) return file === pattern
+
+  let source = '^'
+  for (let index = 0; index < pattern.length; index++) {
+    const character = pattern[index]
+    if (character === '*') {
+      if (pattern[index + 1] === '*') {
+        index++
+        if (pattern[index + 1] === '/') {
+          index++
+          source += '(?:.*/)?'
+        } else {
+          source += '.*'
+        }
+      } else {
+        source += '[^/]*'
+      }
+    } else if (character === '?') {
+      source += '[^/]'
+    } else {
+      source += escapeRegExp(character)
+    }
+  }
+  source += '$'
+  return new RegExp(source).test(file)
+}
+
+function checklistChanged (id, changed) {
+  if (!isRecord(changed)) return false
+  const changedIds = Array.isArray(changed.changed) ? changed.changed : []
+  const addedIds = Array.isArray(changed.added) ? changed.added : []
+  if (changedIds.includes(id) || addedIds.includes(id)) return true
+  if (!isRecord(changed.renamed)) return false
+  return Object.keys(changed.renamed).includes(id) || Object.values(changed.renamed).includes(id)
+}
+
+function resolvePreviousVerdict (id, byId, renamed) {
+  if (byId.has(id)) return byId.get(id)
+  if (!isRecord(renamed)) return null
+
+  let target = id
+  const seen = new Set()
+  for (;;) {
+    const match = Object.entries(renamed).find(([oldId, currentId]) => {
+      return currentId === target && !seen.has(oldId)
+    })
+    if (!match) return null
+    const oldId = match[0]
+    seen.add(oldId)
+    if (byId.has(oldId)) return byId.get(oldId)
+    target = oldId
+  }
+}
+
+function evidenceChanged (verdict, diff) {
+  const evidence = Array.isArray(verdict.evidence) ? verdict.evidence : []
+  return evidence.some(entry => {
+    if (!isRecord(entry) || pathProblem(entry.path)) return false
+    return diff.paths.has(entry.path)
+  })
+}
+
+function absenceResolved (verdict, diff) {
+  if (verdict.outcome !== 'fail') return false
+  if (Array.isArray(verdict.evidence) && verdict.evidence.length > 0) return false
+  const searched = Array.isArray(verdict.searched) ? verdict.searched : []
+  if (searched.length === 0) return false
+  const added = Array.from(diff.added)
+  return searched.some(pattern => {
+    if (pathProblem(pattern)) return false
+    // A single file searched (README.md) may gain what was missing without being added. A
+    // pattern with wildcards resolves only on an addition, or every change under src/** would.
+    if (!/[*?]/.test(pattern) && !pattern.endsWith('/') && diff.paths.has(pattern)) return true
+    return added.some(file => globMatches(pattern, file))
+  })
+}
+
+function answerFor (facts, questionId) {
+  if (!isRecord(facts) || !isRecord(facts.answers)) return undefined
+  const entry = facts.answers[questionId]
+  return isRecord(entry) ? entry.answer : entry
+}
+
+function answerChanged (id, previousFacts, facts, questions) {
+  const list = isRecord(questions) && Array.isArray(questions.questions) ? questions.questions : []
+  return list.some(question => {
+    if (!isRecord(question) || typeof question.id !== 'string') return false
+    if (!Array.isArray(question.items) || !question.items.includes(id)) return false
+    return answerFor(previousFacts, question.id) !== answerFor(facts, question.id)
+  })
+}
+
+function unsafePathWarnings (entries) {
+  const warnings = []
+  const seen = new Set()
+
+  function inspect (verdict, field, value) {
+    const problem = pathProblem(value)
+    if (!problem) return
+    const warning = {
+      id: verdict.id,
+      field,
+      path: typeof value === 'string' ? value : null,
+      message: problem
+    }
+    const key = JSON.stringify(warning)
+    if (seen.has(key)) return
+    seen.add(key)
+    warnings.push(warning)
+  }
+
+  for (const entry of entries) {
+    const evidence = Array.isArray(entry.verdict.evidence) ? entry.verdict.evidence : []
+    evidence.forEach((item, index) => {
+      inspect(entry.verdict, `evidence[${index}].path`, isRecord(item) ? item.path : undefined)
+    })
+    const searched = Array.isArray(entry.verdict.searched) ? entry.verdict.searched : []
+    searched.forEach((pattern, index) => {
+      inspect(entry.verdict, `searched[${index}]`, pattern)
+    })
+  }
+  return warnings
+}
+
+function cloneVerdict (verdict) {
+  return JSON.parse(JSON.stringify(verdict))
+}
+
+function writeJsonAtomic (file, value) {
+  const temp = path.join(
+    path.dirname(file),
+    `.${path.basename(file)}.${process.pid}.${crypto.randomUUID()}.tmp`
+  )
+  try {
+    fs.writeFileSync(temp, `${JSON.stringify(value, null, 2)}\n`, {
+      encoding: 'utf8',
+      flag: 'wx',
+      mode: 0o600
+    })
+    fs.renameSync(temp, file)
+  } finally {
+    try {
+      fs.rmSync(temp, { force: true })
+    } catch {
+      // Best-effort cleanup; the write or rename error is the one to report.
+    }
+  }
+}
+
+function reaudit (previousDirArg, runDirArg) {
+  const previousDir = resolveDirectory(previousDirArg, 'previous run directory')
+  const runDir = resolveDirectory(runDirArg, 'run directory')
+  const previousName = path.basename(previousDir)
+
+  const previousRun = readJson(previousDir, 'run.json', true)
+  if (!isRecord(previousRun)) throw reauditError('run.json must contain a JSON object')
+  if (previousRun.status !== 'complete') {
+    throw reauditError('the previous run is not complete; run a full audit')
+  }
+  if (typeof previousRun.commit !== 'string' || previousRun.commit === '') {
+    throw reauditError('the previous run has no commit; run a full audit')
+  }
+  if (!Array.isArray(previousRun.items)) {
+    throw reauditError('run.json must contain an items array')
+  }
+
+  const previousFacts = readJson(previousDir, 'facts.json', true)
+  const scope = readJson(runDir, 'scope.json', true)
+  const facts = readJson(runDir, 'facts.json', true)
+  const questions = readJson(runDir, 'questions.json', true)
+  const changed = readJson(runDir, 'changed.json', true)
+  const version = readJson(runDir, 'version.json', true)
+
+  if (!isRecord(previousFacts)) throw reauditError('previous facts.json must contain a JSON object')
+  if (!isRecord(scope) || !Array.isArray(scope.items)) {
+    throw reauditError('scope.json must contain an items array')
+  }
+  if (!isRecord(facts)) throw reauditError('facts.json must contain a JSON object')
+  if (!isRecord(questions)) throw reauditError('questions.json must contain a JSON object')
+  if (!isRecord(changed)) throw reauditError('changed.json must contain a JSON object')
+  if (!isRecord(version)) throw reauditError('version.json must contain a JSON object')
+  // A verdict file in an older schema fails score with a list of errors; say why up front instead.
+  if (previousRun.schema_version === undefined) {
+    throw reauditError("the previous run doesn't record its schema version; run a full audit")
+  }
+  if (previousRun.schema_version !== version.schema_version) {
+    throw reauditError(`the previous run used schema version ${oneLine(previousRun.schema_version)} and this one uses ${oneLine(version.schema_version)}; run a full audit`)
+  }
+
+  const scopeItems = []
+  const seen = new Set()
+  for (const item of scope.items) {
+    if (!isRecord(item) || typeof item.id !== 'string' || item.id === '') {
+      throw reauditError('scope.json has an item without an id')
+    }
+    if (seen.has(item.id)) continue
+    seen.add(item.id)
+    scopeItems.push(item)
+  }
+
+  const previousEntries = readPreviousVerdicts(previousDir)
+  const previousById = verdictMap(previousEntries)
+  const renamed = isRecord(changed.renamed) ? changed.renamed : {}
+  const warnings = unsafePathWarnings(previousEntries)
+
+  const repoRoot = findRepoRoot(runDir)
+  if (!repoRoot) {
+    throw reauditError(`could not find the repository root above ${runDir} (no .nsolid directory)`)
+  }
+  const dirtyPaths = previousDirtyPaths(previousRun)
+  const diff = diffSince(repoRoot, previousRun.commit)
+  for (const file of dirtyPaths) {
+    diff.paths.add(file)
+    diff.changed.add(file)
+    if (fs.existsSync(path.join(repoRoot, ...file.split('/')))) diff.added.add(file)
+  }
+
+  const rejudge = []
+  const carry = []
+  const relive = []
+  const carriedVerdicts = []
+
+  for (const item of scopeItems) {
+    const id = item.id
+    const previous = resolvePreviousVerdict(id, previousById, renamed)
+    const reasons = []
+
+    if (checklistChanged(id, changed)) reasons.push('checklist-changed')
+    if (previous && evidenceChanged(previous.verdict, diff)) reasons.push('evidence-changed')
+    if (previous && absenceResolved(previous.verdict, diff)) reasons.push('absence-resolved')
+    if (answerChanged(id, previousFacts, facts, questions)) reasons.push('answer-changed')
+    if (!previous) reasons.push('no-previous-verdict')
+
+    reasons.sort((left, right) => REASON_ORDER.indexOf(left) - REASON_ORDER.indexOf(right))
+    if (reasons.length > 0) {
+      rejudge.push({ id, reasons })
+      continue
+    }
+
+    carry.push(id)
+    const verdict = cloneVerdict(previous.verdict)
+    verdict.carried_from = previousName
+    verdict.group = previous.verdict.group || previous.group
+    delete verdict.live
+    carriedVerdicts.push(verdict)
+    if (isRecord(previous.verdict.live)) relive.push(id)
+  }
+
+  const output = {
+    previous: previousName,
+    commit: previousRun.commit,
+    rejudge,
+    carry,
+    relive
+  }
+  if (warnings.length > 0) output.warnings = warnings
+
+  const carried = { group: 'carried', verdicts: carriedVerdicts }
+  const verdictsDir = path.join(runDir, 'verdicts')
+  fs.mkdirSync(verdictsDir, { recursive: true, mode: 0o700 })
+  writeJsonAtomic(path.join(runDir, 'reaudit.json'), output)
+  writeJsonAtomic(path.join(verdictsDir, 'carried.json'), carried)
+
+  const summary = `Re-audit: ${rejudge.length} to judge again, ${carry.length} carried, ${relive.length} to query live again.\n`
+  return { reaudit: output, carried, summary }
+}
+
+function parseArgs (argv) {
+  const options = {}
+  for (let index = 0; index < argv.length; index++) {
+    const argument = argv[index]
+    if (argument !== '--previous' && argument !== '--run') throw reauditError(USAGE)
+    if (index + 1 >= argv.length) throw reauditError(USAGE)
+    options[argument.slice(2)] = argv[++index]
+  }
+  if (!options.previous || !options.run) throw reauditError(USAGE)
+  return options
+}
+
+function main (argv = process.argv.slice(2)) {
+  const options = parseArgs(argv)
+  const result = reaudit(options.previous, options.run)
+  process.stdout.write(result.summary)
+  return result
+}
+
+if (require.main === module) {
+  try {
+    main()
+  } catch (error) {
+    process.stderr.write(`Error: ${oneLine(error && error.message ? error.message : error)}\n`)
+    process.exitCode = 1
+  }
+}
+
+module.exports = {
+  absenceResolved,
+  answerChanged,
+  checklistChanged,
+  diffSince,
+  evidenceChanged,
+  findRepoRoot,
+  globMatches,
+  main,
+  parseNameStatus,
+  pathProblem,
+  reaudit,
+  resolvePreviousVerdict
+}

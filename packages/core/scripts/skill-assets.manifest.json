@@ -45,6 +45,9 @@
   "render-checklist-report.cjs": [
     "ns-audit-checklist"
   ],
+  "checklist-reaudit.cjs": [
+    "ns-audit-checklist"
+  ],
   "report-output.cjs": [
     "ns-audit-checklist",
     "ns-audit-dependencies"
