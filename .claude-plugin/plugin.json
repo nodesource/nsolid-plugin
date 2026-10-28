@@ -20,6 +20,7 @@
     "./skills/ns-analyze-release",
     "./skills/ns-analyze-tracing",
     "./skills/ns-analyze-vulnerabilities",
+    "./skills/ns-audit-checklist",
     "./skills/ns-audit-dependencies",
     "./skills/ns-benchmark-run",
     "./skills/ns-configure-agents",

@@ -42,7 +42,18 @@
   "render-activity-report.cjs": [
     "ns-activity-report"
   ],
+  "render-checklist-report.cjs": [
+    "ns-audit-checklist"
+  ],
   "report-output.cjs": [
+    "ns-audit-checklist",
     "ns-audit-dependencies"
-  ]
+  ],
+  "checklist.mjs": {
+    "package": "@nodesource/checklist",
+    "file": "checklist.mjs",
+    "to": [
+      "ns-audit-checklist/vendor/checklist.mjs"
+    ]
+  }
 }

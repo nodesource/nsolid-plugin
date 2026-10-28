@@ -10,16 +10,11 @@ const { tools } = JSON.parse(readFileSync(fixture, 'utf8')) as {
 }
 const byName = new Map(tools.map(tool => [tool.name, tool]))
 
-// The tools ns-audit-checklist's live tier may call (design step 6, openspec/changes/add-ns-audit-checklist).
-// The agent can't see annotations, so the skill lists them by name. The list moves to the skill's SKILL.md with #17.
-const LIVE_TIER_TOOLS = [
-  'agent_config', 'asset_usage', 'event_histogram', 'find_agents', 'find_package',
-  'fleet_snapshot', 'get_agent', 'get_alert', 'get_sbom', 'get_trace',
-  'heap_diff', 'list_alert_deliveries', 'list_alert_rules', 'list_alerts', 'list_apps',
-  'list_assets', 'list_audit_events', 'list_behaviors', 'list_ended_processes', 'list_events',
-  'list_runtimes', 'list_tenants', 'list_threads', 'list_vulnerabilities', 'profile_hotspots',
-  'query_metric', 'search_logs', 'search_spans', 'span_histogram', 'vulnerability_data'
-]
+// The tools ns-audit-checklist's live tier may call, read from the skill's own list in step 6 of its
+// SKILL.md. The agent can't see annotations, so the skill names them, and this keeps that list honest.
+const skillMd = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../../../../skills/ns-audit-checklist/SKILL.md')
+const toolListSection = readFileSync(skillMd, 'utf8').split('**Call only these read-only tools:**')[1]?.split('A hook that needs')[0] ?? ''
+const LIVE_TIER_TOOLS = [...toolListSection.matchAll(/`([a-z_]+)`/g)].map(match => match[1])
 
 // Hooks that name these get `not-checked`: running them would change the process or send a message.
 const NOT_CALLED = ['take_heap_snapshot', 'test_alert_channel', 'take_cpu_profile']

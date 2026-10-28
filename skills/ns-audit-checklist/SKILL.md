@@ -1,0 +1,218 @@
+---
+name: ns-audit-checklist
+description: >-
+  Audits a Node.js repository against NodeSource's production-readiness checklist and saves a scored report: architecture, security, secrets, supply chain, testing, deployment, performance, reliability, observability, incident response, compliance and AI governance. Use when the user asks whether a service is production ready, for a production-readiness review or audit, a readiness score, or what to fix before launch. With the nsolid MCP server connected, it also confirms the runtime items live. For a dependency CVE audit only, use ns-audit-dependencies; to record architecture decisions, use ns-decision-records.
+---
+
+The audit reads the repository, judges each checklist item that applies, and lets the checklist's CLI validate and score the verdicts. The saved report is the result; the chat gets the renderer's summary, verbatim.
+
+## The checklist CLI
+
+The checklist ships with this skill as `vendor/checklist.mjs`. Every call runs it under Node's permission model, so it can read only its own file and the run folder, never the project. In the commands below, `$CL` stands for:
+
+```bash
+node --permission --allow-fs-read="<skill-dir>/vendor/checklist.mjs" --allow-fs-read="<runs-dir>" --allow-fs-write="<runs-dir>" "<skill-dir>/vendor/checklist.mjs"
+```
+
+- `<skill-dir>` is the absolute directory containing this `SKILL.md`. `<runs-dir>` is the absolute path of `<repo>/.nsolid/checklist/runs`. `<run-dir>` is one run's folder inside it, `<runs-dir>/<stamp>`.
+- Quote every path, as above.
+- Every command writes its output with `--out "<run-dir>/<file>"`, and you read only the file the step needs. Never redirect stdout into a file: a PowerShell redirect writes UTF-16, and the renderer can't parse it.
+- Never run the CLI without `--permission`, whatever error it returns.
+
+## 0. Start or resume a run
+
+Check two things first, and stop on either:
+
+1. `git rev-parse HEAD` succeeds. Otherwise say the audit needs a git repository with at least one commit: evidence paths come from `git ls-files`, and the run records the commit.
+2. `node --version` prints 22.13 or later. Otherwise say the audit needs Node.js 22.13 or later on the PATH, the first release with a stable permission model. Reinstalling the plugin wouldn't fix it.
+
+Then look for an unfinished run: the newest `<runs-dir>/*/run.json` with `"status": "in-progress"`. If there is one, run `$CL version` without `--out` and read its stdout. Resume that run when its `checklist_version` matches and its `commit` is still `HEAD`, at the first step whose file is missing. Otherwise start a new run, and say the unfinished one was left as it was.
+
+When the run resumes at step 5 or later, first do the end of step 4 again: merge every `facts_updates` into `facts.json` and run step 3. That merge leaves no new file, so a run that stopped before it would otherwise score without it. Doing it twice is harmless.
+
+A new run:
+
+1. If `<runs-dir>/.gitignore` is missing, create `<runs-dir>` and write that file containing `*`. Do this before any run file. Never edit the team's own `.gitignore`.
+2. Pick `<stamp>`, the current UTC time as `YYYY-MM-DDTHH-mm-ss-SSSZ` (for example `2026-10-27T15-04-05-123Z`), and run `$CL version --out "<run-dir>/version.json"`. That creates the run folder.
+3. Write `<run-dir>/run.json`: `{ "status": "in-progress", "checklist_version", "schema_version", "scoring_model", "package_version" }` copied from `version.json`, plus `"commit"` (`git rev-parse HEAD`), `"dirty"` (whether `git status --porcelain` printed anything) and `"started_at"`.
+
+If `vendor/checklist.mjs` is missing or doesn't run on a supported Node.js, stop before reading any code, and say the checklist couldn't load and reinstalling the plugin fixes it. Never score from memory.
+
+## 1. Profile the project
+
+Make one pass over `git ls-files`, the package manifests, CI config, Dockerfiles and infrastructure as code. Write `<run-dir>/profile.json`:
+
+- `language`, `package_manager`, `frameworks`, `test_runner`;
+- `ci`, `deploy_target`, `workspace_packages`;
+- `lifecycle`: `deployed`, `not-deployed` or `unknown`;
+- `regulatory_scope`, from the team's regulatory-scope ADR (step 2).
+
+Every judge reads `profile.json` instead of discovering the stack again.
+
+If the repository is only a distributed client (an Electron app or a published CLI with no server), say that this version audits server-side services, and stop unless the user asks to go on.
+
+## 2. Answer the scope questions
+
+Run `$CL applicability-questions --out "<run-dir>/questions.json"`. Each question is an item's condition, with an `id` (copy it exactly; ids are opaque), its `text`, the `items` it gates, and `ask`.
+
+Answer each one `yes`, `no` or `unknown`, with a `source` (`file`, `dependency`, `source`, `iac`, `user` or `previous-run`) and the evidence, following `references/applicability.md`. Only a strong, specific signal answers `no`; a weak signal or none is `unknown`, and `unknown` keeps the item in scope.
+
+- **Reuse earlier answers.** `<repo>/.nsolid/checklist/applicability.yaml` keeps them. Ask again only when a new signal contradicts a kept answer.
+- **Ask the user the `ask` questions,** and, when the `nsolid` server is connected, which N|Solid tenant and app run this service. Production and staging are usually separate tenants. With no one to answer, an `ask` question stays `unknown` and the live tier doesn't run.
+- **Read regulatory scope from the ADR,** found through `.nsolid/decisions.yaml` or by its source `urn:sourcerer:profile:regulatory-scope`, into `profile.json`'s `regulatory_scope` (each framework `yes`, `no` or `undetermined`). Don't ask for it. Without the ADR, leave it out: the report marks every regulatory tag undetermined and offers `ns-decision-records`.
+
+Write `<run-dir>/facts.json`:
+
+```json
+{
+  "checklist_version": "<from version.json>",
+  "answers": {
+    "applies_if:api-design-contract-management.graphql-query-depth-and-introspection-controlled": {
+      "answer": "no",
+      "source": "dependency",
+      "evidence": "no GraphQL server or client in any workspace package.json"
+    }
+  }
+}
+```
+
+Then update `applicability.yaml` with each answer, its source, the date and the checklist version, and the tenant and app. Add the tenant and app to `run.json` as `"tenant"` and `"app"`, so the report says which N|Solid app it checked.
+
+## 3. Scope
+
+```bash
+$CL applicable --facts "<run-dir>/facts.json" --fields id,section,priority,title,hash,nsolid_live_verifiable --out "<run-dir>/scope.json"
+```
+
+`scope.json` lists the items in scope and, under `excluded`, each excluded item with the answer that excluded it. It decides which groups to judge and which ids need a verdict.
+
+If `scope.json` has `ignored_answers`, a kept answer named an item the checklist has since renamed or removed. Update `applicability.yaml`: move a renamed answer to its new id (`renamed to <id>`), and drop the others.
+
+## 4. Judge, one group at a time
+
+The groups are fixed, so two runs on the same content split the same way:
+
+| Group | Sections |
+|---|---|
+| `code` | `architecture-codebase`, `api-design-contract-management` |
+| `security` | `security-posture`, `authentication-authorization`, `secrets-management` |
+| `delivery` | `dependency-supply-chain-security`, `testing-quality-assurance`, `deployment-release-engineering`, `container-cloud-native-infrastructure-hardening` |
+| `runtime` | `performance-scalability`, `reliability-resilience-engineering`, `observability-monitoring-logging-alerting` |
+| `operations` | `incident-response-disaster-recovery`, `vendor-support-escalation-matrix`, `documentation-runbooks` |
+| `governance` | `compliance-governance`, `data-management-privacy`, `ai-agent-automation-bot-governance` |
+
+A section that `scope.json` lists but this table doesn't is judged as a group of its own, named after the section.
+
+For each group, write its items with one `--section` per section:
+
+```bash
+$CL applicable --facts "<run-dir>/facts.json" --section architecture-codebase --section api-design-contract-management --fields id,priority,title,rule,applies_if,checks --out "<run-dir>/items-code.json"
+```
+
+A judge reads that file and `profile.json`, judges each item against its `rule` and `checks`, and writes `<run-dir>/verdicts/<group>.json` in one piece:
+
+```json
+{ "group": "code", "facts_updates": {}, "verdicts": [ ... ] }
+```
+
+Run the groups as parallel sub-agents only when the harness supports them; otherwise one after another. A group whose verdict file already exists is done, which is how a run resumes.
+
+Each verdict:
+
+| Field | Required | Values |
+|---|---|---|
+| `id` | always | an id from the group's items file |
+| `outcome` | always | `pass`, `fail`, `needs-execution`, `self-attested` |
+| `confidence` | `pass`, `fail` | `computable` (an unambiguous fact), `proxy` (presence or a keyword, not proof of correct use), `judgment` (you read the code and reasoned) |
+| `summary` | always | one line, at most 200 characters. A partly met item is a `fail` that says which part is met |
+| `evidence` | `pass` (at least one); `fail` (at least one, unless `searched`) | `[{ "path", "lines"?, "note" }]`. `path` comes from `git ls-files`, relative, with `/`. `lines` is a string, such as `"12-40"`. `note` is at most 200 characters |
+| `searched` | a `fail` with no evidence | an array of strings: the paths and globs, relative like `evidence` paths, where the missing artifact was looked for, for a fail by absence (no runbook, no SLO, no CI step) |
+| `checks` | `pass`, `fail`, `needs-execution` | one entry per item check, in order: `{ "result": "pass" \| "fail" \| "needs-execution" \| "not-applicable", "note"? }`. `note` is at most 200 characters |
+| `action` | `needs-execution` | `{ "kind": "scanner" \| "tests" \| "compiler" \| "live-request" \| "drill" \| "ci", "command" }` |
+| `question` | `self-attested` | what the report asks the team |
+| `equivalent` | when you accept a tool equivalent | `{ "named", "used", "misses" }`, each at most 200 characters, for example ESLint's `no-sync` met by a Biome rule |
+
+The outcome and the checks must agree: a `fail` has a failing check; a `needs-execution` has no failing check and at least one that needs execution; a `pass` has at least one `pass` check, and the rest are `pass` or `not-applicable`. Marking every check `not-applicable` doesn't pass an item; only facts take it out of scope. Use `needs-execution` for a check you couldn't run read-only (a compiler, a scanner, a drill); it never turns into a pass.
+
+Judges follow these rules:
+
+- **Never pass an item without evidence from this run.** No "probably fine" from context.
+- **Don't open secrets.** You may confirm that `.env`, a key or a credentials file is tracked (`git ls-files` shows it), but never read it. A verdict about a secret names where it is, never its value.
+- **No code in verdicts.** Summaries and notes are prose; the CLI rejects secret-shaped text.
+- **An equivalent counts only if it enforces the same thing.** Record it in `equivalent`, naming what it misses. Without one, the check fails; it is not skipped.
+- **Never invent an ADR** for a decision-record item that has none: report it missing.
+- **Facts are the only way out of scope.** A judge never writes a `not-applicable` verdict. If it settles an `unknown` question, it adds `"<question id>": { "answer", "source", "evidence" }` to `facts_updates` instead.
+
+After all groups: merge every `facts_updates` into `facts.json` and run step 3 again. When two groups settled the same question differently, keep it `unknown` and note both answers in `run.json` under `disagreements`.
+
+## 5. Report fields
+
+```bash
+$CL applicable --facts "<run-dir>/facts.json" --fields id,description,regulatory_frameworks,compliance,observe --out "<run-dir>/report-items.json"
+```
+
+Only the renderer reads this file. Don't open it.
+
+## 6. Live tier
+
+Always run:
+
+```bash
+$CL applicable --facts "<run-dir>/facts.json" --nsolid-verifiable --fields id,verify_hook,nodesource --out "<run-dir>/live-items.json"
+```
+
+When the `nsolid` MCP server is connected and you know the tenant and app, first call `list_apps` for that tenant. If it doesn't show the app, every hook is `not-checked`, with a `note` saying the app wasn't found, and `correlation.json` gets that as its `error` (below). Otherwise run each item's `verify_hook` under these rules:
+
+- **Call only these read-only tools:** `agent_config`, `asset_usage`, `event_histogram`, `find_agents`, `find_package`, `fleet_snapshot`, `get_agent`, `get_alert`, `get_sbom`, `get_trace`, `heap_diff`, `list_alert_deliveries`, `list_alert_rules`, `list_alerts`, `list_apps`, `list_assets`, `list_audit_events`, `list_behaviors`, `list_ended_processes`, `list_events`, `list_runtimes`, `list_tenants`, `list_threads`, `list_vulnerabilities`, `profile_hotspots`, `query_metric`, `search_logs`, `search_spans`, `span_histogram`, `vulnerability_data`. A hook that needs any other tool gets `not-checked`, saying what would check it. Never call `take_heap_snapshot`, `test_alert_channel` or `take_cpu_profile`: they pause the app, page the team, or start a capture.
+- **One call per distinct tool and arguments.** Collect every call the hooks need and make each once. A tool that takes an id needs the id from an earlier call in this run, or the hook is `not-checked`.
+- **A tool the session doesn't offer is `not-checked`,** naming the permission it needs (`list_audit_events` needs `nsolid:audit-log`). A tool that fails makes its items `not-checked` with the error; the others go on.
+
+Add the result to each verdict as `"live": { "status": "confirmed" | "no-signal" | "not-connected" | "not-checked", "tools": [...], "observed_at", "note" }`, with `note` at most 200 characters.
+
+- `confirmed` needs real data from this run.
+- `no-signal` only when the call ran against that tenant and app and returned nothing for what the hook looks for. The scorer counts it as a fail over whatever the judge decided, and on a critical item it becomes a critical gap, so an empty answer for any other reason (a wrong app name, a window too short for the signal) is `not-checked`, with the reason in `note`.
+
+Then correlate deployed vulnerabilities: take `list_vulnerabilities` for the app, check each finding's package against the lockfile, and write `<run-dir>/correlation.json`: `{ "tenant", "app", "observed_at", "lockfile", "findings": [{ "advisory", "severity", "package", "deployed_version", "lockfile_versions", "match" }] }`, where `match` is `same-version`, `other-version` or `not-in-lockfile`. It covers deployed findings only; for the rest of the lockfile, the report points to `ns-audit-dependencies`. If `list_vulnerabilities` fails, still write `correlation.json`, with `"error"` (the error message) in place of `findings`: the report then says the listing failed, not that N|Solid wasn't connected.
+
+When the server isn't connected, or the tenant or app is unknown, skip the hooks and write no `correlation.json`. The report says the live tier didn't run.
+
+## 7. Score
+
+```bash
+$CL score --facts "<run-dir>/facts.json" --results "<run-dir>/verdicts" --out "<run-dir>/score.json"
+```
+
+`score` validates every verdict first. On `INVALID_RESULTS`, stderr names each item and field: judge only those items again, rewrite their group files, and resubmit, at most twice. Then stop without a report and list the errors.
+
+## 8. Render and save
+
+```bash
+node "<skill-dir>/render-checklist-report.cjs" "<run-dir>"
+```
+
+It saves the report in the run folder, completes `run.json`, and prints the chat summary.
+
+## Present the report
+
+Return the renderer's stdout verbatim as the complete final response: same wording, order, line breaks and report path. Add no preface, interpretation or follow-up offer. The saved file is the authoritative report; never rebuild it from partial output. If the renderer fails, say the audit is incomplete and why, and paste no reconstructed report.
+
+## Errors
+
+| Case | What to do |
+|---|---|
+| Exit 2 (`USAGE`, `UNKNOWN_FIELD`, `UNKNOWN_FILTER_VALUE`, `FILE_NOT_FOUND`) | A bug in this skill: stop, and show the command and the error verbatim |
+| Exit 3 (`INTERNAL`), including `ERR_ACCESS_DENIED` in its message | A permission denial arrives this way when the CLI tried to leave the run folder. Stop, show the command and the error, and never rerun it without `--permission` |
+| `VERSION_MISMATCH` | The vendored checklist changed mid-run: start a new run |
+| `INVALID_FACTS` | Fix the named answers in `facts.json` and run step 3 once more. Then stop, list the errors, and save no report |
+| `INVALID_RESULTS` | Judge the named items again, at most two rounds. Then stop, list the errors, and save no report |
+| A group's verdict file is missing or isn't valid JSON | Run that group once more, then stop |
+| The report can't be saved | Say the audit is incomplete; paste no reconstructed report |
+
+## Guardrails
+
+- Read the repository through `git ls-files`, never the raw file tree.
+- Never run the CLI without `--permission`, and never redirect its stdout into a file.
+- Never pass an item without evidence, and never open a secret.
+- Never call an MCP tool outside the list in step 6.
+- The saved report is the result; the chat is the renderer's summary, verbatim.
+- Tell the user that `.nsolid/checklist/applicability.yaml` can be committed so answers carry over, and that run files, the report included, are ignored by `runs/.gitignore`.

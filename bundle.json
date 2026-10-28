@@ -58,6 +58,11 @@
       "requiresMcp": ["nsolid"]
     },
     {
+      "name": "ns-audit-checklist",
+      "path": "skills/ns-audit-checklist",
+      "description": "Audit a Node.js repository against NodeSource's production-readiness checklist, with N|Solid live checks when connected"
+    },
+    {
       "name": "ns-audit-dependencies",
       "path": "skills/ns-audit-dependencies",
       "description": "Audit project dependencies for known vulnerabilities and quality issues"
