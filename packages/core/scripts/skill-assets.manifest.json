@@ -41,5 +41,8 @@
   ],
   "render-activity-report.cjs": [
     "ns-activity-report"
+  ],
+  "report-output.cjs": [
+    "ns-audit-dependencies"
   ]
 }
