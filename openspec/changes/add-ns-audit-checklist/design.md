@@ -1,0 +1,1037 @@
+# Design
+
+Read on 2026-10-23. Counts are from sourcerer's `checklist.yaml` on `nsolid-7-adr`
+at `23613d2`: 259 items in 18 sections, of them 85 critical, 157 important and
+17 hardening. The design builds on sourcerer's `AUDIT-SKILL-SPEC.md` and Bryce's
+Sourcerer Launch Plan (Oct 21), and mentions them only where it settles or
+changes something. An earlier draft followed a `CHECKLIST-CLI-SPEC.md` that isn't
+on any sourcerer branch or issue, so everything this design needs from the CLI is
+written down here, under "Contracts".
+
+## Goals / Non-Goals
+
+**Goals**
+
+- Settle the flow of `ns-audit-checklist` and every call it makes to the
+  checklist CLI.
+- Settle the commands, and the files the skill and the CLI exchange: facts,
+  verdicts and score.
+- Settle what is saved under `.nsolid/`, and what the chat relays.
+- Give each open launch decision a place in the design, so whichever way it
+  closes, the change is local.
+
+**Non-goals**
+
+- How `score` computes. That belongs to sourcerer: weights, the cap and the
+  scoring model.
+- How the live tier matches each of the 61 hooks to its query. That is #17, which
+  starts from the hook text. This design sets the rules every query follows.
+- The re-audit's selection rules. That is #18. This design only keeps what it will
+  need.
+- Backends other than N|Solid, CI-triggered runs, the remediation skills and the
+  Distributed Clients section. None of them are in v1.
+
+## Architecture
+
+Three parties. The CLI is the only one that knows the checklist, and the agent is
+the only one that sees the code.
+
+| Party | Does | Never does |
+|---|---|---|
+| The agent, following `SKILL.md` | Profiles the project, answers the scope questions, judges each item, queries N\|Solid, writes facts and verdicts | Computes a score, or keeps checklist text from memory |
+| The checklist CLI: sourcerer's module at an exact pinned version, vendored into the skill | Serves items and questions, scopes, validates and scores, and diffs versions | Reads the project (Node's permission model enforces it), touches the network, or receives code |
+| `render-checklist-report.cjs`, in the skill | Turns the run directory into the report, completes `run.json`, saves the report, and prints the chat summary | Computes a score, or calls the CLI |
+
+**The skill runs the vendored copy, and only that.** `packages/core` depends on
+sourcerer's package at an exact version. At build time, `skills:sync` copies the
+package's single-file ESM build into `skills/ns-audit-checklist/vendor/checklist.mjs`,
+and `skills:check` fails when the copy drifts from the pinned package. So:
+
+- the skill and `nsolid-plugin checklist` run the same pinned module;
+- the skill works offline, and before the package is ever published: before GA,
+  `packages/core` installs it from a local tarball, and the sync copies it from
+  there;
+- there is no `npx` startup and no `npx` error path.
+
+**The chain from the lockfile to the user holds.**
+
+- **Before GA, the tarball is committed** as
+  `packages/core/vendor/<name>-<version>.tgz`. pnpm records its sha512 in
+  `pnpm-lock.yaml`. With pnpm 10, a frozen install fails with
+  `ERR_PNPM_TARBALL_INTEGRITY` when the file changes under the same name.
+- **CI installs with `--frozen-lockfile`** (`test.yml:32`), so `node_modules` holds
+  the version the lockfile pins. `skills:check` then compares the committed
+  `vendor/checklist.mjs` with that package byte for byte, so users run what the
+  lockfile names, before GA and after. `.gitattributes` keeps every file LF, so the
+  comparison holds on a Windows checkout too.
+- **A checklist fix reaches users only through a plugin release.** Nothing bumps
+  the pin automatically. Whoever cuts the plugin release bumps it when sourcerer
+  publishes a version, reruns `skills:sync`, and commits both. `skills:check` fails
+  the release if one of the two is missing.
+- **The bump's diff stays reviewable.** `.gitattributes` marks
+  `skills/ns-audit-checklist/vendor/checklist.mjs` `linguist-generated=true`, so
+  GitHub collapses the build. Reviewers check the pin, and `skills:check` checks
+  the copy.
+
+`nsolid-plugin checklist` stays, for people and CI. The skill doesn't call it.
+
+The renderer lives in the skill, not in `packages/core`, for the same reason: an
+offline run needs its report. `ns-audit-dependencies` splits its work the same
+way: its renderer is tested from `packages/core/test/unit/skills/`.
+
+```mermaid
+sequenceDiagram
+    participant U as User
+    participant A as Agent (SKILL.md)
+    participant C as vendor/checklist.mjs
+    participant N as nsolid MCP server
+    participant R as render-checklist-report.cjs
+    A->>C: version
+    A->>A: 1. profile the project (git ls-files, manifests, CI, IaC)
+    A->>C: applicability-questions
+    A->>U: ask only the "ask" questions, and the N|Solid tenant and app
+    A->>C: applicable --facts (scope: ids, hashes)
+    loop six section groups (parallel where the harness has sub-agents)
+        A->>C: applicable --facts --section <group> (audit fields)
+        A->>A: judge each item, write verdicts/<group>.json
+    end
+    A->>C: applicable --facts (report fields, for the renderer only)
+    A->>C: applicable --facts --nsolid-verifiable (hooks, pitches)
+    opt nsolid server connected, tenant and app known
+        A->>N: tools on the skill's read-only list, one call per distinct tool and arguments
+        A->>A: add live results to the verdicts, write correlation.json
+    end
+    A->>C: score --facts --results verdicts/
+    C-->>A: score.json (or validation errors)
+    A->>R: run directory
+    R-->>A: chat summary on stdout, report saved to disk
+    A->>U: summary, verbatim
+```
+
+## The flow
+
+`$CL` stands for:
+
+```
+node --permission --allow-fs-read="<skill-dir>/vendor/checklist.mjs" --allow-fs-read="<runs-dir>" --allow-fs-write="<runs-dir>" "<skill-dir>/vendor/checklist.mjs"
+```
+
+- **The CLI can't read the project.** `<runs-dir>` is the absolute path of
+  `.nsolid/checklist/runs/`, which holds only run files. With `--permission`,
+  Node lets the process read its own file and read and write that folder, and
+  nothing else: no source, no `.env`, no child process. A read outside fails with
+  `ERR_ACCESS_DENIED`. `--out`'s temp file and rename stay inside the folder, and
+  so does the old `run.json` that `changed --hashes` reads.
+- **The flag is stable from Node.js 22.13,** so that is the skill's own floor
+  (step 0). The plugin's `engines` floor stays 22.3, and no other skill changes.
+  Node 22.12 rejects the flag with `bad option: --permission`.
+- **Paths are quoted** the way the other skills write them, for a profile path
+  with a space in it. Windows PowerShell 5.1 passes `--fields id,section,priority`
+  to node as one argument.
+
+Every command writes its
+output with `--out <run-dir>/<file>`, and the agent reads only the file it needs
+for the step. The agent never redirects stdout into a file:
+
+- a redirect in Windows PowerShell 5.1 writes UTF-16 (or UTF-8 with a BOM), and
+  `JSON.parse` would fail in the renderer, after all the judging;
+- the agent's Write tool and a redirect don't set file modes, and `--out` writes
+  `0o600` (on macOS and Linux; see "Writes are private").
+
+### 0. Start or resume a run
+
+The skill first checks two things, and stops on either (see "Error paths"):
+
+- **A git repository with at least one commit** (`git rev-parse HEAD`). Evidence
+  paths come from `git ls-files`, and `run.json` records the commit.
+- **Node.js 22.13 or later** (`node --version`), the first release where
+  `--permission` is stable. The rest of the plugin still runs on 22.3.
+
+Then it looks for an unfinished run: the newest `.nsolid/checklist/runs/*/run.json`
+with `status: "in-progress"`. When there is one, the skill runs `$CL version`
+without `--out` and reads its stdout: four fields, no file, so no redirect, and
+nothing in the old run is overwritten.
+
+- **It resumes that run** when the run's `checklist_version` matches that output
+  and its commit is still `HEAD`. It picks up at the first step whose file is
+  missing. At step 5 or later, it first merges every `facts_updates` and runs
+  step 3 again: that merge rewrites files that already exist, so a run that
+  stopped before it would otherwise score without it, with a missing verdict for
+  every item a judge settled through facts. Merging twice is harmless.
+- **Otherwise it starts a new run,** and says the unfinished one was left as it
+  was.
+
+A new run:
+
+1. The skill writes `.nsolid/checklist/runs/.gitignore`, containing `*`, if it is
+   missing, creating `runs/` for it. Run files stay out of commits by default, and
+   the team's own `.gitignore` is never edited. This comes before any run file.
+2. `$CL version --out <run-dir>/version.json` prints `checklist_version`,
+   `schema_version`, `scoring_model` and `package_version`. The first `--out`
+   creates the run directory, `0o700`.
+3. The skill writes `run.json` with `status: "in-progress"`, the versions from
+   `version.json`, `git rev-parse HEAD`, `dirty_paths`, and `dirty`, whether
+   `dirty_paths` has any path. `dirty_paths` is what
+   `git diff --relative --name-only --no-renames HEAD` and
+   `git ls-files --others --exclude-standard` print, both with
+   `-c core.quotePath=false` so a non-ASCII name isn't quoted, from the directory
+   that holds `.nsolid`. That directory may be a package in a monorepo: both
+   commands then print paths relative to it, as evidence paths are, and leave out
+   the rest of the repository. A repository with `.nsolid` at its top is
+   unchanged.
+
+If `vendor/checklist.mjs` is missing or doesn't run, the skill stops before it
+reads any code.
+
+### 1. Profile the project
+
+The agent makes one pass over `git ls-files`, the package manifests, CI config,
+Dockerfiles and IaC. It records:
+
+- the language, package manager, frameworks and test runner;
+- the CI provider and the deploy target;
+- the workspace packages;
+- the lifecycle: `deployed`, `not-deployed` or `unknown`.
+
+These go to `profile.json`. Every judge reads it instead of discovering the stack
+again. In the Oct 1 audit, each of the eight reviewers rediscovered the stack.
+
+If the repository is only a distributed client (an Electron app or a published
+CLI, with no server), the skill says that v1 audits server-side services and stops,
+unless the user asks to go on. This follows the "client-only audits" decision.
+
+### 2. Answer the scope questions
+
+`$CL applicability-questions --out questions.json` lists what has to be known.
+Each question has an id, its text, the items it gates, and an `ask` flag for the
+questions no file can answer, such as multi-tenancy or a BFF.
+
+The agent answers each question `yes`, `no` or `unknown`, with evidence and a
+source, following `references/applicability.md`. That file carries the signal
+ladder and per-pattern heuristics of `AUDIT-SKILL-SPEC.md`. Only a strong, specific
+signal answers `no`. A weak signal, or none, answers `unknown`, and `unknown`
+keeps the item in scope.
+
+- **Earlier answers are reused.** `.nsolid/checklist/applicability.yaml` keeps the
+  answers from earlier runs. The agent asks again only when a new signal
+  contradicts a kept answer.
+- **The `ask` questions go to the user.** So do the N|Solid tenant and app that
+  run this service, when the `nsolid` server is connected. Production and staging
+  are usually separate tenants, so the app alone could confirm production
+  readiness from staging data. Both go in `run.json` and `applicability.yaml`. In a
+  run with no one to answer, a question stays `unknown` and its items are reported
+  as "assumed applicable, unconfirmed", and the live tier doesn't run.
+- **Regulatory scope comes from the team's ADR.** The skill reads it from the
+  regulatory-scope ADR, found through `.nsolid/decisions.yaml` or by its `source`
+  `urn:sourcerer:profile:regulatory-scope`. In v1 it only changes how tags are
+  shown, so it goes into `profile.json`, not into the facts. Without the ADR, every
+  regulatory tag is undetermined, and the report offers `ns-decision-records` to
+  record the scope. The skill doesn't ask for it in the run.
+
+The skill writes `facts.json`, with `checklist_version` copied from
+`version.json`, and updates `applicability.yaml`.
+
+### 3. Scope
+
+`$CL applicable --facts facts.json --fields id,section,priority,title,hash,nsolid_live_verifiable --out scope.json`
+lists the items in scope, plus each excluded item with the question and answer
+that excluded it.
+
+`scope.json` decides which group files to expect and which ids need a verdict.
+
+### 4. Judge, one section group at a time
+
+For each group, `$CL applicable --facts facts.json --section <section> … --fields id,priority,title,rule,applies_if,checks --out items-<group>.json`
+writes the group's items. A judge then reads that file and `profile.json`,
+judges each item against its `rule` and `checks`, and writes `verdicts/<group>.json`
+in one piece.
+
+- **Groups run in parallel only when the harness can run sub-agents.** Without
+  them, the groups run one after another in the main session.
+- **A run can resume.** Each verdict file is written whole, so an interrupted run
+  picks up at the first group with no verdict file.
+- **Judges don't open secrets.** A judge may confirm that `.env`, a key file or a
+  credentials file is tracked (`git ls-files` shows it), but doesn't open it.
+- **Facts are the only way out of scope.** A judge that settles an `unknown`
+  question doesn't write a `not-applicable` verdict. It adds the answer to
+  `facts_updates` in its file. The skill merges those answers into `facts.json`
+  and runs step 3 again before scoring. The verdicts already written for the
+  newly excluded items stay in their files: `score` ignores them and reports them.
+  This costs one more call, and only when it happens.
+- **Two groups can disagree.** When two groups settle the same question
+  differently, the skill keeps it `unknown`, so its items stay in scope, and the
+  report lists both answers with their evidence.
+
+The groups are fixed in `SKILL.md`, so two runs on the same content split the
+same way. Sizes are the audit fields' JSON characters divided by 4:
+
+| Group | Sections | Items | ~Tokens |
+|---|---|---|---|
+| `code` | architecture-codebase, api-design-contract-management | 40 | 11k |
+| `security` | security-posture, authentication-authorization, secrets-management | 49 | 13k |
+| `delivery` | dependency-supply-chain-security, testing-quality-assurance, deployment-release-engineering, container-cloud-native-infrastructure-hardening | 51 | 11k |
+| `runtime` | performance-scalability, reliability-resilience-engineering, observability-monitoring-logging-alerting | 50 | 12k |
+| `operations` | incident-response-disaster-recovery, vendor-support-escalation-matrix, documentation-runbooks | 32 | 7k |
+| `governance` | compliance-governance, data-management-privacy, ai-agent-automation-bot-governance | 37 | 9k |
+
+A section that `scope.json` lists but the table doesn't is judged as a group of
+its own, so new content is never dropped.
+
+### 5. Report fields
+
+`$CL applicable --facts facts.json --fields id,description,regulatory_frameworks,compliance,observe --out report-items.json`
+fetches what only the renderer needs: `description` explains a failure,
+`regulatory_frameworks` lets the renderer mark tags as in scope, out of scope or
+undetermined, and `observe` lists the mechanisms the "Alerts N|Solid can host"
+section reads. Judges don't get these fields (`description` is 26% of the
+content), and no agent reads this file, so it costs no context.
+
+### 6. Live tier (#17)
+
+`$CL applicable --facts facts.json --nsolid-verifiable --fields id,verify_hook,nodesource --out live-items.json`
+runs even when N|Solid isn't connected, because the report's "What N|Solid would
+additionally verify" section uses its `nodesource` pitches.
+
+When the `nsolid` server is connected and the tenant and app are known, the skill
+runs the hooks under three rules:
+
+- **Only the tools on the skill's list.** A model gets each tool's name,
+  description and input schema, not its annotations, so the agent can't check
+  `readOnlyHint` itself. `SKILL.md` lists the 30 read-only tools the hooks name:
+  `agent_config`, `asset_usage`, `event_histogram`, `find_agents`,
+  `find_package`, `fleet_snapshot`, `get_agent`, `get_alert`, `get_sbom`,
+  `get_trace`, `heap_diff`, `list_alert_deliveries`, `list_alert_rules`,
+  `list_alerts`, `list_apps`, `list_assets`, `list_audit_events`,
+  `list_behaviors`, `list_ended_processes`, `list_events`, `list_runtimes`,
+  `list_tenants`, `list_threads`, `list_vulnerabilities`, `profile_hotspots`,
+  `query_metric`, `search_logs`, `search_spans`, `span_histogram` and
+  `vulnerability_data`. A hook that needs any other tool gets
+  `live.status: not-checked`, with a note saying what would check it. A test
+  checks the list against a recorded server's `tools/list`: every listed tool has
+  `readOnlyHint: true`. In the Console 7 server today, all 30 do, and the three
+  the hooks name that don't are left out:
+  - `take_heap_snapshot` (two hooks) pauses the application, can exhaust its
+    memory and is marked destructive.
+  - `test_alert_channel` (one hook) sends a notification to the team's real
+    channel.
+  - `take_cpu_profile` (two hooks) starts a new capture. Both hooks name it only to
+    say it doesn't prove that one already happened.
+
+  So an audit never pauses production or pages on-call, whatever the model makes
+  of a tool's name.
+- **One call per distinct tool and arguments, shared across items.** The skill
+  collects every call the hooks need, with the tenant and app, and makes each
+  distinct one once. `list_alert_rules` takes no per-item argument and covers 18
+  hooks in one call. `query_metric` takes one metric, so its 8 hooks make one call
+  per metric and window. Tools that take an id (`get_alert`, `heap_diff`,
+  `profile_hotspots`) need the id from an earlier call in the same run, or the
+  hook is `not-checked`.
+- **A tool the session doesn't offer is `not-checked`, not failed.** The note
+  names the permission it needs. `list_audit_events` (5 hooks) needs
+  `nsolid:audit-log`, which an OAuth sign-in never grants: it offers read and
+  operate tools at most.
+
+Before any hook, the skill calls `list_apps` for the tenant. When the app isn't
+there, every hook is `not-checked`, with a note saying so, and `correlation.json`
+records that as its `error`.
+
+The results go into each verdict's `live` block. `no-signal` comes only from a query
+that ran against the right tenant and app, the same as `confirmed`, and returned
+nothing for what the hook looks for. Anything short of that, such as a window too
+short for the signal, is `not-checked`, with the reason in `note`. The rule is
+strict because `no-signal` scores the item as a fail over whatever the judge
+decided, and on a critical item it is a critical gap.
+
+**The correlation covers deployed findings.** `list_vulnerabilities` matches
+advisories against the packages each app has installed, and no `nsolid` tool
+reports advisories for a lockfile package that isn't deployed. So the skill takes
+the app's findings and checks each one against the lockfile, and writes
+`correlation.json`:
+
+- `same-version`: the lockfile pins the deployed version, so the fix belongs in
+  this repository;
+- `other-version`: the lockfile pins another version, so the deployed build and the
+  repository have drifted;
+- `not-in-lockfile`: the deployed package doesn't come from this lockfile.
+
+The report says that lockfile packages the app doesn't load weren't checked, and
+points to `ns-audit-dependencies` for them. No dependency list leaves the machine.
+
+When `list_vulnerabilities` fails, the skill still writes `correlation.json`, with
+`error` in place of `findings`. The renderer takes the file as proof that N|Solid
+was connected, so without it the report would say N|Solid wasn't connected, next
+to live results from the same run; with an empty `findings`, it would say none
+were returned. With `error`, it says the listing failed and why.
+
+When the server isn't connected, the step ends after the CLI call, and the
+summary says the live tier didn't run.
+
+### 7. Score
+
+`$CL score --facts facts.json --results verdicts/ --out score.json` validates
+first, then scores.
+
+On `INVALID_RESULTS` (exit 1), stderr names each verdict and field. The skill
+judges only those items again and resubmits, at most twice. After that it stops
+without a report.
+
+### 8. Render and save
+
+`node "<skill-dir>/render-checklist-report.cjs" <run-dir>` writes the report into
+the run directory and saves it atomically. It also completes `run.json`: `items` from `scope.json` and
+the verdicts, the report's path, and `status: "complete"`. Then it prints the
+chat summary on stdout. The skill returns that stdout verbatim, the same contract
+as `ns-audit-dependencies`' "Present the report".
+
+## Call budget
+
+| Step | Command | Calls |
+|---|---|---|
+| 0 | `version` | 1, plus 1 on stdout when an unfinished run exists |
+| 2 | `applicability-questions` | 1 |
+| 3 | `applicable` (scope) | 1, plus 1 if judges updated facts |
+| 4 | `applicable --section` | 6, one per group |
+| 5 | `applicable` (report fields) | 1 |
+| 6 | `applicable --nsolid-verifiable` | 1 |
+| 7 | `score` | 1, plus up to 2 resubmits |
+| Re-audit only | `changed` | 1 |
+
+That makes 12 calls for a first audit, against about 260 for one call per item.
+Each call starts one Node.js process on a single local file. With sub-agents, the
+six group calls overlap.
+
+## Contracts
+
+What the plugin asks of sourcerer's module: the commands, then the files.
+
+### Commands
+
+| Command | Arguments | `--out` file |
+|---|---|---|
+| `version` | none | `{ checklist_version, schema_version, scoring_model, package_version }` |
+| `applicability-questions` | none | `{ checklist_version, questions: [{ id, kind, text, items, ask }] }` |
+| `applicable` | `--facts <file>`, `--fields <list>`, `--section <id>` (repeatable), `--nsolid-verifiable` | `{ checklist_version, items: [...], excluded: [...] }`; see `scope.json` below |
+| `score` | `--facts <file>`, `--results <dir or file>` (repeatable) | the score output below |
+| `changed` | `--hashes <run.json>` | `{ added, removed, changed, renamed: { old: new } }` |
+
+- **`--out <file>`** writes to a temp file next to it, then renames it into
+  place. Files are `0o600`, and missing directories are created `0o700`. A failed
+  command leaves the path as it was. Without `--out`, output goes to stdout, for
+  people.
+- **Exit codes.** 0: success. 1: the input was rejected (`INVALID_RESULTS`,
+  `INVALID_FACTS`, `VERSION_MISMATCH`). 2: a usage error (`UNKNOWN_FILTER_VALUE`,
+  an unknown command or flag, a missing file).
+- **Errors** go to stderr as one JSON object, whatever `--out` says:
+
+  ```json
+  {
+    "error": {
+      "code": "INVALID_RESULTS",
+      "message": "2 verdicts failed validation",
+      "errors": [
+        { "id": "security-posture.http-header-hardening", "field": "evidence[1].path", "message": "absolute path" },
+        { "id": "secrets-management.no-hardcoded-secrets", "field": "summary", "message": "contains a private-key header" }
+      ]
+    }
+  }
+  ```
+
+  `errors` is present for `INVALID_RESULTS` and `INVALID_FACTS`. Each entry has
+  the item `id` (when there is one), the `field` as a path into the verdict, and a
+  `message`.
+- **`VERSION_MISMATCH`** fires when `facts.json`'s `checklist_version` isn't the
+  module's own. The skill copies that value from `version.json`; no judge types
+  it, and verdict files don't carry it. Within one run it can only fire when the
+  vendored copy changed between steps, as when the plugin is updated mid-run, and
+  then the skill starts a new run.
+
+### Facts file: input to `applicable` and `score`
+
+```json
+{
+  "checklist_version": "1.0.0",
+  "answers": {
+    "applies_if:api-design-contract-management.graphql-query-depth-and-introspection-controlled": {
+      "answer": "no",
+      "source": "dependency",
+      "evidence": "no GraphQL server or client in any workspace package.json"
+    },
+    "applies_if:security-posture.multi-tenant-data-isolation-verified": {
+      "answer": "unknown",
+      "source": "user",
+      "evidence": "asked; no answer in a non-interactive run"
+    }
+  }
+}
+```
+
+- **The question ids are opaque.** The skill copies whatever
+  `applicability-questions` returns. One `answers` map keyed by question id stays
+  the same file whether conditions become a vocabulary or stay per item.
+- **Each question is one item's `applies_if`,** with id `applies_if:<item id>` (98
+  today). Patterns don't gate scope (confirmed in sourcerer#4): 22 of the 23
+  pattern-tagged items also have an `applies_if` that reaches wider than the
+  pattern, such as any API contract rather than GraphQL alone. The conditions of
+  the items tagged multi-tenancy or bff are marked `ask`.
+- **Kept answers survive a content update.** `applicability.yaml` keeps answers
+  across checklist versions, so the module resolves `applies_if:<old id>` through
+  `id-renames.yaml` and ignores answers to questions that no longer exist, listing
+  both in `applicable`'s `ignored_answers` instead of failing the facts file.
+- **`answer`** is `yes`, `no` or `unknown`. `unknown` and a missing answer both
+  keep the gated items in scope.
+- **`source`** is `file`, `dependency`, `source`, `iac`, `user` or `previous-run`.
+  It feeds the report's scope line, so a reader can tell a config file from a guess.
+
+### Scope file: output of `applicable`
+
+`scope.json`, with the scope fields:
+
+```json
+{
+  "checklist_version": "1.0.0",
+  "items": [
+    {
+      "id": "security-posture.http-header-hardening",
+      "section": "security-posture",
+      "priority": "critical",
+      "title": "HTTP header hardening.",
+      "hash": "sha256:9f2c…",
+      "nsolid_live_verifiable": false
+    }
+  ],
+  "excluded": [
+    {
+      "id": "api-design-contract-management.graphql-query-depth-and-introspection-controlled",
+      "question": "applies_if:api-design-contract-management.graphql-query-depth-and-introspection-controlled",
+      "answer": "no"
+    }
+  ]
+}
+```
+
+`items-<group>.json` has the same shape, with each group's audit fields:
+
+```json
+{
+  "checklist_version": "1.0.0",
+  "items": [
+    {
+      "id": "security-posture.http-header-hardening",
+      "priority": "critical",
+      "title": "HTTP header hardening.",
+      "rule": "Every HTTP response carries the hardening headers …",
+      "applies_if": "the service serves HTTP responses",
+      "checks": ["A header middleware is registered on the server", "…"]
+    }
+  ],
+  "excluded": []
+}
+```
+
+`live-items.json` has `id`, `verify_hook` and `nodesource` for each live-verifiable
+item in scope, and `report-items.json` has `id`, `description`,
+`regulatory_frameworks`, `compliance` and `observe` for every item in scope.
+
+### Verdict file: input to `score`
+
+One file per group, all in `verdicts/`:
+
+```json
+{
+  "group": "code",
+  "facts_updates": {},
+  "verdicts": [
+    {
+      "id": "security-posture.http-header-hardening",
+      "outcome": "fail",
+      "confidence": "computable",
+      "summary": "helmet is a dependency but the Fastify app never registers it",
+      "evidence": [
+        { "path": "package.json", "note": "helmet in dependencies" },
+        { "path": "src/server.ts", "lines": "12-40", "note": "registers cors and rate-limit, not helmet" }
+      ],
+      "checks": [{ "result": "fail" }, { "result": "pass" }]
+    },
+    {
+      "id": "incident-response-disaster-recovery.incident-response-runbook-exists-per-common-failure-mode",
+      "outcome": "fail",
+      "confidence": "computable",
+      "summary": "no runbook for any alert or service failure",
+      "evidence": [],
+      "searched": ["docs/**", "runbooks/**", "*.md", ".github/"],
+      "checks": [{ "result": "fail" }]
+    },
+    {
+      "id": "architecture-codebase.dependency-lockfile-committed",
+      "outcome": "needs-execution",
+      "summary": "pnpm-lock.yaml is committed and CI installs with --frozen-lockfile; the drift drill wasn't run",
+      "evidence": [
+        { "path": "pnpm-lock.yaml", "note": "the only lockfile; not gitignored" },
+        { "path": ".github/workflows/ci.yml", "lines": "31", "note": "pnpm install --frozen-lockfile" }
+      ],
+      "checks": [{ "result": "pass" }, { "result": "pass" }, { "result": "needs-execution" }],
+      "action": { "kind": "ci", "command": "bump a range in package.json, keep the lockfile, run the CI install step" }
+    }
+  ]
+}
+```
+
+(The examples are illustrative: the number of `checks` follows each item.)
+
+| Field | Required | Values |
+|---|---|---|
+| `id` | always | an id in `scope.json` |
+| `outcome` | always | `pass`, `fail`, `needs-execution`, `self-attested` |
+| `confidence` | `pass`, `fail` | `computable`, `proxy`, `judgment` |
+| `summary` | always | one line, at most 200 characters; a partly met item's `fail` says which part is met |
+| `evidence` | `pass` (at least one), `fail` (at least one, unless `searched`) | `[{ path, lines?, note }]`. `path` is relative to the repository and comes from `git ls-files`. `note` is at most 200 characters |
+| `searched` | `fail` with empty `evidence` | the paths and globs where the missing artifact was looked for. A fail by absence, such as a missing runbook, SLO or CI step, has no file to cite |
+| `checks` | `pass`, `fail`, `needs-execution` | one entry per item check, in order: `{ result: pass \| fail \| needs-execution \| not-applicable, note? }` |
+| `action` | `needs-execution` | `{ kind: scanner \| tests \| compiler \| live-request \| drill \| ci, command }`. The report groups by `kind` |
+| `question` | `self-attested` | what the report asks the team |
+| `equivalent` | when a tool equivalent was accepted | `{ named, used, misses }`, each at most 200 characters, for example ESLint's `no-sync` met by a Biome rule |
+| `live` | set in step 6 | `{ status: confirmed \| no-signal \| not-connected \| not-checked, tools, observed_at, note }` |
+| `carried_from` | re-audit only | the run the verdict was copied from |
+
+The Oct 1 audit had 189 fails, and 39 of them were operational artifacts that
+don't exist before a deployment. `searched` lets those fail without inventing a
+path, and a pass still has to cite one.
+
+The skill never sends `not-applicable`: scope comes only from facts. It never
+sends `unchecked-no-automation` either, since the agent judges every item. Both
+outcomes stay in sourcerer's vocabulary for other consumers.
+
+**`score` validates what a validator can.** These rules don't rest on the model
+alone:
+
+- **Outcome and checks agree.** A `fail` has at least one failing check. A
+  `needs-execution` has no failing check and at least one that needs execution. A
+  `pass` has at least one `pass` check and no others but `not-applicable`, so a
+  judge can't pass an in-scope item by marking every check not-applicable. These
+  are the rules of
+  `AUDIT-SKILL-SPEC.md` ("partial is fail"; `needs-execution` never turns into a
+  pass).
+- **Evidence paths stay inside the repository, the same way on every OS.**
+  `git ls-files` prints `/`-separated paths on Windows too, so `path` and
+  `searched` entries are rejected when they hold a `\`, a drive letter (`C:`), a
+  leading `/` or a `..` segment. Otherwise a check that splits on `/` would pass
+  `..\..\x`, and on Windows the renderer's join would leave the repository. A bad
+  path then goes through the resubmit loop instead of losing the run at render
+  time.
+- **Text carries no secrets.** `summary`, `note`, `question`, `action.command`
+  and `equivalent`'s fields are rejected when they hold a private-key header or a common token format (cloud
+  access keys, GitHub, npm and Slack tokens, JWTs). A verdict about a secret names
+  where it is, never its value. An error that quotes a rejected value names a
+  secret-shaped one by kind and cuts any other to 60 characters. That includes an
+  unknown verdict id or facts key, in the message and in the error's `id`.
+- **Every note is short.** `summary` and every `note` (evidence, checks, `live`)
+  are at most 200 characters, so no code rides along in them.
+- **Excluded ids are ignored, not rejected.** A verdict for an id the facts
+  exclude is left out of the score and listed in `ignored`, and only its id is
+  checked, so a re-scope doesn't mean editing verdict files. The renderer checks
+  it the same way.
+
+### Score output: what the renderer reads
+
+```json
+{
+  "checklist_version": "1.0.0",
+  "scoring_model": "1",
+  "status": "critical-gaps-present",
+  "scores": [
+    {
+      "name": "live",
+      "label": "Live",
+      "percent": null,
+      "passed": 0,
+      "scored": 0,
+      "cap": null,
+      "notes": ["not scored this run: no live results"]
+    },
+    {
+      "name": "static",
+      "label": "Static",
+      "percent": 38,
+      "passed": 61,
+      "scored": 160,
+      "cap": 49,
+      "notes": ["14 need execution, 3 of them critical"]
+    },
+    {
+      "name": "self-attested",
+      "label": "Self-attested",
+      "percent": null,
+      "passed": 0,
+      "scored": 0,
+      "cap": null,
+      "notes": ["38 need the team's confirmation"]
+    }
+  ],
+  "critical_gaps": [{ "id": "security-posture.http-header-hardening", "outcome": "fail" }],
+  "critical_needs_execution": [{ "id": "architecture-codebase.dependency-lockfile-committed" }],
+  "counts": { "pass": 61, "fail": 99, "needs-execution": 14, "self-attested": 38, "not-applicable": 47 },
+  "ignored": [{ "id": "api-design-contract-management.graphql-query-depth-and-introspection-controlled", "reason": "excluded by applies_if:api-design-contract-management.graphql-query-depth-and-introspection-controlled = no" }]
+}
+```
+
+(The numbers are illustrative, and consistent with the chat example below.)
+
+`cap` is the percentage the score was capped at, or `null` when no cap applied.
+The cap is sourcerer's, so the renderer prints the number it is given. It prints
+every entry of `scores` the same way:
+`Static: 38% (61/160 scored; capped at 49%) · 14 need execution, 3 of them critical`.
+It knows no score names. sourcerer ships scoring model 1, the three evidence-tier
+sub-scores (confirmed in sourcerer#5): an item resolves to `live` when its live
+result is `confirmed` or `no-signal`, to `static` when it passed or failed, and to
+`self-attested` when that is its outcome, which is counted, not scored. A
+`needs-execution` item is in no tier: it's counted in `static`'s note, and the
+critical ones are listed in `critical_needs_execution`. A `needs-execution` or
+`self-attested` item with a `confirmed` or `no-signal` live result is in the
+`live` tier, and the report lists it there only, not also under "Needs
+execution" or "Self-attested". A percentage rounds down,
+so 100% means every scored item passed. If the screening and observability pair
+replaces it, the renderer is unchanged. `status` is `critical-gaps-present`,
+`passing-gaps-remain`, `fully-verified`, or `not-scored` when no tier scored
+anything.
+
+### Correlation file: what the renderer reads
+
+`correlation.json`, written by the live tier:
+
+```json
+{
+  "tenant": "acme-prod",
+  "app": "checkout-api",
+  "observed_at": "2026-10-23T15:02:11Z",
+  "lockfile": "pnpm-lock.yaml",
+  "findings": [
+    {
+      "advisory": "GHSA-…",
+      "severity": "high",
+      "package": "undici",
+      "deployed_version": "6.21.0",
+      "lockfile_versions": ["6.21.0"],
+      "match": "same-version"
+    },
+    {
+      "advisory": "GHSA-…",
+      "severity": "moderate",
+      "package": "cookie",
+      "deployed_version": "0.6.0",
+      "lockfile_versions": ["0.7.2"],
+      "match": "other-version"
+    }
+  ]
+}
+```
+
+`match` is `same-version`, `other-version` or `not-in-lockfile`. The file covers
+deployed findings only, and the report says so.
+
+### Run directory
+
+```
+.nsolid/
+  checklist/
+    applicability.yaml          kept across runs: each answer, its source, when, and against which version; the tenant and app
+    runs/
+      .gitignore                `*`: run files aren't committed by default
+      <stamp>/
+        run.json                status, versions, tenant and app, audited commit, dirty flag and dirty paths, each item's hash and outcome, the report's path
+        version.json
+        profile.json
+        questions.json
+        facts.json
+        scope.json
+        items-<group>.json      the exact item text each group was judged against
+        verdicts/<group>.json
+        verdicts/carried.json   re-audit only: the verdicts copied from the previous run
+        reaudit.json            re-audit only: what to judge again and why, what was carried, what to query live again
+        changed.json            re-audit only: the module's changed output against the previous run
+        report-items.json
+        live-items.json
+        correlation.json        only when the live tier ran
+        score.json
+        checklist-audit-<stamp>.md  the report
+```
+
+- **`<stamp>`** is `reportTimestamp` from `skill-assets/report-output.cjs`.
+- **The report goes in the run directory,** not in `.nsolid/reports/` with
+  `ns-fleet-health`'s and `ns-cpu-spike-analysis`'s reports. It lists every failing
+  control and where the secrets are, and nothing ignores `.nsolid/reports/`, so
+  `git add -A` would commit it. In the run directory, `runs/.gitignore` already
+  covers it. The chat summary prints its absolute path.
+- **Writes are private on macOS and Linux.** The CLI's `--out` and the renderer
+  write `0o600` files, and the run directory is `0o700` from the first `--out`.
+  The files the agent writes itself (`profile.json`, `facts.json`, the verdicts)
+  get the default mode inside that `0o700` directory. On Windows, Node's `mode`
+  only sets the read-only flag, and the files take the folder's ACL;
+  `audit-dependencies-output.test.ts:134` already skips the mode check on win32.
+  The report is written to a temp file, then linked into place.
+- **Only `applicability.yaml` is worth committing.** The run directory lists every
+  failing security control and where the secrets are. The report says that
+  `applicability.yaml` can be committed so the team's answers carry over, and that
+  runs, the report included, are ignored by `runs/.gitignore`.
+
+`run.json` keeps what a later run needs:
+
+- `status`: `in-progress` until the renderer sets `complete`.
+- `checklist_version`, `schema_version`, `scoring_model`, and the plugin version.
+- The N|Solid tenant and app, when known.
+- `git rev-parse HEAD`, `dirty_paths`, and `dirty`, whether `dirty_paths` has
+  any path.
+- `items`: each in-scope id with its `hash` and its outcome. The renderer writes
+  them from `scope.json` and the verdicts; the agent doesn't copy them.
+
+Together with each verdict's evidence paths, that's enough for #18 to find what
+to judge again:
+
+- the ids `changed` reports;
+- the items whose evidence files appear in `git diff --relative --name-status <commit>`,
+  run from the directory that holds `.nsolid`, so its paths match evidence paths
+  in a monorepo package too;
+- the fails by absence where a file the diff adds matches one of their `searched`
+  entries. They have no evidence path, so without this rule a team that adds the
+  missing runbook would keep the fail until the item's hash changes. Untracked
+  files count as added, so a runbook written since the last run counts before it's
+  committed. A `searched` entry without wildcards (`README.md`) also counts when
+  that file changed, since it may have gained what was missing; a glob counts
+  only an added file, or every change under `src/**` would send its fails back;
+- the items whose questions got a different answer;
+- the previous run's `dirty_paths`, each counted as changed, and as added when
+  the file exists now. Those files were judged with changes the commit doesn't
+  hold, so a fix judged uncommitted and reverted since, or a runbook deleted then
+  and restored since, would otherwise leave no trace in the diff. A previous
+  run that was dirty, or doesn't say, without `dirty_paths` needs a full audit.
+
+A previous run whose `schema_version` differs from `version.json`'s, or that
+doesn't record one, needs a full audit too: its carried verdicts would fail
+`score` with a list of errors, and the re-audit says why up front instead.
+
+`checklist-reaudit.cjs` makes that selection into `reaudit.json` and copies every
+other verdict into `verdicts/carried.json` with `carried_from` and its original
+group. A live result is never carried: those items are queried again.
+
+`reaudit.json` holds:
+
+- `previous`, the earlier run's directory name, and `commit`, its audited commit;
+- `rejudge`: each selected item as `{ id, reasons }`, with one or more of these
+  reasons, in this order:
+  - `checklist-changed`: `changed` reports the id;
+  - `evidence-changed`: one of its evidence paths is in the diff or in the
+    previous run's `dirty_paths`;
+  - `absence-resolved`: a fail by absence whose `searched` entry matches a file
+    the diff adds, or a changed file equal to a wildcard-free entry;
+  - `answer-changed`: one of its questions got a different answer;
+  - `no-previous-verdict`: the earlier run has no verdict for it;
+- `carry`: the ids copied into `carried.json`;
+- `relive`: the carried ids that had a live result, to query again;
+- `warnings`, when there are any.
+
+### What the chat relays
+
+The renderer's stdout, verbatim:
+
+```
+## Production readiness: critical gaps present
+
+Live: not scored this run (no live results)
+Static: 38% (61/160 scored; capped at 49%) · 14 need execution, 3 of them critical
+Self-attested: not scored this run (38 need the team's confirmation)
+Scope: 212 of 259 items apply. Excluded on a strong signal: 47 conditions, listed under Not applicable in the report.
+Kept in scope, unconfirmed: the service is multi-tenant.
+Not yet deployed: operational items (alerting, on-call, runbooks, backups) count as gaps until it is.
+
+### Critical gaps (31)
+- security-posture.http-header-hardening: helmet is a dependency but the Fastify app never registers it
+- …
+
+Full report: /abs/path/.nsolid/checklist/runs/2026-10-23T15-00-00-000Z/checklist-audit-2026-10-23T15-00-00-000Z.md
+```
+
+The outcome counts show what the judges submitted, and a live result scores over
+the static one. So when they differ, a `Live overrules static` line says how many
+items failed the source check but were confirmed live, or passed it while
+N|Solid saw no signal. The saved report also opens with an `Audited:` line: the
+commit, and whether it had uncommitted changes, the checklist version, the
+scoring model, and the N|Solid tenant and app.
+
+Every other section stays in the saved report. Those are Verified — Source, Needs
+Execution, Verified — Live, Live signal missing, Not checked live, Self-attested,
+Deployed vulnerabilities and the lockfile, What N|Solid would additionally verify,
+Not applicable, and Carried forward on a re-audit. The order follows
+`AUDIT-SKILL-SPEC.md`'s render contract. In v1, its "Detected, connection
+unavailable" and "your own observability stack" sections become a single N|Solid
+"not connected" state.
+
+## Requests to sourcerer's module
+
+Proposed for nodesource/sourcerer#1, and built in nodesource/sourcerer#4 and #5.
+Each one exists so the flow above can stay within its call budget, or so that a
+rule is enforced by code instead of a prompt.
+
+1. **A `version` command** that prints `checklist_version`, `schema_version`,
+   `scoring_model` and `package_version`.
+2. **An `applicability-questions` command** that returns
+   `{ id, kind, text, items, ask }` for each question. The ids stay stable within a
+   major version.
+3. **`applicable` accepts `list`'s filters.** That means `--section` (several
+   values) and `--nsolid-verifiable`, so step 4 is one call per group and step 6
+   one call overall, with the same facts.
+4. **Each item has a `hash` field.** It is a digest of the fields that can change a
+   verdict: `rule`, `checks`, `applies_if` or condition ids, `priority`, and
+   `verify_hook`. A prose-only edit (`description`) keeps the hash, which matches
+   the compatibility contract's "prose is a patch".
+5. **`score` takes `--facts` and a directory or several `--results` files.** It
+   needs facts to know which ids must have a verdict, and several files so the
+   skill doesn't merge groups by hand.
+6. **`score` validates the verdict contract above.** That covers ids, a single
+   verdict per in-scope id, required fields by outcome, `searched` for a fail with
+   no evidence, the number of checks, the agreement between outcome and checks,
+   the length limits, evidence paths (no `\`, drive letter, leading `/` or `..`),
+   and secret-shaped text. Each error comes
+   with the id and field. Verdicts for excluded ids go to `ignored`. Unknown
+   fields pass through untouched.
+7. **`score`'s output has the shape above.** That means a `scores` list the
+   renderer prints without knowing the names, each with its `cap`, plus `status`,
+   `critical_gaps`, `critical_needs_execution`, `counts` and `ignored`.
+8. **Every command takes `--out`,** and follows the exit codes and the error
+   envelope above.
+9. **`changed --hashes <run.json>`** returns the ids added, removed and changed,
+   and the renamed ones as `{ old: new }`, resolved through `id-renames.yaml`.
+10. **The package ships a single-file, dependency-free ESM build** with the
+    checklist content in it, which the plugin vendors as `checklist.mjs`, and its
+    decision pack (`pack.json`), which `ns-decision-records` vendors (#19). The
+    build runs on Node.js 22.13 under `--permission` with only the grants in "The
+    flow": it reads no file but its own and the ones it's given, and starts no
+    child process.
+11. **The verdict JSON Schema ships in the package.** The plugin's contract tests
+    run against it, and judges can be shown it.
+
+## Open decisions, and where each one lands
+
+| Decision (sourcerer#2 and the plan) | v1 assumes | Where it lands | If it closes the other way |
+|---|---|---|---|
+| Score shape | Settled for v1: scoring model 1, the three evidence-tier sub-scores (sourcerer#5) | Verdicts carry `outcome`, `confidence` and `live`; `score` derives the tiers. The renderer prints whatever `scores` holds | Screening and observability: `score` derives them from the same fields. No skill change |
+| Conditions | A vocabulary with ids before 1.0.0 | The facts file is keyed by opaque question ids | Conditions stay per item: same file, about 98 questions instead of fewer |
+| Outcome values | The skill sends four, and facts decide `not-applicable` | The verdict table above | A rename changes the table in `SKILL.md` and the renderer's section map |
+| Pre-production gaps | One Executive Summary line, no schema change | `profile.json` `lifecycle` goes to the renderer | A lifecycle facet becomes one more question in step 2 |
+| Regulatory scope | Tags presented only, read from the team's Scope record | Step 2 reads the ADR into `profile.json`, and the renderer marks tags as in scope, out of scope or undetermined from `report-items.json` | Gating: those rows become answers in `facts.json` |
+| Client-only audits | Server-side services only | Step 1 stops on a client-only repository | Not in v1 |
+| Compatibility contract | The module's JSON output is the contract | `packages/core` pins the exact version, the skill vendors it, and contract tests run the pinned package against fixtures | — |
+| Package name, license | Open | Only `packages/core`'s dependency and the vendor sync's source | — |
+| Owner | Open | — | — |
+
+## Error paths
+
+| Case | What the skill does |
+|---|---|
+| Not a git repository, or no commit yet (`git rev-parse HEAD` fails) | Stops before step 1, and says the audit needs a git repository with at least one commit: evidence paths come from `git ls-files`, and the run records the commit |
+| `node --version` fails, or prints a version below 22.13 | Stops before step 1, and says the audit needs Node.js 22.13 or later on the PATH. Reinstalling the plugin wouldn't fix it |
+| `vendor/checklist.mjs` is missing or doesn't run, with a supported Node.js | A packaging bug: stops before step 1, and says the checklist couldn't load and that reinstalling the plugin fixes it. Never scores from memory |
+| An unfinished run exists | Resumes it when its `checklist_version` and commit still match, at the first step whose file is missing. Otherwise starts a new run and says so |
+| `UNKNOWN_FILTER_VALUE`, or another usage error (exit 2) | A bug in the skill: stops, and shows the command and the error verbatim |
+| The CLI fails with `ERR_ACCESS_DENIED` | The module tried to read or write outside the run folder: a bug to report to sourcerer. Stops, shows the command and the error verbatim, and never reruns it without `--permission` |
+| `VERSION_MISMATCH` | The vendored copy changed mid-run: starts a new run directory |
+| `INVALID_FACTS` (exit 1) | The facts file the agent wrote was rejected, for example an answer of `maybe`. Fixes the named answers and runs step 3 once more. Then stops, lists the errors, and saves no report |
+| `INVALID_RESULTS` (exit 1) | Judges only the named items again, for at most two rounds. Then stops, lists the errors, and saves no report |
+| A group's verdict file is missing or isn't valid JSON | Runs that group once more, then stops |
+| Two groups settle the same question differently | Keeps the question `unknown`, so its items stay in scope, and the report lists both answers |
+| `nsolid` isn't connected, or the tenant or app is unknown | Skips the live tier and says so. Live shows "not scored this run" |
+| A hook needs a tool that isn't on the skill's read-only list | `live.status: not-checked`, saying what would check it. The tool is never called |
+| A tool the session doesn't offer | `live.status: not-checked`, naming the permission it needs |
+| One MCP tool fails | Its items get `live.status: not-checked` with the error. The other tools go on |
+| The report can't be saved | Says the audit is incomplete, and never pastes a reconstructed report |
+
+## Security and privacy
+
+- **The CLI can't read the project.** It runs under Node's permission model, with
+  read and write access to `.nsolid/checklist/runs/` and read access to its own
+  file only. So the promise doesn't rest on the module's code, in this version or
+  the next.
+- **The CLI receives files of facts and verdicts, never code.** Notes and summaries
+  are limited to 200 characters and carry no code blocks. A verdict about a secret
+  names where the secret is, never its value. `score` enforces the length and
+  rejects secret-shaped text, and `SKILL.md` states the rest.
+- **Judges don't open secrets.** They may confirm that `.env`, key and credential
+  files are tracked, from `git ls-files`, but don't read them.
+- **The model provider sees what the judges read.** That is the code and config the
+  agent opens, as in any agent session. The skill adds nothing to it: no run file
+  goes anywhere else.
+- **The only other network call is the user's own N|Solid connection.** The CLI
+  is a local file and makes no network call. The live tier sends the `nsolid` MCP
+  server the user's tenant and app, and reads from it. No dependency list or
+  verdict leaves the machine. This matches `AUDIT-SKILL-SPEC.md`'s resolved
+  telemetry model.
+- **The live tier never acts on production.** It calls only the 30 tools on the
+  skill's list, and a test keeps every one of them read-only on the server.
+- **Evidence paths stay inside the repository.** They come from `git ls-files`.
+  `score` rejects `\`, drive letters, leading `/` and `..`, and the renderer
+  checks again.
+- **`.nsolid/` belongs to the user.** The skill never edits the team's
+  `.gitignore`. It writes `.nsolid/checklist/runs/.gitignore`, so run files, the
+  report and their findings aren't committed unless the team chooses to.
+
+## Testing
+
+Which scenarios in `specs/audit-checklist/spec.md` each kind of test covers:
+
+- **Contract tests (#15)**, the pinned package against fixture facts and
+  verdicts: an evidence note too long, outcome and checks in conflict, a fail by
+  absence with and without `searched`, bad evidence paths (absolute, `..`, `\`, a
+  drive letter), secret-shaped text, every command under `--permission` with the
+  skill's grants, a read outside them failing with `ERR_ACCESS_DENIED`,
+  verdicts for excluded ids, `VERSION_MISMATCH`, and the exit codes and error
+  envelope.
+- **Renderer tests (#16)**: the score shape changes, a completed audit (the saved
+  report and `run.json`'s items and status), the report can't be saved, N|Solid
+  not connected, the lifecycle line, undetermined regulatory tags, and the
+  correlation section.
+- **Vendor sync tests (#20)**: the copy matches the pinned package, and
+  `skills:check` fails on drift.
+- **Tool list test (#17)**: every tool on `SKILL.md`'s list has
+  `readOnlyHint: true` in a recorded server's `tools/list`.
+- **Fixture repositories (#16, #17)**, with a scripted run: the CLI can't run,
+  Node.js missing or too old, not a git repository, a resumed run, the ignore file
+  before the first run file, `INVALID_FACTS`, new content adds a section, a kept answer
+  reused or contradicted, the call budget, two groups disagreeing, and the live
+  tier against a recorded `nsolid` server (no signal, one tool fails, a
+  non-read-only hook, a tool not offered).
+- **Calibration (#21) only**: the scenarios about judgment. Those are strong and
+  weak signals, a partly met item, a tool equivalent, and the secret.
+
+## Migration Strategy
+
+The change is additive, in this order:
+
+1. The `checklist` subcommand behind the pinned package (#15). Until the first
+   public publish, `packages/core` installs the package from a local tarball,
+   following the "publish timing" decision.
+2. The vendored copy (#20), synced from the pinned package. The skill runs only
+   this copy, so it comes before the skill.
+3. The skill's source tier (#16).
+4. The live tier and the correlation (#17), and the re-audit (#18).
+5. `ns-decision-records` vendors the package's decision pack (#19).
+6. Calibration (#21).
+
+The skill ships in the plugin release that pins the package's v1.0.0, at Console
+7's GA.
+
+## Open questions for review
+
+1. **Should sub-agents be the default where the harness has them?** They make a
+   run faster but spend more tokens, since each judge reads `profile.json` and part
+   of the code again.
+2. **One item's hook doesn't go through the `nsolid` server**
+   (nodesource/sourcerer#3).
+   `dependency-supply-chain-security.dependency-provenance-pinning` has
+   `nsolid_live_verifiable: true`, but its hook names
+   `mcp__ncm__getPackageQuality`, not an `nsolid` tool. The v1 live tier queries
+   only `nsolid`, so this item reports `not-checked`. Should sourcerer change the
+   facet or the hook?
+3. **Monorepos are scoped repository-wide in v1,** as `AUDIT-SKILL-SPEC.md` notes.
+   Does anyone need per-package scoping in v1?
+
+Settled in review: run files and the report aren't committed by default
+(`.nsolid/checklist/runs/.gitignore`), and `applicability.yaml` is the file to
+commit.
