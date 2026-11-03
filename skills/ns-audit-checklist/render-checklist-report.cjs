@@ -55,6 +55,8 @@ function escapeMarkdown (value) {
     .replace(/\r\n?|\n/g, ' ')
 }
 
+// Only for the checklist's own prose (descriptions, pitches), whose code spans, bold and links
+// are meant to render. Text from anywhere else goes through escapeMarkdown.
 function escapeInlineMarkdown (value) {
   return stripControlCharacters(value)
     .replace(/</g, '&lt;')
@@ -593,7 +595,7 @@ function renderCorrelation (data) {
   // connected, so the report must say neither "not connected" nor "no findings".
   if (typeof correlation.error === 'string' && correlation.error) {
     const where = context.length > 0 ? ` for ${context.join(', ')}` : ''
-    lines.push(`N|Solid couldn't list deployed vulnerabilities${where}: ${escapeInlineMarkdown(correlation.error)}`, '')
+    lines.push(`N|Solid couldn't list deployed vulnerabilities${where}: ${escapeMarkdown(correlation.error)}`, '')
     lines.push('The `ns-audit-dependencies` skill audits the lockfile without N|Solid.')
     return lines.join('\n')
   }

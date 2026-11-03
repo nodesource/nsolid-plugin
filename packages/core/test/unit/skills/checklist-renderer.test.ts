@@ -534,6 +534,19 @@ test('a failed vulnerability listing is reported as an error, not as no findings
   assert.doesNotMatch(result.markdown, /N\|Solid wasn't connected this run/)
 })
 
+test("the vulnerability listing's error can't add a link, code or table cell to the report", async () => {
+  const { runDir } = await makeRunDir()
+  await writeJson(path.join(runDir, 'correlation.json'), {
+    app: 'orders-api',
+    error: 'denied: see [the docs](https://evil.example) | `rm -rf` <b>',
+    findings: [],
+  })
+
+  const result = await renderChecklistReport(runDir)
+  const line = result.markdown.split('\n').find(text => text.startsWith("N|Solid couldn't list"))
+  assert.equal(line, "N|Solid couldn't list deployed vulnerabilities for app `orders-api`: denied: see \\[the docs\\](https://evil.example) \\| \\`rm -rf\\` &lt;b&gt;")
+})
+
 test('critical items that need execution are named in the report', async () => {
   const { runDir } = await makeRunDir()
   const score = await readJson(path.join(runDir, 'score.json'))
