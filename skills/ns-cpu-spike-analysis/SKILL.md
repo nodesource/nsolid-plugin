@@ -15,7 +15,7 @@ the token can use several tenants).
 ### 1. Use Provided Evidence First
 - Treat the prompt content as primary evidence. Parse any provided app name, agent ID, hostname, time window, asset ID, local file path, CPU summary, flamegraph excerpt, hot function list, or stack trace before calling tools.
 - If the prompt already includes an asset ID, local `.cpuprofile` path, or structured CPU summary, analyze that evidence first instead of starting with `fleet_snapshot` or `query_metric`.
-- If the prompt is a telemetry alert such as "CPU spike 121.1% in app X", use that app name as authoritative scope and immediately run the live workflow: identify the hottest connected agent inside that app, capture a 30-second CPU profile, summarize it, write the report, download the profile, and read the hot function's code (from the workspace when it has it).
+- If the prompt is a telemetry alert such as "CPU spike 121.1% in app X", use that app name as authoritative scope and immediately run the live workflow: identify the hottest connected agent inside that app, capture a 20-second CPU profile, summarize it, write the report, download the profile, and read the hot function's code (from the workspace when it has it).
 - In telemetry-alert mode, do not stop after rediscovering the same spike and do not ask for capture approval unless the prompt explicitly says read-only, offline, or no-capture.
 - If the user explicitly says read-only, offline, or "analyze this data", never capture a new profile unless they later approve it.
 
@@ -42,12 +42,13 @@ the token can use several tenants).
 - If the prompt includes a local `.cpuprofile` path, find its asset ID in `.nsolid/assets/index.json` and use `profile_hotspots`. **Never read the raw `.cpuprofile` into context**: it is large and token-wasteful.
 - If you can identify the bottleneck from the supplied evidence, stop there and explain it. Do not capture a second profile unless the user asks.
 
-### 5. Capture a 30-Second Profile
-- Call `take_cpu_profile` with the `agentId`, `durationMs: 30000` and `threadId: 0`. It waits for the profile, and returns its `assetId` with the hottest functions and the CPU share by package.
+### 5. Capture a 20-Second Profile
+- Call `take_cpu_profile` with the `agentId`, `durationMs: 20000` and `threadId: 0`. It waits for the profile, and returns its `assetId` with the hottest functions and the CPU share by package.
+- A capture of 30 s or more can answer with a timeout even though it completes: if a capture times out, look for it with `list_assets` (the `agentId` and `kind: "cpu_profile"`) before taking another.
 - Only skip this capture when the prompt already supplied a reusable CPU profile, asset summary, or local `.cpuprofile`, or when the user explicitly requested read-only/offline analysis.
 - If it answers that the agent is already profiling (continuous profiling is on), read the spike with `continuous_hotspots` (`profiler: "v8"`) as in step 4, or use its newest continuous profile from `list_assets`.
 - If it answers that the profile is stored but not analyzed yet, call `profile_hotspots` with that `assetId` a few seconds later.
-- For telemetry-alert mode, this 30-second profile capture is the default path.
+- For telemetry-alert mode, this 20-second profile capture is the default path.
 
 ### 6. Write the HTML Report
 - Run the bundled report script (use the absolute path of the directory where you read this SKILL.md):
@@ -72,7 +73,7 @@ the token can use several tenants).
 - Use the functions from `take_cpu_profile` or `profile_hotspots` (`function`, `package`, `location`, `selfPct`, `totalPct`). Ask `profile_hotspots` for `sort: "total"` to see the hot path's callers.
 - From `continuous_hotspots`, use `function`, `package`, `at`, `selfPercent`, `totalPercent` and `path` the same way.
 - Packages tell whose code it is: `(app)` is the application's own code, `(node)` Node.js internals, `(v8)` the engine (`(garbage collector)` is GC pressure), anything else an npm package and its version.
-- eBPF frames carry no package. A JavaScript function's name, its `path` and the file `continuous_function` gives show whose code it is; native frames (V8 builtins such as `CEntry_…` or `JSEntry`, libc, the kernel) are the runtime.
+- eBPF frames carry their package too: a process's hotspots with each package's version, an app's without, since its processes can run different releases. `(native)` is machine code from a binary (the runtime itself, libuv, libc) and `(v8)` covers V8's builtins (`CEntry_…`, `JSEntry`). Where every eBPF frame's package is `(unknown)` (an older Console), a JavaScript function's name, its `path` and the file `continuous_function` gives show whose code it is.
 - Focus the diagnosis on the hottest relevant **user-owned** frame (`(app)`).
 - If the top cost is in Node internals or a dependency, report that clearly as evidence, but walk down or up the hot path to the nearest meaningful user-owned caller so the user gets an actionable explanation.
 - If a dependency is causing the cost, explain how the user's code is invoking it, feeding it, or calling it too often. Do not treat dependency source as the optimization target.

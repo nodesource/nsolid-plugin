@@ -13,7 +13,7 @@ This skill reads N|Solid data through the N|Solid MCP server (`nsolid`) and bund
 4. A leak can sit in a worker thread while the main thread looks fine: `list_threads` with the `agentId` shows each thread's heap. Capture the thread that grows (`threadId`).
 
 ### Phase 1: Establish the Baseline
-1. Take an initial low-overhead heap sample: `take_heap_sampling` with the `agentId`, `durationMs: 30000` and the `threadId`. It waits for the sampling and returns its `assetId`.
+1. Take an initial low-overhead heap sample: `take_heap_sampling` with the `agentId`, `durationMs: 20000` and the `threadId`. It waits for the sampling and returns its `assetId`. A capture of 30 s or more can answer with a timeout even though it completes: if a capture times out, look for it with `list_assets` (the `agentId` and `kind: "heap_sampling"`) before taking another.
 2. Call `heap_summary` on the baseline `assetId`. If it says the asset is not analyzed yet, run the wait script (use the absolute path of the directory where you read this SKILL.md) and ask again, up to **12** times; if still not ready, report the baseline asset ID and its state instead of continuing:
    ```
    node "<skill-dir>/wait.cjs" 10
@@ -30,7 +30,7 @@ This skill reads N|Solid data through the N|Solid MCP server (`nsolid`) and bund
 3. Identify the moment where `used_heap_size` stops dropping back to its original baseline.
 
 ### Phase 3: Capture the Peak / Leak State
-1. Once you confirm memory has substantially grown from the baseline, capture the peak with `take_heap_sampling` for 60 seconds (`durationMs: 60000`) on the same `agentId` and `threadId`.
+1. Once you confirm memory has substantially grown from the baseline, capture the peak with `take_heap_sampling` for the same 20 seconds (`durationMs: 20000`) on the same `agentId` and `threadId`, so the two samples compare.
 2. Call `heap_summary` on the peak `assetId`, waiting and asking again as in Phase 1 if it is not analyzed yet.
 3. Check `.nsolid/assets/index.json` for the peak asset ID; if it is not there, call `download_asset` with it and save it the same way (a new link if the script fails):
    ```

@@ -30,8 +30,9 @@ This skill reads N|Solid data through the N|Solid MCP server (`nsolid`) and bund
 - If the current evidence is already enough to identify the culprit, explain it and stop there. Do not capture a second asset unless the user asks.
 
 ### 5. Capture Memory Data Only With Missing Evidence or User Approval
-- **Preferred (Low Overhead)**: `take_heap_sampling` with the `agentId`, `durationMs: 30000` and `threadId: 0` (a worker's id for a worker). Add `sampleInterval` or `stackDepth` only when asked. It waits for the sampling and returns its `assetId`.
+- **Preferred (Low Overhead)**: `take_heap_sampling` with the `agentId`, `durationMs: 20000` and `threadId: 0` (a worker's id for a worker). Add `sampleInterval` or `stackDepth` only when asked. It waits for the sampling and returns its `assetId`. A capture of 30 s or more can answer with a timeout even though it completes: if a capture times out, look for it with `list_assets` (the `agentId` and `kind`) before taking another.
 - **Alternative (Full Freeze)**: `take_heap_snapshot` with the `agentId` and `threadId: 0`. The application pauses while it is written. Only use it if explicitly requested.
+- **For memory that grows slowly** (over minutes or hours): a heap sampling keeps only what is still alive from its own window, so a slow leak barely shows in one. Suggest two heap snapshots a few minutes apart instead, compared with `heap_diff` (step 8). Each pauses the app: take them only once the user agrees.
 - Capture only when no reusable evidence was provided and the user approves, unless the prompt is an explicit live alert/investigation.
 - If the tool is refused because the tenant used its monthly allowance (`quota_exceeded`), say so and continue with the evidence you have.
 
@@ -53,7 +54,7 @@ This skill reads N|Solid data through the N|Solid MCP server (`nsolid`) and bund
 
 ### 8. Identify the Culprit
 - Heap sampling: the functions and packages holding the most live bytes (`selfBytes`, `totalBytes`, by `package`). The app's own code is `(app)`.
-- Heap snapshot: the classes with the most bytes and objects. With an earlier snapshot of the same process, `heap_diff` (the later as `assetId`, the earlier as `baseId`) shows which classes grew.
+- Heap snapshot: the classes with the most bytes and objects. With an earlier snapshot of the same process, `heap_diff` (the later as `assetId`, the earlier as `baseId`) shows which classes grew. Read `countDelta` as well as `sizeDelta`: a leaking class can be small itself while the strings or arrays it holds lead the size ranking (`RenderedPage` +703 objects behind `(string)` +2.8 MB, say).
 - Explain your findings to the user.
 - If the current evidence is insufficient to isolate the allocator, say exactly what specific allocator, class, retaining path, or retained-size detail is still missing from the summary.
 

@@ -7,7 +7,7 @@ description: >-
 This skill reads N|Solid through its MCP server (`nsolid`). The N|Solid tools take a `tenant`: when the token can use one tenant it is the default; otherwise call `list_tenants` once and check each tenant the user cares about (production and staging are usually separate tenants).
 
 ### 1. Scope
-- The whole tenant by default, or the app the user names. `list_apps` lists the apps with their processes by status and the app, N|Solid and Node.js versions in use.
+- The whole tenant by default, or the app the user names. `list_apps` with `seenSince: "-1d"` lists the apps seen in the last day, with their processes by status and the app, N|Solid and Node.js versions in use. Without it, it lists every app of the last 7 days, too much for one answer on a large tenant.
 
 ### 2. Gather the Picture
 Run what fits the question; for a full briefing, all of it:

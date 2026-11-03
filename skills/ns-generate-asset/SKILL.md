@@ -29,10 +29,11 @@ This skill captures assets through the N|Solid MCP server (`nsolid`) and saves t
 
 ### 4. Create the Asset
 - Each tool waits until the asset is stored and returns its `assetId`; there is nothing to poll.
-- CPU profile: `take_cpu_profile` with the `agentId`, `durationMs: 30000` and `threadId: 0`. It also returns the hottest functions.
-- Heap sample: `take_heap_sampling` with the `agentId`, `durationMs: 30000` and `threadId: 0`. Add `sampleInterval` (bytes) or `stackDepth` only when the user asks for them.
+- CPU profile: `take_cpu_profile` with the `agentId`, `durationMs: 20000` and `threadId: 0`. It also returns the hottest functions.
+- Heap sample: `take_heap_sampling` with the `agentId`, `durationMs: 20000` and `threadId: 0`. Add `sampleInterval` (bytes) or `stackDepth` only when the user asks for them.
 - Heap snapshot: `take_heap_snapshot` with the `agentId` and `threadId: 0`. The application pauses while the snapshot is written: say so before capturing.
-- Heap tracking: `take_heap_profile` with the `agentId`, `durationMs: 30000` and `threadId: 0`. Add `trackAllocations: true` when the user asks for allocation stacks. It ends with a snapshot, so the application pauses too.
+- Heap tracking: `take_heap_profile` with the `agentId`, `durationMs: 20000` and `threadId: 0`. Add `trackAllocations: true` when the user asks for allocation stacks. It ends with a snapshot, so the application pauses too.
+- A capture of 30 s or more can answer with a timeout even though it completes: if a capture times out, look for it with `list_assets` (the `agentId` and `kind`) before taking another.
 - If a tool answers that the agent is already profiling (continuous CPU profiling is on), `list_assets` with the `agentId` and `kind: "cpu_profile"` lists its continuous profiles: offer the newest instead.
 - If a tool is refused because the tenant used its monthly allowance (`quota_exceeded`), report that and when it resets, and stop.
 - Record the exact `assetId`, app name and `agentId` for downloading and reporting.

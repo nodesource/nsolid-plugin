@@ -17,8 +17,8 @@ This skill reads traces through the N|Solid MCP server (`nsolid`). The N|Solid t
 - The N|Solid server doesn't collect AWS Lambda functions; if the user asks about a serverless function, say so.
 
 ### 3. Find Slow Requests Only If No Trace Was Supplied
-- Call `search_spans` with `rootOnly: true` (one span per request), `order: "slowest"`, the `service`, and `from`/`to` (default the last hour).
-- Narrow by duration with `minDurationMs`, or a range with `where`, e.g. `duration > 1s && duration < 5s`. Narrow by endpoint with `where: 'name.startsWith("GET /api")'` or `name` (exact).
+- Call `search_spans` with `rootOnly: true` (one span per request), `order: "slowest"`, the `service`, and `from`/`to` (default the last hour). That finds requests where they enter. A service behind another (an API a frontend calls) starts no traces, so `rootOnly` finds nothing for it: use `where: 'kind == "server"'` instead, one server span per request it handled.
+- Narrow by duration with `minDurationMs`, or a range with `where`, e.g. `duration > 1s && duration < 5s`. Narrow by endpoint with `name` where spans name their route, as OpenTelemetry SDKs do (`where: 'name.startsWith("GET /api")'`). N|Solid names its HTTP spans by method only (`HTTP GET`), with the URL in an attribute: narrow those with `where: 'attr["http.url"].contains("/api/orders")'`.
 - `query_metric` with `metric: "http_server"` (the p99 by default) and `groupBy: "app"` shows how latency moved over time. `span_histogram` with the same filters as `search_spans` (but no `order` or `limit`, which it doesn't take) gives, per time bucket, the requests, how many failed, and their p50 and p99: when a slowdown or a wave of errors started, for one endpoint.
 
 ### 4. Find Failing Endpoints Only If No Trace Was Supplied
@@ -32,7 +32,8 @@ This skill reads traces through the N|Solid MCP server (`nsolid`). The N|Solid t
 ### 6. Triage the Trace
 - Call `get_trace` with the slowest or failing request's `traceId`.
 - The calls between services show where the time went from each caller's side, and which calls failed. The span tree shows parent and child spans: a slow parent with one slow child, sequential awaits that could run in parallel, the same query repeated (N+1), or a slow outside host.
-- To see what each span did, call `get_trace` again with `attributes: true`, or `attributeKeys` for just the ones you need (`["http.route", "db.statement", "http.status_code"]`): the repeated query of an N+1 shows in its `db.statement`, and each failing span shows its error message.
+- Compare each client span with the server span it called. When the client waited much longer than the server worked (229 ms against 21 ms, say), the time went in the caller, most often its blocked event loop: `event_stacks` with the caller's `app` shows where its loop blocked.
+- To see what each span did, call `get_trace` again with `attributes: true`, or `attributeKeys` for just the ones you need (`["http.route", "db.query.text", "db.statement", "http.status_code"]`): the repeated query of an N+1 shows in its `db.query.text` (`db.statement` from older instrumentations), and each failing span shows its error message.
 - `search_logs` with the `traceId` gives the logs written during that request.
 
 ### 7. Propose Architectural Fixes
