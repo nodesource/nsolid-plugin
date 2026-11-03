@@ -236,6 +236,13 @@ pnpm plugin:root:check                               # Fail if committed root ma
 
 Run `pnpm plugin:check` in CI and before release. The source tree keeps one canonical skill copy under root `skills/`; package-local `skills/` directories are materialized only for npm package release and cleaned afterward by package sync scripts.
 
+### Pins to bump when cutting a release
+
+`pnpm --dir packages/core run skills:check`, which CI runs, fails the release until both of these match:
+
+- **The plugin's own version.** Skills call the CLI as `npx -y nsolid-plugin@<version>`, and every such pin under `skills/` must equal `packages/core/package.json`'s version. When you bump that version, update the pins in the same commit.
+- **The checklist package.** `ns-audit-checklist` and `ns-decision-records` ship files from sourcerer's checklist package (`@nodesource/checklist`, pinned to an exact version in `packages/core/package.json`): `skills/ns-audit-checklist/vendor/checklist.mjs` and `skills/ns-decision-records/vendor/sourcerer-decision-pack.json`. Nothing bumps that pin on its own, so a checklist fix reaches users only through a plugin release. Before each release, check whether sourcerer has published a newer version. If it has, set the new exact version, run `pnpm install` and `pnpm --dir packages/core run skills:sync`, and commit `package.json`, `pnpm-lock.yaml` and both vendored files together. Until the package publishes, the pin is a tarball in `packages/core/vendor/`, and its README says how to refresh it.
+
 ## Troubleshooting
 
 ### Run the doctor command

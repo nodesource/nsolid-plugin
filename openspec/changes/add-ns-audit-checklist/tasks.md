@@ -33,7 +33,7 @@ proposal (scope, success criteria), design (flow, contracts, requests), specs
       Before the first public publish, install it from a tarball committed as
       `packages/core/vendor/<name>-<version>.tgz`, so the lockfile records its
       sha512 and a frozen install fails if the file changes.
-- [ ] Add the pin bump to the plugin's release steps: whoever cuts a release bumps
+- [x] (#41, README "Pins to bump when cutting a release") Add the pin bump to the plugin's release steps: whoever cuts a release bumps
       it when sourcerer publishes, reruns `skills:sync`, and commits both.
 - [x] (#35) Dispatch `checklist` in `packages/core/src/cli.ts` before `parseArgs` and
       outside `main().catch`. `parseArgs` is strict with a fixed option set
