@@ -331,13 +331,25 @@ runs the hooks under three rules:
   `nsolid:audit-log`, which an OAuth sign-in never grants: it offers read and
   operate tools at most.
 
-Before any hook, the skill calls `list_apps` for the tenant. When the app isn't
-there, every hook is `not-checked`, with a note saying so, and `correlation.json`
-records that as its `error`.
+Before assigning live verdicts, the skill calls `list_apps` for the tenant and
+reads its truncation and cut notices. A missing app is unconfirmed, not proved
+absent: use exact app-scoped `find_agents` or positive evidence from an allowed
+app-scoped hook call as a confirmation probe, reusing its result. An empty
+response alone does not confirm the app. A known app with an empty name cannot
+be scoped safely by these MCP calls: skip its probes and hooks, record the
+scope error in `correlation.json`, and hand the check off to the Console without
+sending empty app filters or tenant-wide substitute queries. Without confirmation,
+every hook is `not-checked` and `correlation.json` records the reason as `error`.
+When the app's identity or tenant is unknown, the live tier does not run and
+writes no correlation file.
 
-The results go into each verdict's `live` block. `no-signal` comes only from a query
-that ran against the right tenant and app, the same as `confirmed`, and returned
-nothing for what the hook looks for. Anything short of that, such as a window too
+The results go into each verdict's `live` block. A `confirmed` claim that rules
+out other results, such as exactly one Node.js version over the last day, needs
+complete coverage of that whole scope; otherwise it is `not-checked`.
+`no-signal` comes only from a query
+that ran against the confirmed tenant and app with complete coverage, the same
+as `confirmed`, and returned nothing for what the hook looks for, with no
+truncation, coverage or cut notice. Anything short of that, such as a window too
 short for the signal, is `not-checked`, with the reason in `note`. The rule is
 strict because `no-signal` scores the item as a fail over whatever the judge
 decided, and on a critical item it is a critical gap.
@@ -727,6 +739,13 @@ anything.
 
 `match` is `same-version`, `other-version` or `not-in-lockfile`. The file covers
 deployed findings only, and the report says so.
+
+`list_vulnerabilities` returns a bare list with no truncation or coverage field.
+For an app-scoped listing that fills its explicit limit or carries a cut notice,
+retain all observed findings and add optional `partial`
+with a short reason. The renderer displays the reason as literal code and never calls an empty
+partial listing clean. A present marker other than `false` remains partial even
+if its reason is blank or malformed; use `reason not recorded` in that case.
 
 ### Run directory
 

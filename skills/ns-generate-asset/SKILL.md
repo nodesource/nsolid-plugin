@@ -7,7 +7,7 @@ description: >-
 This skill captures assets through the N|Solid MCP server (`nsolid`) and saves them with a bundled script. The server's `download_asset` tool gives the script a link that works once, without a token, so the script needs no settings of its own.
 
 ### 1. Pick the Tenant
-- The N|Solid tools take a `tenant`. When you can use one tenant it is the default; otherwise call `list_tenants` once and use the tenant the user names (production and staging are usually separate tenants). Pass the same tenant to every call.
+- Most N|Solid tools take a `tenant`. When you can use one tenant it is the default; otherwise call `list_tenants` (it takes no `tenant`) once and use the tenant the user names (production and staging are usually separate tenants). Pass the same tenant to every tenant-scoped call.
 
 ### 2. Resolve Scope
 - The target app is already resolved (workspace mapping, explicit `Application: <name>`, or user confirmation). Do not switch apps.

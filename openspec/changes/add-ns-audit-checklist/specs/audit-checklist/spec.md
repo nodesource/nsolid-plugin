@@ -269,16 +269,38 @@ data in this run.
 
 #### Scenario: A hook finds no signal
 
-- **GIVEN** N|Solid is connected, `list_apps` shows the named app, and a hook's query against that tenant and app comes back empty
+- **GIVEN** N|Solid is connected, the named app is confirmed, and a hook's query against that tenant and app comes back empty with complete coverage and no truncation, partial-coverage or cut notice
 - **WHEN** the skill runs the live tier
 - **THEN** the item gets `live.status: no-signal`, which the report shows as a finding
 
-#### Scenario: The named app isn't in the tenant
+#### Scenario: A confirmation would rule out omitted results
 
-- **GIVEN** N|Solid is connected, and `list_apps` doesn't show the app the user named
+- **GIVEN** a hook requires an exhaustive claim, such as exactly one Node.js version over the last day, but its evidence covers only part of that scope
+- **WHEN** the skill assigns the live verdict
+- **THEN** the item gets `live.status: not-checked`, with the coverage gap, rather than `confirmed`
+
+#### Scenario: A bounded app list omits the named app
+
+- **GIVEN** N|Solid is connected, and a truncated or cut `list_apps` doesn't show the app the user named
 - **WHEN** the skill runs the live tier
-- **THEN** every hook gets `live.status: not-checked`, with a note saying the app wasn't found, and none gets `no-signal`
+- **THEN** it confirms the app with app-scoped `find_agents`, or positive evidence for that exact app from an app-scoped call an allowed hook already makes, and any matching agent confirms it even when that page fills its limit
+- **AND** the omission alone is never treated as proof that the app is absent
+- **AND** eligible read-only hook calls can run as confirmation probes before assigning live verdicts, and their results are reused
+- **AND** an empty app-scoped response alone never confirms the app
+
+#### Scenario: The named app can't be confirmed
+
+- **GIVEN** N|Solid is connected, `list_apps` doesn't show the app the user named, and no allowed app-scoped call confirms it, or the confirming tool is unavailable or fails
+- **WHEN** the skill runs the live tier
+- **THEN** every hook gets `live.status: not-checked`, with a note saying the app wasn't confirmed, and none gets `no-signal`
 - **AND** `correlation.json` records that as its `error`
+
+#### Scenario: The known app has an empty name
+
+- **GIVEN** the selected app has an empty name, which these MCP app filters cannot safely scope
+- **WHEN** the skill runs the live tier
+- **THEN** its probes and hooks are `not-checked`, `correlation.json` records the scope error, and the check is handed off to the Console
+- **AND** it never sends empty app filters or substitutes tenant-wide results
 
 #### Scenario: One tool fails
 
@@ -299,6 +321,19 @@ data in this run.
 - **WHEN** the skill writes `correlation.json`
 - **THEN** the file has `error` in place of `findings`
 - **AND** the report says the listing failed and why, and says neither that N|Solid wasn't connected nor that no findings were returned
+
+#### Scenario: The vulnerability listing is partial
+
+- **GIVEN** the app-scoped `list_vulnerabilities`, called with an explicit `limit` of at most 200, fills its limit or carries a cut notice
+- **WHEN** the skill writes `correlation.json`
+- **THEN** the file keeps every observed finding and records the reason in `partial`
+- **AND** the report shows the observed findings and the reason, and never says that no deployed findings were returned, even when the partial list is empty
+
+#### Scenario: A partial marker has no usable reason
+
+- **GIVEN** `correlation.json` has a `partial` property other than `false`, with a blank or non-string reason
+- **WHEN** the report is rendered
+- **THEN** the listing remains partial, with `reason not recorded`, and an empty finding list is never presented as clean
 
 ### Requirement: The live tier calls only listed read-only tools
 

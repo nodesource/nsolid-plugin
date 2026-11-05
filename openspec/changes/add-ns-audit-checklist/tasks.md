@@ -116,9 +116,12 @@ proposal (scope, success criteria), design (flow, contracts, requests), specs
       (`list_audit_events`: `nsolid:audit-log`).
 - [x] (#37) The correlation: `list_vulnerabilities` findings checked against the lockfile,
       into `correlation.json` (design's "Correlation file"). A failed listing, or an
-      app `list_apps` doesn't show, writes `error` instead of `findings`, and the
-      renderer (#36) says the listing failed.
-- [x] (#37) `no-signal` only from a query against the named tenant and app; anything
+      app that cannot be confirmed by the bounded app list or positive evidence
+      from an allowed app-scoped probe, writes `error` instead of `findings`, and
+      the renderer (#36) says the listing failed. Partial listings keep their
+      observed findings and record `partial` with the reason; an empty partial
+      listing is never reported as clean, even with an unusable reason.
+- [x] (#37) `no-signal` only from a complete query against the confirmed tenant and app; anything
       less is `not-checked`, with the reason in `note`.
 - [ ] Tests against a recorded `nsolid` server: a confirmed hook, no signal, one
       tool failing, a non-read-only hook, a tool not offered, shared calls, and the

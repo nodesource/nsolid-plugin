@@ -600,6 +600,16 @@ function renderCorrelation (data) {
     return lines.join('\n')
   }
   if (context.length > 0) lines.push(`N|Solid reported these for ${context.join(', ')}.`, '')
+  // A cut or bounded listing covers only part of the app's findings: keep what was observed, say
+  // why the list is partial, and never present an empty partial list as a clean result.
+  // An unusable reason must not turn an explicit partial marker into complete coverage.
+  const partial = Object.hasOwn(correlation, 'partial') && correlation.partial !== false
+  if (partial) {
+    const reason = typeof correlation.partial === 'string' && correlation.partial.trim() !== ''
+      ? inlineCode(stripControlCharacters(oneLine(correlation.partial)))
+      : 'reason not recorded'
+    lines.push(`The listing was partial (${reason}): other deployed findings may exist, so this is not a complete or clean result.`, '')
+  }
 
   let rendered = 0
   for (const match of CORRELATION_MATCHES) {
@@ -613,7 +623,8 @@ function renderCorrelation (data) {
     rendered += other.length
     lines.push(renderCorrelationGroup('other', other), '')
   }
-  if (rendered === 0) lines.push('No deployed vulnerability findings were returned.', '')
+  if (rendered === 0 && !partial) lines.push('No deployed vulnerability findings were returned.', '')
+  if (rendered === 0 && partial) lines.push('No findings were observed in the partial listing.', '')
   lines.push("Lockfile packages the app doesn't load weren't checked; the `ns-audit-dependencies` skill audits them.")
   return lines.join('\n')
 }

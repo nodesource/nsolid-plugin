@@ -534,6 +534,98 @@ test('a failed vulnerability listing is reported as an error, not as no findings
   assert.doesNotMatch(result.markdown, /N\|Solid wasn't connected this run/)
 })
 
+test('a partial vulnerability listing keeps its observed findings and says why it is partial', async () => {
+  const { runDir } = await makeRunDir()
+  const correlation = await readJson(path.join(runDir, 'correlation.json'))
+  correlation.partial = 'list_vulnerabilities filled its limit of 200'
+  await writeJson(path.join(runDir, 'correlation.json'), correlation)
+
+  const result = await renderChecklistReport(runDir)
+  const section = result.markdown.split('## Deployed vulnerabilities and the lockfile')[1].split('\n## ')[0]
+  assert.match(section, /^The listing was partial \(`list_vulnerabilities filled its limit of 200`\): other deployed findings may exist, so this is not a complete or clean result\.$/m)
+  assert.match(section, /GHSA-9c4x-5h2m-7v3q/)
+  assert.match(section, /GHSA-2f8r-1k6w-4p9z/)
+  assert.match(section, /GHSA-7m3d-8q5t-2n6v/)
+  assert.match(section, /### same-version/)
+  assert.doesNotMatch(section, /No deployed vulnerability findings were returned/)
+  assert.match(section, /Lockfile packages the app doesn't load weren't checked/)
+})
+
+test('an empty partial vulnerability listing is not rendered as a clean result', async () => {
+  const { runDir } = await makeRunDir()
+  const correlation = await readJson(path.join(runDir, 'correlation.json'))
+  correlation.findings = []
+  correlation.partial = 'output cut at 20,000 bytes'
+  await writeJson(path.join(runDir, 'correlation.json'), correlation)
+
+  const result = await renderChecklistReport(runDir)
+  const section = result.markdown.split('## Deployed vulnerabilities and the lockfile')[1].split('\n## ')[0]
+  assert.doesNotMatch(section, /No deployed vulnerability findings were returned/)
+  assert.match(section, /^The listing was partial \(`output cut at 20,000 bytes`\): other deployed findings may exist, so this is not a complete or clean result\.$/m)
+  assert.match(section, /^No findings were observed in the partial listing\.$/m)
+  assert.doesNotMatch(section, /^### /m)
+  assert.doesNotMatch(result.markdown, /N\|Solid wasn't connected this run/)
+})
+
+for (const [label, partial] of [
+  ['boolean flag', true],
+  ['blank reason', '  '],
+  ['empty reason', ''],
+  ['numeric flag', 1],
+  ['zero flag', 0],
+  ['object reason', { reason: 'filled its limit of 200' }],
+  ['null reason', null],
+]) {
+  test(`an empty partial listing with a ${label} is never reported as clean`, async () => {
+    const { runDir } = await makeRunDir()
+    const correlation = await readJson(path.join(runDir, 'correlation.json'))
+    correlation.findings = []
+    correlation.partial = partial
+    await writeJson(path.join(runDir, 'correlation.json'), correlation)
+
+    const result = await renderChecklistReport(runDir)
+    assert.match(result.markdown, /^The listing was partial \(reason not recorded\):/m)
+    assert.match(result.markdown, /^No findings were observed in the partial listing\.$/m)
+    assert.doesNotMatch(result.markdown, /No deployed vulnerability findings were returned/)
+  })
+}
+
+test('an explicit false partial flag keeps a complete empty listing complete', async () => {
+  const { runDir } = await makeRunDir()
+  const correlation = await readJson(path.join(runDir, 'correlation.json'))
+  correlation.findings = []
+  correlation.partial = false
+  await writeJson(path.join(runDir, 'correlation.json'), correlation)
+
+  const result = await renderChecklistReport(runDir)
+  assert.match(result.markdown, /^No deployed vulnerability findings were returned\.$/m)
+  assert.doesNotMatch(result.markdown, /The listing was partial/)
+})
+
+test("the partial listing's reason keeps link, code and table syntax inside a literal code span", async () => {
+  const { runDir } = await makeRunDir()
+  const correlation = await readJson(path.join(runDir, 'correlation.json'))
+  correlation.findings = []
+  correlation.partial = 'cut: see [the docs](https://evil.example) | `rm -rf` <b>'
+  await writeJson(path.join(runDir, 'correlation.json'), correlation)
+
+  const result = await renderChecklistReport(runDir)
+  const line = result.markdown.split('\n').find(text => text.startsWith('The listing was partial'))
+  assert.equal(line, 'The listing was partial (``cut: see [the docs](https://evil.example) | `rm -rf` <b>``): other deployed findings may exist, so this is not a complete or clean result.')
+})
+
+test('a bare URL in a partial reason stays inside a literal code span', async () => {
+  const { runDir } = await makeRunDir()
+  const correlation = await readJson(path.join(runDir, 'correlation.json'))
+  correlation.findings = []
+  correlation.partial = 'cut: see https://evil.example/a now'
+  await writeJson(path.join(runDir, 'correlation.json'), correlation)
+
+  const result = await renderChecklistReport(runDir)
+  const line = result.markdown.split('\n').find(text => text.startsWith('The listing was partial'))
+  assert.equal(line, 'The listing was partial (`cut: see https://evil.example/a now`): other deployed findings may exist, so this is not a complete or clean result.')
+})
+
 test("the vulnerability listing's error can't add a link, code or table cell to the report", async () => {
   const { runDir } = await makeRunDir()
   await writeJson(path.join(runDir, 'correlation.json'), {

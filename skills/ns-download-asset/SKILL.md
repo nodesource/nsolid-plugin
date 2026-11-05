@@ -10,7 +10,7 @@ This skill downloads N|Solid assets with a bundled script, finding them through 
 
 ### 1. Pick the Tenant
 
-- The N|Solid tools take a `tenant`. When you can use one tenant it is the default; otherwise call `list_tenants` once and use the tenant the user names.
+- Most N|Solid tools take a `tenant`. When you can use one tenant it is the default; otherwise call `list_tenants` (it takes no `tenant`) once and use the tenant the user names.
 
 ### 2. Identify the Asset
 

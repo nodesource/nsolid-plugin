@@ -4,7 +4,9 @@ description: >-
   Defines, reviews, tunes and triages N|Solid alert rules and alerts. Use when the user wants to be alerted or paged on something (CPU, memory, event loop lag, latency, crashes or a crash loop, a process killed or lost, an app that stops reporting, blocked loops, new or known exploited vulnerabilities, a dependency's new behavior or a release regression), asks what alerts exist, which are firing or whether a rule is working, wants to acknowledge or silence an alert or end a silence early, switch a rule off, or wants a noisy rule fixed. Writes rules in N|Solid's expression language and checks what each would have caught before saving it.
 ---
 
-This skill works through the N|Solid MCP server (`nsolid`). The N|Solid tools take a `tenant`: when the token can use one tenant it is the default; otherwise call `list_tenants` once and use the tenant the user names. Saving rules, acknowledging or silencing alerts and ending a silence need the `nsolid:manage-alerts` permission; without it those tools are missing, and the skill can still review and draft.
+This skill works through the N|Solid MCP server (`nsolid`). Most N|Solid tools take a `tenant`: when the token can use one tenant it is the default; otherwise call `list_tenants` (it takes no `tenant`) once and use the tenant the user names. Saving rules, acknowledging or silencing alerts and ending a silence need the `nsolid:manage-alerts` permission; without it those tools are missing, and the skill can still review and draft.
+
+`list_alert_rules` takes only `tenant` and returns a bare array without a limit or cursor; a name missing from a cut or failed result is unverified, not proof the name is free or the service is uncovered.
 
 ## Start a Newly Connected Service's Baseline
 
@@ -53,7 +55,7 @@ do not keep copies of starter definitions or reconstruct their thresholds.
 - **Finding rule**: new vulnerability findings. `finding.where`, e.g. `severity >= "high" && evidence >= "loaded"`, `knownExploited` (CISA lists its CVE as exploited in the wild), `kind == "malicious"`, `kind == "end-of-life"`, `"express" in via`, or `vex == "none"` for findings nobody has judged yet. Only findings that open after the rule is saved alert.
   - A finding the tenant stated doesn't affect the app (not affected, a false positive, fixed in place), or an accepted risk, never alerts. An alert open when such a statement is made resolves, and its summary says who made it and why. A finding that needs review (an accepted risk's review date came, or a statement made on one version met another) alerts again.
 - **Behavior rule**: a dependency doing something new, a release regression, or dependency drift. `behavior.where`, e.g. `kind == "capability" && severity >= "high"`, `kind == "regression" && severity >= "medium"`, `kind == "drift" && severity >= "high"`, `versionChange`.
-- `expression_help` (contexts `agent`, `event`, `finding`, `behavior`) lists every field when the request needs one this skill doesn't name.
+- `expression_help` (contexts `agent`, `event`, `finding`, `behavior`; it takes no `tenant`) lists every field when the request needs one this skill doesn't name.
 
 ### 2. Scope It
 - `scope` limits metric and event rules to some processes, as an agent expression: `app == "checkout"`, `"canary" in tags`, `hostname.endsWith(".prod")`. Finding and behavior rules take no scope: put `app == "…"` in their `where`.
@@ -80,7 +82,7 @@ Before saving, show the user what the rule would have done:
 - Names use letters, digits, `.`, `_` and `-`: `checkout-p99-latency`.
 
 ## Reviewing and Tuning
-- `list_alert_rules` lists every rule with its condition, scope, channels, diagnostics and `health`, which tells a quiet rule from a broken one:
+- `list_alert_rules` lists rules with their condition, scope, channels, diagnostics and `health`, which tells a quiet rule from a broken one:
   - `ok`, with what the last check saw: the groups with a value and how many held (`groups`, `holding`), or for an event rule when an event last came and last matched (`checkedAt`, `matchedAt`);
   - `no-data`: no process in scope reports the metric (a misspelled name, an empty scope);
   - `failing`: its last check failed, and `lastError` says why;
