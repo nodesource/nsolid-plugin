@@ -147,6 +147,22 @@ The skill first checks two things, and stops on either (see "Error paths"):
 - **Node.js 22.13 or later** (`node --version`), the first release where
   `--permission` is stable. The rest of the plugin still runs on 22.3.
 
+Then it picks the directory that holds `.nsolid`, by the first rule that applies:
+
+1. **The user's request.** When the user asks to audit one package, or the whole
+   repository, that directory is used, even when another one already holds
+   `.nsolid`. A package audit writes `<package>/.nsolid` and leaves the root's
+   `.nsolid` as it is. Later runs started inside that package find the package's
+   `.nsolid` first, by rule 2.
+2. **The nearest `.nsolid`** from the current directory up to the git root.
+3. **The git root** (`git rev-parse --show-toplevel`), even when the user started
+   in a monorepo package: a package alone can't see the root's CI, Dockerfiles or
+   lockfile, and would fail items they meet. A package is chosen unasked only
+   when it has its own CI and deploy config.
+
+The skill tells the user which root it chose when that isn't the current
+directory.
+
 Then it looks for an unfinished run: the newest `.nsolid/checklist/runs/*/run.json`
 with `status: "in-progress"`. When there is one, the skill runs `$CL version`
 without `--out` and reads its stdout: four fields, no file, so no redirect, and
@@ -246,8 +262,9 @@ writes the group's items. A judge then reads that file and `profile.json`,
 judges each item against its `rule` and `checks`, and writes `verdicts/<group>.json`
 in one piece.
 
-- **Groups run in parallel only when the harness can run sub-agents.** Without
-  them, the groups run one after another in the main session.
+- **Groups run in parallel whenever the harness can run sub-agents,** one
+  sub-agent per group. Only without them do the groups run one after another in
+  the main session.
 - **A run can resume.** Each verdict file is written whole, so an interrupted run
   picks up at the first group with no verdict file.
 - **Judges don't open secrets.** A judge may confirm that `.env`, a key file or a

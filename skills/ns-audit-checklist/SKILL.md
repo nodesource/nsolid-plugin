@@ -26,6 +26,14 @@ Check two things first, and stop on either:
 1. `git rev-parse HEAD` succeeds. Otherwise say the audit needs a git repository with at least one commit: evidence paths come from `git ls-files`, and the run records the commit.
 2. `node --version` prints 22.13 or later. Otherwise say the audit needs Node.js 22.13 or later on the PATH, the first release with a stable permission model. Reinstalling the plugin wouldn't fix it.
 
+Then pick `<repo>`, the directory that holds `.nsolid`:
+
+- If the user asks to audit one package, or the whole repository, use that directory. The request wins even when another directory already holds `.nsolid`: a package audit writes `<package>/.nsolid`, and leaves the root's `.nsolid` as it is.
+- Otherwise, if the current directory, or one above it up to the git root, holds `.nsolid`, use the nearest one.
+- Otherwise use the git root (`git rev-parse --show-toplevel`), even when the user started in a package of a monorepo. A package alone can't see the root's CI, Dockerfiles or lockfile, and fails items they meet. Audit a single package unasked only when that package has its own CI and deploy config.
+
+Work from `<repo>` from here on. When it isn't the current directory, tell the user which root you chose before step 1. The report path, under `<repo>/.nsolid`, shows it too.
+
 Then look for an unfinished run: the newest `<runs-dir>/*/run.json` with `"status": "in-progress"`. If there is one, run `$CL version` without `--out` and read its stdout. Resume that run when its `checklist_version` matches and its `commit` is still `HEAD`, at the first step whose file is missing. Otherwise start a new run, and say the unfinished one was left as it was.
 
 When the run resumes at step 5 or later, first do the end of step 4 again: merge every `facts_updates` into `facts.json` and run step 3. That merge leaves no new file, so a run that stopped before it would otherwise score without it. Doing it twice is harmless.
@@ -138,7 +146,7 @@ A judge reads that file and `profile.json`, judges each item against its `rule` 
 { "group": "code", "facts_updates": {}, "verdicts": [ ... ] }
 ```
 
-Run the groups as parallel sub-agents only when the harness supports them; otherwise one after another. A group whose verdict file already exists is done, which is how a run resumes.
+When the harness has a sub-agent tool, judge the groups in parallel, one sub-agent per group. Judge them one after another only when it has none. A group whose verdict file already exists is done, which is how a run resumes.
 
 Each verdict:
 

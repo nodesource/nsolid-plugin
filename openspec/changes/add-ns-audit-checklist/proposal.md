@@ -44,7 +44,7 @@ This change is the design only (#13). Implementation is tracked by #15 to #21;
   the report.
 - **Twelve CLI calls for a first audit**, none of them per item. Items reach
   the agent in six fixed section groups of 7k to 13k tokens each. A harness with
-  sub-agents can judge the groups in parallel. Without them, the groups run one
+  sub-agents judges the groups in parallel. Without them, the groups run one
   after another, and the files make both cases the same.
 - **A command contract and its files.** Each command, its `--out` file, exit
   codes and error envelope. The facts file, keyed by whatever question ids the
