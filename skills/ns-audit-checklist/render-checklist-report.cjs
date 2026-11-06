@@ -1057,7 +1057,8 @@ async function renderChecklistReport (runDir, options = {}) {
   await ensurePrivateRunDir(data.runDir)
   let reportPath
   try {
-    reportPath = await saveReport(data.runDir, `checklist-audit-${stamp}`, markdown)
+    // The report belongs to this run, so rendering it again (after the live tier, say) replaces it.
+    reportPath = await saveReport(data.runDir, `checklist-audit-${stamp}`, markdown, { replace: true })
   } catch (error) {
     throw reportError(`the audit is incomplete: could not save the report: ${oneLine(error && error.message ? error.message : error)}`)
   }

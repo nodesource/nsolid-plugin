@@ -8,7 +8,7 @@ import test from 'node:test'
 const require = createRequire(import.meta.url)
 const { reportTimestamp, saveReport } = require('../../../../../skill-assets/report-output.cjs') as {
   reportTimestamp: (now: Date | string) => string
-  saveReport: (dir: string, baseName: string, markdown: string) => Promise<string>
+  saveReport: (dir: string, baseName: string, markdown: string, options?: { replace?: boolean }) => Promise<string>
 }
 
 test('report timestamp is an ISO string safe for file names', () => {
@@ -45,6 +45,22 @@ test('save report never overwrites a colliding report name and leaves no temp fi
     assert.equal(await readFile(first, 'utf8'), 'first\n')
     assert.equal(await readFile(second, 'utf8'), 'second\n')
     assert.deepEqual((await readdir(dir)).filter(name => name.endsWith('.tmp')), [])
+  } finally {
+    await rm(dir, { recursive: true, force: true })
+  }
+})
+
+test('save report with replace overwrites the same name and leaves no temp file', async () => {
+  const dir = await mkdtemp(path.join(os.tmpdir(), 'nsolid-report-output-'))
+  try {
+    const first = await saveReport(dir, 'report', 'first', { replace: true })
+    const second = await saveReport(dir, 'report', 'second', { replace: true })
+
+    assert.equal(second, first)
+    assert.equal(path.basename(second), 'report.md')
+    assert.equal(await readFile(second, 'utf8'), 'second\n')
+    assert.deepEqual((await readdir(dir)).sort(), ['report.md'])
+    if (process.platform !== 'win32') assert.equal((await stat(second)).mode & 0o777, 0o600)
   } finally {
     await rm(dir, { recursive: true, force: true })
   }

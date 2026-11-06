@@ -706,6 +706,18 @@ test('an excluded item\'s verdict is checked only for its id, as the checklist m
   assert.doesNotMatch(result.markdown, /etc\/passwd/)
 })
 
+test('rendering a run again replaces its report instead of adding a second one', async () => {
+  const { runDir } = await makeRunDir()
+  const first = await renderChecklistReport(runDir)
+  // The live tier finishing after the first render is the usual reason to render again.
+  const second = await renderChecklistReport(runDir)
+
+  assert.equal(second.reportPath, first.reportPath)
+  const reports = (await fs.readdir(runDir)).filter(name => /^checklist-audit-.*\.md$/.test(name))
+  assert.deepEqual(reports, [path.basename(first.reportPath)])
+  assert.equal((await readJson(path.join(runDir, 'run.json'))).report, first.reportPath)
+})
+
 test('the report says which commit, checklist and N|Solid app it audited', async () => {
   const { runDir } = await makeRunDir()
   const run = await readJson(path.join(runDir, 'run.json'))
