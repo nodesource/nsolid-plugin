@@ -64,6 +64,30 @@ function escapeInlineMarkdown (value) {
     .replace(/\r\n?|\n/g, ' ')
 }
 
+const ABBREVIATION = /\b(?:e\.g|i\.e|vs|etc|cf|approx|art)\.$/i
+const SENTENCE_START = /^\s+["'“‘(*_`[]*[A-Z0-9`]/
+
+// The first sentence of the checklist's prose, so a description, pitch or observe text adds a line
+// to the report rather than a paragraph. A period inside a code span (`fs.readFileSync`) or after
+// an abbreviation (e.g., vs.) doesn't end the sentence; closing quotes, brackets and emphasis stay
+// with it. Bold markers are dropped, so a cut can't leave one open.
+function firstSentence (value) {
+  const text = String(value == null ? '' : value).replace(/\*\*/g, '').replace(/\s+/g, ' ').trim()
+  let inCode = false
+  for (let index = 0; index < text.length; index++) {
+    const character = text[index]
+    if (character === '`') inCode = !inCode
+    if (inCode || !'.!?'.includes(character)) continue
+    let end = index + 1
+    while (end < text.length && '"\'”’)]*_'.includes(text[end])) end++
+    if (end === text.length) return text
+    if (!SENTENCE_START.test(text.slice(end))) continue
+    if (ABBREVIATION.test(text.slice(0, index + 1))) continue
+    return text.slice(0, end)
+  }
+  return text
+}
+
 function inlineCode (value) {
   const text = String(value == null ? '' : value).replace(/\r\n?|\n/g, ' ')
   const runs = text.match(/`+/g) || []
@@ -434,7 +458,7 @@ function renderVerifiedSource (data) {
       for (const fail of fails) {
         const item = data.reportItemsById.get(fail.id)
         const description = item && typeof item.description === 'string' ? item.description.trim() : ''
-        lines.push(`- ${inlineCode(fail.id)}${description ? ` — ${escapeInlineMarkdown(description)}` : ''}`)
+        lines.push(`- ${inlineCode(fail.id)}${description ? ` — ${escapeInlineMarkdown(firstSentence(description))}` : ''}`)
       }
       lines.push('')
     }
@@ -647,17 +671,10 @@ function renderNsolidPitches (data) {
     lines.push('No additional N|Solid checks were recorded for the items in scope.')
   } else {
     for (const item of withPitch) {
-      lines.push(`- ${inlineCode(item.id)} — ${escapeInlineMarkdown(item.nodesource.pitch)}`)
+      lines.push(`- ${inlineCode(item.id)} — ${escapeInlineMarkdown(firstSentence(item.nodesource.pitch))}`)
     }
   }
   return lines.join('\n')
-}
-
-function firstSentence (value) {
-  const text = String(value == null ? '' : value).replace(/\*\*/g, '').trim()
-  if (!text) return ''
-  const match = text.match(/^.*?[.!?](?:\s|$)/)
-  return match ? match[0].trim() : text
 }
 
 function alertsNsolidCanHost (data) {
@@ -1076,6 +1093,7 @@ if (require.main === module) {
 module.exports = {
   completeRun,
   escapeMarkdown,
+  firstSentence,
   formatScoreLine,
   loadChecklistRun,
   main,

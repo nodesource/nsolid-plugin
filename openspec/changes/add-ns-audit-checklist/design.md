@@ -286,6 +286,12 @@ undetermined, and `observe` lists the mechanisms the "Alerts N|Solid can host"
 section reads. Judges don't get these fields (`description` is 26% of the
 content), and no agent reads this file, so it costs no context.
 
+The report prints the first sentence of each `description`, `nodesource` pitch
+and `observe` text: the full ones run to a median of 760 and 940 characters, and
+printed whole they made a 244-item audit's report 222 KB. A period inside a code
+span or after an abbreviation doesn't end the sentence. The full text stays in
+`report-items.json` and `live-items.json`.
+
 ### 6. Live tier (#17)
 
 `$CL applicable --facts facts.json --nsolid-verifiable --fields id,verify_hook,nodesource --out live-items.json`

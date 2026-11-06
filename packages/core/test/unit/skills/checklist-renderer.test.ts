@@ -12,9 +12,11 @@ const here = path.dirname(fileURLToPath(import.meta.url))
 const rendererPath = path.resolve(here, '../../../../../skill-assets/render-checklist-report.cjs')
 const fixturesDir = path.resolve(here, '../../fixtures/checklist-run')
 const {
+  firstSentence,
   formatScoreLine,
   renderChecklistReport
 } = require(rendererPath) as {
+  firstSentence: (value: unknown) => string
   formatScoreLine: (entry: Record<string, any>) => string
   renderChecklistReport: (runDir: string) => Promise<{
     markdown: string
@@ -273,6 +275,35 @@ test('an empty live tier shows every N|Solid pitch and no correlation section', 
     assert.match(section, new RegExp(item.id.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')))
     assert.match(section, new RegExp(item.nodesource.pitch.slice(0, 40).replace(/[.*+?^${}()|[\]\\]/g, '\\$&')))
   }
+})
+
+test("a failure's description and an N|Solid pitch print only their first sentence", async () => {
+  const { runDir } = await makeRunDir()
+  await fs.rm(path.join(runDir, 'correlation.json'))
+  const reportItems = await readJson(path.join(runDir, 'report-items.json'))
+  reportItems.items.find((item: Record<string, any>) => item.id === 'security-posture.http-header-hardening').description =
+    'Headers set in `app.use()` cover every route, e.g. HSTS. Without them a browser falls back to its defaults.'
+  await writeJson(path.join(runDir, 'report-items.json'), reportItems)
+  const liveItems = await readJson(path.join(runDir, 'live-items.json'))
+  const live = liveItems.items[0]
+  live.nodesource.pitch = 'N|Solid counts forced kills vs. clean exits per rollout. It also keeps the exit code.'
+  await writeJson(path.join(runDir, 'live-items.json'), liveItems)
+
+  const lines = (await renderChecklistReport(runDir)).markdown.split('\n')
+  assert.ok(lines.includes('- `security-posture.http-header-hardening` — Headers set in `app.use()` cover every route, e.g. HSTS.'))
+  assert.ok(lines.includes(`- \`${live.id}\` — N|Solid counts forced kills vs. clean exits per rollout.`))
+  assert.ok(!lines.some(line => /falls back to its defaults|keeps the exit code/.test(line)))
+})
+
+test('firstSentence ends at the first sentence, not at a code span, an abbreviation or a version', () => {
+  assert.equal(firstSentence('Uses `fs.readFileSync` here. Then more.'), 'Uses `fs.readFileSync` here.')
+  assert.equal(firstSentence('Pick a linter, e.g. Biome, i.e. one tool. Then more.'), 'Pick a linter, e.g. Biome, i.e. one tool.')
+  assert.equal(firstSentence('Answer within one month, per Art. 12(3); more for complex requests. Then more.'), 'Answer within one month, per Art. 12(3); more for complex requests.')
+  assert.equal(firstSentence('Node.js 22.13 is out. Then more.'), 'Node.js 22.13 is out.')
+  assert.equal(firstSentence('It flags "this update reads env vars." Reviewing behavior catches it.'), 'It flags "this update reads env vars."')
+  assert.equal(firstSentence('**Runtime Metric + Alert.** Track it.'), 'Runtime Metric + Alert.')
+  assert.equal(firstSentence('One sentence\nover two lines, no period'), 'One sentence over two lines, no period')
+  assert.equal(firstSentence(undefined), '')
 })
 
 test('the lifecycle line appears only for a not-deployed service', async () => {
