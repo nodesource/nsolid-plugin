@@ -243,6 +243,13 @@ data in this run.
 - **THEN** it still runs `applicable --nsolid-verifiable`, for the report's N|Solid section
 - **AND** it makes no MCP call, sets no `live.status: confirmed`, and the summary says the live tier didn't run
 
+#### Scenario: A server with the same name failed
+
+- **GIVEN** the session lists the plugin's bundled `nsolid` server as failed, and another server named `nsolid` offers the `mcp__nsolid__…` tools
+- **WHEN** the skill decides whether N|Solid is connected
+- **THEN** it treats N|Solid as connected, because the tools are available or `list_apps` answers
+- **AND** it asks for the tenant and app
+
 #### Scenario: The tenant is asked with the app
 
 - **GIVEN** the `nsolid` server is connected

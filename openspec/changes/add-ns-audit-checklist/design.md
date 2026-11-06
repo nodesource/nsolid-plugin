@@ -298,6 +298,13 @@ span or after an abbreviation doesn't end the sentence. The full text stays in
 runs even when N|Solid isn't connected, because the report's "What N|Solid would
 additionally verify" section uses its `nodesource` pitches.
 
+The skill decides whether the `nsolid` server is connected from its tools, not
+from the session's list of failed servers: `mcp__nsolid__…` tools are available,
+or `list_apps` answers. The plugin bundles its own server named `nsolid`, so a
+failed entry by that name can sit beside another `nsolid` server that works, such
+as a local Console's. A first run against a local Console skipped the live tier
+for that reason.
+
 When the `nsolid` server is connected and the tenant and app are known, the skill
 runs the hooks under three rules:
 
