@@ -450,6 +450,13 @@ in-scope item's hash and outcome.
 - **WHEN** the re-audit selects what to judge again
 - **THEN** it selects that item, because the diff runs with `--relative` from `svc/`, and a change outside `svc/` selects nothing
 
+#### Scenario: Evidence inside a git submodule
+
+- **GIVEN** an earlier run passed an item on evidence `vendor/lib/src/limits.js`, where `vendor/lib` is a submodule, and a later commit inside it changed that file and moved the pointer
+- **WHEN** the re-audit selects what to judge again
+- **THEN** it selects that item, because it also diffs inside the submodule from the commit the audited tree pointed at
+- **AND** when that commit isn't in the submodule's checkout, it selects every item with evidence under `vendor/lib/`
+
 #### Scenario: An earlier schema version
 
 - **GIVEN** the previous run's `schema_version` differs from the new run's `version.json`, or isn't recorded

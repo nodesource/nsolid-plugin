@@ -172,7 +172,7 @@ A new run:
 3. The skill writes `run.json` with `status: "in-progress"`, the versions from
    `version.json`, `git rev-parse HEAD`, `dirty_paths`, and `dirty`, whether
    `dirty_paths` has any path. `dirty_paths` is what
-   `git diff --relative --name-only --no-renames HEAD` and
+   `git diff --relative --name-only --no-renames --ignore-submodules=none HEAD` and
    `git ls-files --others --exclude-standard` print, both with
    `-c core.quotePath=false` so a non-ASCII name isn't quoted, from the directory
    that holds `.nsolid`. That directory may be a package in a monorepo: both
@@ -835,6 +835,13 @@ to judge again:
   hold, so a fix judged uncommitted and reverted since, or a runbook deleted then
   and restored since, would otherwise leave no trace in the diff. A previous
   run that was dirty, or doesn't say, without `dirty_paths` needs a full audit.
+- changes inside git submodules. The superproject's diff reports a submodule
+  as one path, so the re-audit also diffs inside each submodule whose pointer
+  moved or whose checkout changed, from the commit the audited tree pointed it
+  at, and prefixes those paths with the submodule's path. When that commit isn't
+  in the submodule's checkout, the submodule isn't checked out, it was added or
+  removed, or it was among the previous run's `dirty_paths`, every path under it
+  counts as changed, and the files checked out there now count as added.
 
 A previous run whose `schema_version` differs from `version.json`'s, or that
 doesn't record one, needs a full audit too: its carried verdicts would fail
@@ -850,8 +857,9 @@ group. A live result is never carried: those items are queried again.
 - `rejudge`: each selected item as `{ id, reasons }`, with one or more of these
   reasons, in this order:
   - `checklist-changed`: `changed` reports the id;
-  - `evidence-changed`: one of its evidence paths is in the diff or in the
-    previous run's `dirty_paths`;
+  - `evidence-changed`: one of its evidence paths is in the diff, in the
+    previous run's `dirty_paths`, or under a submodule that counts as changed
+    throughout;
   - `absence-resolved`: a fail by absence whose `searched` entry matches a file
     the diff adds, or a changed file equal to a wildcard-free entry;
   - `answer-changed`: one of its questions got a different answer;

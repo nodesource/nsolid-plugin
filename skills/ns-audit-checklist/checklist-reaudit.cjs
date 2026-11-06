@@ -22,6 +22,9 @@ const REASON_ORDER = [
   'no-previous-verdict'
 ]
 const COMMIT_PATTERN = /^[0-9a-f]{7,64}$/i
+const GITLINK_MODE = '160000'
+// Submodules nested deeper than this count as changed throughout rather than being diffed.
+const MAX_SUBMODULE_DEPTH = 8
 const USAGE = 'usage: node checklist-reaudit.cjs --previous <prev-run-dir> --run <new-run-dir>'
 
 function reauditError (message) {
@@ -196,34 +199,107 @@ function git (args, cwd) {
   })
 }
 
-function diffSince (repoRoot, commit) {
-  if (typeof commit !== 'string' || !COMMIT_PATTERN.test(commit)) {
-    throw reauditError("the previous run's commit is not in this repository; run a full audit")
-  }
+function hasCommit (dir, commit) {
   try {
-    git(['rev-parse', '--verify', '--quiet', `${commit}^{commit}`], repoRoot)
+    git(['rev-parse', '--verify', '--quiet', `${commit}^{commit}`], dir)
+    return true
   } catch {
+    return false
+  }
+}
+
+function diffSince (repoRoot, commit) {
+  if (typeof commit !== 'string' || !COMMIT_PATTERN.test(commit) || !hasCommit(repoRoot, commit)) {
     throw reauditError("the previous run's commit is not in this repository; run a full audit")
   }
-  let output
-  let untracked
+  const diff = { added: new Set(), changed: new Set(), paths: new Set(), opaque: new Set() }
   try {
-    // --relative makes the paths relative to the directory holding .nsolid, as ls-files and
-    // evidence paths are, and leaves out the rest of a monorepo.
-    output = git(['diff', '--relative', '--name-status', '-z', commit, '--'], repoRoot)
-    // git diff leaves out files nobody has added yet, such as a runbook written since the last
-    // run and not committed. They count as added, or a fail by absence would be carried forward.
-    untracked = git(['ls-files', '--others', '--exclude-standard', '-z'], repoRoot)
+    diffInto(diff, repoRoot, commit, '', 0)
   } catch (error) {
+    if (error && error.code === 'CHECKLIST_REAUDIT_ERROR') throw error
     throw reauditError(`could not diff against the previous run's commit: ${oneLine(error && error.message ? error.message : error)}`)
   }
-  const diff = parseNameStatus(output)
-  for (const file of untracked.split('\0')) {
-    if (!file) continue
-    diff.added.add(file)
-    diff.paths.add(file)
-  }
   return diff
+}
+
+// Adds the changes in `dir` since `commit` to `diff`, with every path prefixed by `prefix`, then
+// does the same inside each submodule whose pointer moved or whose checkout has changes: git diff
+// from the superproject reports a submodule as one path, so evidence inside it would otherwise
+// never count as changed.
+function diffInto (diff, dir, commit, prefix, depth) {
+  // --relative makes the paths relative to the directory holding .nsolid, as ls-files and
+  // evidence paths are, and leaves out the rest of a monorepo.
+  // --ignore-submodules=none: without it, a submodule whose only change is an untracked file (a
+  // runbook written there and not committed) doesn't show up at all.
+  const parsed = parseNameStatus(git(['diff', '--relative', '--name-status', '-z', '--ignore-submodules=none', commit, '--'], dir))
+  for (const file of parsed.paths) diff.paths.add(prefix + file)
+  for (const file of parsed.changed) diff.changed.add(prefix + file)
+  for (const file of parsed.added) diff.added.add(prefix + file)
+  // git diff leaves out files nobody has added yet, such as a runbook written since the last
+  // run and not committed. They count as added, or a fail by absence would be carried forward.
+  addUntracked(diff, dir, prefix)
+
+  for (const link of changedSubmodules(git(['diff', '--relative', '--raw', '--no-renames', '--no-abbrev', '-z', '--ignore-submodules=none', commit, '--'], dir))) {
+    const inner = prefix + link.path
+    const innerDir = path.join(dir, ...link.path.split('/'))
+    const checkedOut = link.newMode === GITLINK_MODE && isCheckout(innerDir)
+    // Diff inside when the submodule existed before and its old commit is still there. Otherwise
+    // nothing says what changed inside it: every path under it counts as changed, and whatever
+    // is checked out there now counts as added.
+    if (checkedOut && link.oldMode === GITLINK_MODE && depth < MAX_SUBMODULE_DEPTH && hasCommit(innerDir, link.oldSha)) {
+      diffInto(diff, innerDir, link.oldSha, `${inner}/`, depth + 1)
+      continue
+    }
+    diff.opaque.add(inner)
+    if (checkedOut) {
+      for (const file of git(['ls-files', '-z'], innerDir).split('\0')) {
+        if (!file) continue
+        diff.added.add(`${inner}/${file}`)
+        diff.paths.add(`${inner}/${file}`)
+      }
+      addUntracked(diff, innerDir, `${inner}/`)
+    }
+  }
+}
+
+function addUntracked (diff, dir, prefix) {
+  for (const file of git(['ls-files', '--others', '--exclude-standard', '-z'], dir).split('\0')) {
+    if (!file) continue
+    diff.added.add(prefix + file)
+    diff.paths.add(prefix + file)
+  }
+}
+
+// The submodule entries of `git diff --raw -z`: ":<old mode> <new mode> <old sha> <new sha> <status>"
+// then the path, for every entry where either side is a gitlink.
+function changedSubmodules (output) {
+  const links = []
+  const parts = String(output || '').split('\0')
+  for (let index = 0; index + 1 < parts.length; index += 2) {
+    const fields = parts[index].replace(/^:/, '').split(' ')
+    const file = parts[index + 1]
+    if (fields.length < 5 || !file) continue
+    if (fields[0] !== GITLINK_MODE && fields[1] !== GITLINK_MODE) continue
+    links.push({ path: file, oldMode: fields[0], newMode: fields[1], oldSha: fields[2] })
+  }
+  return links
+}
+
+function isCheckout (dir) {
+  try {
+    return fs.realpathSync(git(['rev-parse', '--show-toplevel'], dir).trim()) === fs.realpathSync(dir)
+  } catch {
+    return false
+  }
+}
+
+// Whether `file` is inside a submodule whose changes couldn't be listed.
+function insideOpaque (diff, file) {
+  if (!diff.opaque) return false
+  for (const prefix of diff.opaque) {
+    if (file === prefix || file.startsWith(`${prefix}/`)) return true
+  }
+  return false
 }
 
 // The previous run's commit doesn't hold what it audited when the tree had uncommitted changes.
@@ -312,7 +388,7 @@ function evidenceChanged (verdict, diff) {
   const evidence = Array.isArray(verdict.evidence) ? verdict.evidence : []
   return evidence.some(entry => {
     if (!isRecord(entry) || pathProblem(entry.path)) return false
-    return diff.paths.has(entry.path)
+    return diff.paths.has(entry.path) || insideOpaque(diff, entry.path)
   })
 }
 
@@ -326,7 +402,7 @@ function absenceResolved (verdict, diff) {
     if (pathProblem(pattern)) return false
     // A single file searched (README.md) may gain what was missing without being added. A
     // pattern with wildcards resolves only on an addition, or every change under src/** would.
-    if (!/[*?]/.test(pattern) && !pattern.endsWith('/') && diff.paths.has(pattern)) return true
+    if (!/[*?]/.test(pattern) && !pattern.endsWith('/') && (diff.paths.has(pattern) || insideOpaque(diff, pattern))) return true
     return added.some(file => globMatches(pattern, file))
   })
 }
@@ -468,7 +544,11 @@ function reaudit (previousDirArg, runDirArg) {
   for (const file of dirtyPaths) {
     diff.paths.add(file)
     diff.changed.add(file)
-    if (fs.existsSync(path.join(repoRoot, ...file.split('/')))) diff.added.add(file)
+    const absolute = path.join(repoRoot, ...file.split('/'))
+    if (fs.existsSync(absolute)) diff.added.add(file)
+    // A submodule that was dirty shows up as one path, and its commit doesn't hold what was
+    // judged inside it, so everything under it counts as changed.
+    if (fs.existsSync(path.join(absolute, '.git'))) diff.opaque.add(file)
   }
 
   const rejudge = []

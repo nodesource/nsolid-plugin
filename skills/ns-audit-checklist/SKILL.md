@@ -37,11 +37,11 @@ A new run:
 3. Write `<run-dir>/run.json`: `{ "status": "in-progress", "checklist_version", "schema_version", "scoring_model", "package_version" }` copied from `version.json`, plus `"commit"` (`git rev-parse HEAD`), `"dirty_paths"`, `"dirty"` (whether `dirty_paths` has any path) and `"started_at"`. `dirty_paths` lists every path these two commands print, `[]` when there are none:
 
    ```bash
-   git -c core.quotePath=false diff --relative --name-only --no-renames HEAD
+   git -c core.quotePath=false diff --relative --name-only --no-renames --ignore-submodules=none HEAD
    git -c core.quotePath=false ls-files --others --exclude-standard
    ```
 
-   Run both in `<repo>`, the directory that holds `.nsolid`, which may be a package inside a monorepo. Both then print paths relative to that directory, as evidence paths are, and leave out the rest of the repository. `core.quotePath=false` keeps a name like `docs/café.md` unquoted. A re-audit treats each dirty path as changed, since the commit doesn't hold what was judged.
+   Run both in `<repo>`, the directory that holds `.nsolid`, which may be a package inside a monorepo. Both then print paths relative to that directory, as evidence paths are, and leave out the rest of the repository. `core.quotePath=false` keeps a name like `docs/café.md` unquoted, and `--ignore-submodules=none` lists a submodule whose only change is an untracked file. A re-audit treats each dirty path as changed, since the commit doesn't hold what was judged.
 
 If `vendor/checklist.mjs` is missing or doesn't run on a supported Node.js, stop before reading any code, and say the checklist couldn't load and reinstalling the plugin fixes it. Never score from memory.
 
@@ -55,6 +55,8 @@ node "<skill-dir>/checklist-reaudit.cjs" --previous "<previous-run-dir>" --run "
 ```
 
 `--allow-fs-read` already covers `<runs-dir>`, which contains both runs. In step 4 judge only the ids in `reaudit.json`'s `rejudge`; each group's items file can still be written whole, and judges skip carried ids. In step 6 query the `relive` ids too, and write their `live` results into their verdicts in `carried.json`. `score` reads `verdicts/`, including `carried.json`. Never carry a live result forward.
+
+The script also diffs inside git submodules. A submodule whose earlier commit isn't fetched, or that isn't checked out, counts as changed throughout, so every item with evidence in it is judged again.
 
 When the script exits 1 with "run a full audit" (the previous commit isn't in the repository, its uncommitted changes weren't recorded, or its schema version differs), judge every item in step 4, and say why the earlier verdicts weren't reused.
 

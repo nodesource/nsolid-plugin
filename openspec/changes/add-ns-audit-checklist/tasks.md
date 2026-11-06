@@ -140,6 +140,10 @@ proposal (scope, success criteria), design (flow, contracts, requests), specs
       run with `--relative` from the directory that holds `.nsolid`, for a
       monorepo package. A changed file equal to a wildcard-free `searched` entry counts
       too. A different or missing `schema_version` asks for a full audit.
+- [x] (#18) Follow changes inside git submodules: diff inside each submodule whose
+      pointer moved or whose checkout changed, and count every path under one
+      as changed when its earlier commit isn't fetched, it isn't checked out, it
+      was added or removed, or it was dirty in the previous run.
 - [x] (#38) Copy the other verdicts with `carried_from`. Never carry a `live` result
       forward: query it again.
 - [x] (#36) Hand the alert rules N|Solid can host to `ns-manage-alerts`: for alerting items

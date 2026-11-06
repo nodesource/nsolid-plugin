@@ -763,3 +763,131 @@ test('the new run gets private reaudit files and a private verdicts directory', 
   assert.equal((await fs.stat(path.join(runDir, 'verdicts', 'carried.json'))).mode & 0o777, 0o600)
   assert.equal((await fs.stat(path.join(runDir, 'verdicts'))).mode & 0o777, 0o700)
 })
+
+// A superproject whose vendor/lib is a submodule holding src/limits.js, src/other.js and
+// docs/existing.md. Submodule clones from a local path need protocol.file.allow.
+async function makeRepoWithSubmodule (): Promise<Repo & { lib: string }> {
+  const lib = await makeRepo({
+    'src/limits.js': 'module.exports = 1\n',
+    'src/other.js': 'module.exports = 1\n',
+    'docs/existing.md': '# docs\n'
+  })
+  const repo = await makeRepo()
+  git(repo.root, ['-c', 'protocol.file.allow=always', 'submodule', 'add', '-q', lib.root, 'vendor/lib'])
+  const inner = path.join(repo.root, 'vendor', 'lib')
+  git(inner, ['config', 'user.name', 'Checklist Test'])
+  git(inner, ['config', 'user.email', 'checklist@example.com'])
+  git(repo.root, ['commit', '-q', '-m', 'add the submodule'])
+  return { root: repo.root, commit: git(repo.root, ['rev-parse', 'HEAD']).trim(), lib: lib.root }
+}
+
+const SUBMODULE_VERDICTS = [{
+  group: 'code',
+  verdicts: [
+    { id: 'code.limits', outcome: 'pass', summary: 'limits are set', evidence: [{ path: 'vendor/lib/src/limits.js' }] },
+    { id: 'code.other', outcome: 'pass', summary: 'other holds', evidence: [{ path: 'vendor/lib/src/other.js' }] },
+    { id: 'code.app', outcome: 'pass', summary: 'app holds', evidence: [{ path: 'src/app.js' }] },
+    { id: 'operations.runbook', outcome: 'fail', summary: 'no runbook', evidence: [], searched: ['vendor/lib/docs/runbook*.md'] }
+  ]
+}]
+const SUBMODULE_IDS = ['code.limits', 'code.other', 'code.app', 'operations.runbook']
+
+test('a change inside a submodule whose pointer moved selects the items with evidence there', async () => {
+  const repo = await makeRepoWithSubmodule()
+  const previousDir = await writePreviousRun(repo, { verdicts: SUBMODULE_VERDICTS })
+  const inner = path.join(repo.root, 'vendor', 'lib')
+  await fs.writeFile(path.join(inner, 'src', 'limits.js'), 'module.exports = 2\n')
+  await fs.writeFile(path.join(inner, 'docs', 'runbook-payments.md'), '# runbook\n')
+  git(inner, ['add', '-A'])
+  git(inner, ['commit', '-q', '-m', 'raise the limit, add a runbook'])
+  git(repo.root, ['commit', '-q', '-am', 'bump the submodule'])
+  const runDir = await writeNewRun(repo, { ids: SUBMODULE_IDS })
+
+  const result = await reaudit(previousDir, runDir)
+  assert.deepEqual(reasonsFor(result.reaudit, 'code.limits'), ['evidence-changed'])
+  assert.deepEqual(reasonsFor(result.reaudit, 'operations.runbook'), ['absence-resolved'])
+  assert.deepEqual(result.reaudit.carry, ['code.other', 'code.app'])
+})
+
+test('uncommitted changes inside a submodule count, with its pointer unchanged', async () => {
+  const repo = await makeRepoWithSubmodule()
+  const previousDir = await writePreviousRun(repo, { verdicts: SUBMODULE_VERDICTS })
+  const inner = path.join(repo.root, 'vendor', 'lib')
+  await fs.writeFile(path.join(inner, 'src', 'limits.js'), 'module.exports = 2\n')
+  await fs.writeFile(path.join(inner, 'docs', 'runbook-payments.md'), '# runbook\n')
+  const runDir = await writeNewRun(repo, { ids: SUBMODULE_IDS })
+
+  const result = await reaudit(previousDir, runDir)
+  assert.deepEqual(reasonsFor(result.reaudit, 'code.limits'), ['evidence-changed'])
+  assert.deepEqual(reasonsFor(result.reaudit, 'operations.runbook'), ['absence-resolved'])
+  assert.deepEqual(result.reaudit.carry, ['code.other', 'code.app'])
+})
+
+test('a runbook written inside a submodule and not committed resolves a fail by absence', async () => {
+  const repo = await makeRepoWithSubmodule()
+  const previousDir = await writePreviousRun(repo, { verdicts: SUBMODULE_VERDICTS })
+  // The only change: an untracked file inside the submodule. git diff leaves such a submodule out
+  // unless told not to ignore it.
+  await fs.writeFile(path.join(repo.root, 'vendor', 'lib', 'docs', 'runbook-payments.md'), '# runbook\n')
+  const runDir = await writeNewRun(repo, { ids: SUBMODULE_IDS })
+
+  const result = await reaudit(previousDir, runDir)
+  assert.deepEqual(reasonsFor(result.reaudit, 'operations.runbook'), ['absence-resolved'])
+  assert.deepEqual(result.reaudit.carry, ['code.limits', 'code.other', 'code.app'])
+})
+
+test("a submodule whose previous commit isn't fetched counts as changed throughout", async () => {
+  const repo = await makeRepoWithSubmodule()
+  const current = git(path.join(repo.root, 'vendor', 'lib'), ['rev-parse', 'HEAD']).trim()
+  // The audited commit points the submodule at a commit this checkout never fetched.
+  const unfetched = 'f'.repeat(40)
+  git(repo.root, ['update-index', '--cacheinfo', `160000,${unfetched},vendor/lib`])
+  git(repo.root, ['commit', '-q', '-m', 'point at an unfetched commit'])
+  const audited = git(repo.root, ['rev-parse', 'HEAD']).trim()
+  const previousDir = await writePreviousRun({ root: repo.root, commit: audited }, { verdicts: SUBMODULE_VERDICTS })
+  git(repo.root, ['update-index', '--cacheinfo', `160000,${current},vendor/lib`])
+  git(repo.root, ['commit', '-q', '-m', 'point back'])
+  const runDir = await writeNewRun(repo, { ids: SUBMODULE_IDS })
+
+  const result = await reaudit(previousDir, runDir)
+  assert.deepEqual(reasonsFor(result.reaudit, 'code.limits'), ['evidence-changed'])
+  assert.deepEqual(reasonsFor(result.reaudit, 'code.other'), ['evidence-changed'])
+  assert.deepEqual(result.reaudit.carry, ['code.app', 'operations.runbook'])
+})
+
+test('a submodule added since the previous run counts its files as added', async () => {
+  const lib = await makeRepo({ 'docs/runbook-payments.md': '# runbook\n' })
+  const repo = await makeRepo()
+  const previousDir = await writePreviousRun(repo, { verdicts: SUBMODULE_VERDICTS })
+  git(repo.root, ['-c', 'protocol.file.allow=always', 'submodule', 'add', '-q', lib.root, 'vendor/lib'])
+  git(repo.root, ['commit', '-q', '-m', 'add the submodule'])
+  const runDir = await writeNewRun(repo, { ids: SUBMODULE_IDS })
+
+  const result = await reaudit(previousDir, runDir)
+  assert.deepEqual(reasonsFor(result.reaudit, 'operations.runbook'), ['absence-resolved'])
+  assert.deepEqual(reasonsFor(result.reaudit, 'code.limits'), ['evidence-changed'])
+  assert.deepEqual(result.reaudit.carry, ['code.app'])
+})
+
+test('a submodule that was dirty in the previous run counts as changed throughout', async () => {
+  const repo = await makeRepoWithSubmodule()
+  const previousDir = await writePreviousRun(repo, { verdicts: SUBMODULE_VERDICTS })
+  const runFile = path.join(previousDir, 'run.json')
+  await writeJson(runFile, { ...(await readJson(runFile)), dirty: true, dirty_paths: ['vendor/lib'] })
+  const runDir = await writeNewRun(repo, { ids: SUBMODULE_IDS })
+
+  const result = await reaudit(previousDir, runDir)
+  assert.deepEqual(reasonsFor(result.reaudit, 'code.limits'), ['evidence-changed'])
+  assert.deepEqual(reasonsFor(result.reaudit, 'code.other'), ['evidence-changed'])
+  assert.deepEqual(result.reaudit.carry, ['code.app', 'operations.runbook'])
+})
+
+test('an unchanged submodule changes nothing', async () => {
+  const repo = await makeRepoWithSubmodule()
+  const previousDir = await writePreviousRun(repo, { verdicts: SUBMODULE_VERDICTS })
+  const runDir = await writeNewRun(repo, { ids: SUBMODULE_IDS })
+
+  const result = await reaudit(previousDir, runDir)
+  assert.deepEqual(result.reaudit.rejudge, [])
+  assert.deepEqual(result.reaudit.carry, SUBMODULE_IDS)
+})
