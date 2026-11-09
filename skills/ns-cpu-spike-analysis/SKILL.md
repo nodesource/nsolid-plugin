@@ -31,7 +31,7 @@ the token can use several tenants).
 - If a telemetry warning included a recent spike value or timeframe, `query_metric` with `metric: "cpu_percent"`, `app`, and `from`/`to` around it confirms which process spiked.
 - If no agent for the named app is connected, stop and say that clearly instead of profiling a different app.
 - When several agents are connected for the same app, choose the agent with the highest recent CPU inside that app. Record its `agentId`, `hostname`, and the CPU evidence that justified the choice.
-- Read each agent's `source`. One with `source: "opentelemetry"` reports through OpenTelemetry with no N|Solid agent: it can't take a CPU profile and has none to reuse. Choose among the others; if there are none, explain from its metrics and say a profile needs the N|Solid agent.
+- Read each agent's `source`. One with `source: "opentelemetry"` reports through OpenTelemetry with no N|Solid agent: it can't take a CPU profile and has none to reuse. When the metrics show that such a process is the one that spiked, keep it as the target: do not switch to another process of the app and profile that, because its profile would not explain this spike. Explain the spike from its metrics, and say that no profile can be taken for it without the N|Solid agent and that another process's profile would not explain it. Profile another process only when the user asks for that one, or when it is itself the process that spiked.
 
 ### 4. Reuse Existing Assets Before Capturing
 - If the prompt includes an asset ID, call `profile_hotspots` with it first.
