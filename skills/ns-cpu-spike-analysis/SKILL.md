@@ -15,7 +15,7 @@ the token can use several tenants).
 ### 1. Use Provided Evidence First
 - Treat the prompt content as primary evidence. Parse any provided app name, agent ID, hostname, time window, asset ID, local file path, CPU summary, flamegraph excerpt, hot function list, or stack trace before calling tools.
 - If the prompt already includes an asset ID, local `.cpuprofile` path, or structured CPU summary, analyze that evidence first instead of starting with `fleet_snapshot` or `query_metric`.
-- If the prompt is a telemetry alert such as "CPU spike 121.1% in app X", use that app name as authoritative scope and immediately run the live workflow: identify the hottest connected agent inside that app, capture a 20-second CPU profile, summarize it, write the report, download the profile, and read the hot function's code (from the workspace when it has it).
+- If the prompt is a telemetry alert such as "CPU spike 121.1% in app X", use that app name as authoritative scope and immediately run the live workflow: identify the hottest connected agent inside that app, capture a 30-second CPU profile, summarize it, write the report, download the profile, and read the hot function's code (from the workspace when it has it).
 - In telemetry-alert mode, do not stop after rediscovering the same spike and do not ask for capture approval unless the prompt explicitly says read-only, offline, or no-capture.
 - If the user explicitly says read-only, offline, or "analyze this data", never capture a new profile unless they later approve it.
 
@@ -42,13 +42,13 @@ the token can use several tenants).
 - If the prompt includes a local `.cpuprofile` path, find its asset ID in `.nsolid/assets/index.json` and use `profile_hotspots`. **Never read the raw `.cpuprofile` into context**: it is large and token-wasteful.
 - If you can identify the bottleneck from the supplied evidence, stop there and explain it. Do not capture a second profile unless the user asks.
 
-### 5. Capture a 20-Second Profile
-- Call `take_cpu_profile` with the `agentId`, `durationMs: 20000` and `threadId: 0`. It waits for the profile, and returns its `assetId` with the hottest functions and the CPU share by package.
-- A capture of 30 s or more can answer with a timeout even though it completes: if a capture times out, look for it with `list_assets` (the `agentId` and `kind: "cpu_profile"`) before taking another.
+### 5. Capture a 30-Second Profile
+- Call `take_cpu_profile` with the `agentId`, `durationMs: 30000` and `threadId: 0`. It waits for the profile, and returns its `assetId` with the hottest functions and the CPU share by package. When the user asks for another duration, convert it to milliseconds exactly (45 s → `45000`). If that value doesn't fit the tool's `durationMs` schema, say so and ask for a valid duration; don't round or clamp it.
 - Only skip this capture when the prompt already supplied a reusable CPU profile, asset summary, or local `.cpuprofile`, or when the user explicitly requested read-only/offline analysis.
 - If it answers that the agent is already profiling (continuous profiling is on), read the spike with `continuous_hotspots` (`profiler: "v8"`) as in step 4, or use its newest continuous profile from `list_assets`.
 - If it answers that the profile is stored but not analyzed yet, call `profile_hotspots` with that `assetId` a few seconds later.
-- For telemetry-alert mode, this 20-second profile capture is the default path.
+- Any other capture that didn't succeed (timed out, errored or not finished): don't repeat that capture. Follow its reply and the permitted `list_commands` and `list_assets` reads it names. When recovering that attempt, continue only with the completed asset whose `requestId` matches the recorded command. If no reply arrived, check `list_commands` (same tenant, `agentId`) first when permitted, then the permitted asset read for that command (same agent and capture kind). If unresolved or those reads are unavailable, report the known command ID/status or that no command was identified, and stop this capture's dependent steps.
+- For telemetry-alert mode, this 30-second profile capture is the default path.
 
 ### 6. Write the HTML Report
 - Run the bundled report script (use the absolute path of the directory where you read this SKILL.md):
