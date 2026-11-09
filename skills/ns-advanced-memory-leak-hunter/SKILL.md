@@ -9,10 +9,12 @@ This skill reads N|Solid data through the N|Solid MCP server (`nsolid`) and bund
 ### Phase 0: Reuse Evidence and Resolve Target
 1. If the user already supplied both baseline and peak evidence (asset IDs or local files), skip straight to Phase 4.
 2. Most N|Solid tools take a `tenant`. When you can use one tenant it is the default; otherwise call `list_tenants` (it takes no `tenant`) once and use the tenant the user names. Pass it only to the tools that take a `tenant`; tenantless tools such as `list_tenants` refuse it.
-3. If no `agentId` is supplied, call `fleet_snapshot` with `where: 'app == "<appName>"'` and `sort: "used_heap_size"` to find the process; keep the exact `appName` for downloads. Stop if no matching process is connected.
+3. If no `agentId` is supplied, call `fleet_snapshot` with `where: 'app == "<appName>"'` and `sort: "used_heap_size"` to find the process; keep the exact `appName` for downloads. Stop if no matching process is connected. Leave out any with `source: "opentelemetry"`: it reports through OpenTelemetry with no N|Solid agent, so it can't take a heap sample or snapshot. If none are left, stop and say that.
 4. A leak can sit in a worker thread while the main thread looks fine: `list_threads` with the `agentId` shows each thread's heap. Capture the thread that grows (`threadId`).
 
 ### Phase 1: Establish the Baseline
+Before any capture in this hunt, read the process's `source` (from `fleet_snapshot`, or `get_agent` with the given `agentId`), even when the `agentId` was supplied. If it is `opentelemetry`, do not capture: explain from its metrics and say a capture needs the N|Solid agent. If a capture is refused with `API error 409`, treat that as this process having no N|Solid agent: stop capturing and explain from its metrics.
+
 1. Take an initial low-overhead heap sample: `take_heap_sampling` with the `agentId`, `durationMs: 20000` and the `threadId`. It waits for the sampling and returns its `assetId`. A capture of 30 s or more can answer with a timeout even though it completes: if a capture times out, look for it with `list_assets` (the `agentId` and `kind: "heap_sampling"`) before taking another.
 2. Call `heap_summary` on the baseline `assetId`. If it says the asset is not analyzed yet, run the wait script (use the absolute path of the directory where you read this SKILL.md) and ask again, up to **12** times; if still not ready, report the baseline asset ID and its state instead of continuing:
    ```

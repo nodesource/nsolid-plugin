@@ -13,6 +13,7 @@ This skill captures assets through the N|Solid MCP server (`nsolid`) and saves t
 - The target app is already resolved (workspace mapping, explicit `Application: <name>`, or user confirmation). Do not switch apps.
 - Call `fleet_snapshot` with `where: 'app == "<appName>"'`.
 - No agents → stop and report no connected agents. Do not capture from a different app.
+- Each agent has a `source`. One with `source: "opentelemetry"` reports through OpenTelemetry with no N|Solid agent: it can't take a profile or snapshot, so leave it out. If none are left, stop and say that.
 - One agent → use its `agentId`.
 - Multiple agents → list each (`agentId`, `hostname`, `cpu_percent`, `used_heap_size`) and ask the user to choose. Only proceed after selection.
 - For a worker thread, `list_threads` with the `agentId` gives each thread's `threadId` and name. The main thread is `0`.
