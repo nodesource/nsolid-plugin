@@ -238,7 +238,7 @@ Run `pnpm plugin:check` in CI and before release. The source tree keeps one cano
 
 ### Pins to bump when cutting a release
 
-The GA steps, and the opt-in `pnpm release:check` (which fails until the checklist package is a published runtime dependency and the Node floor is 22.13), are in [docs/console7-release.md](docs/console7-release.md).
+The opt-in, offline `pnpm release:check` checks the core package manifest: that the checklist package is an exact-pinned runtime dependency and that the Node floor is at least 22.13. It cannot verify publication; that and the other manual GA gates are in [docs/console7-release.md](docs/console7-release.md).
 
 `pnpm --dir packages/core run skills:check`, which CI runs, fails the release until both of these match:
 

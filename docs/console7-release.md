@@ -64,8 +64,8 @@ Once sourcerer has published the module under its final name, and only then:
    git clone --quiet . "$work/repo" && cd "$work/repo"   # or a fresh checkout of the release commit
    pnpm install --frozen-lockfile
    mkdir "$work/out"
-   pnpm --filter nsolid-plugin pack --pack-destination "$work/out"
-   pnpm --filter nsolid-pi-plugin pack --pack-destination "$work/out"
+   pnpm --dir packages/core pack --pack-destination "$work/out"
+   pnpm --dir packages/pi-plugin pack --pack-destination "$work/out"
    ```
    Then inspect the packed manifests (`tar -xOzf <tarball> package/package.json`):
    `nsolid-pi-plugin` must list `nsolid-plugin` in `dependencies` at the exact version

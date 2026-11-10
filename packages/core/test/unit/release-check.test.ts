@@ -224,8 +224,13 @@ describe('release-check CLI', () => {
   })
 
   it('exits 2 when the package directory cannot be read', () => {
-    const result = spawnSync(process.execPath, [CHECK_SCRIPT, '--core-dir', join(tmpdir(), 'nsolid-release-check-missing')], { encoding: 'utf8' })
-    assert.equal(result.status, 2)
+    const parent = mkdtempSync(join(tmpdir(), 'nsolid-release-check-'))
+    try {
+      const result = spawnSync(process.execPath, [CHECK_SCRIPT, '--core-dir', join(parent, 'missing')], { encoding: 'utf8' })
+      assert.equal(result.status, 2)
+    } finally {
+      rmSync(parent, { recursive: true, force: true })
+    }
   })
 
   for (const range of ['<0.0.0', '>=24 <23']) {
