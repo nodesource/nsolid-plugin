@@ -238,6 +238,8 @@ Run `pnpm plugin:check` in CI and before release. The source tree keeps one cano
 
 ### Pins to bump when cutting a release
 
+The GA steps, and the opt-in `pnpm release:check` (which fails until the checklist package is a published runtime dependency and the Node floor is 22.13), are in [docs/console7-release.md](docs/console7-release.md).
+
 `pnpm --dir packages/core run skills:check`, which CI runs, fails the release until both of these match:
 
 - **The plugin's own version.** Skills call the CLI as `npx -y nsolid-plugin@<version>`, and every such pin under `skills/` must equal `packages/core/package.json`'s version. When you bump that version, update the pins in the same commit.
