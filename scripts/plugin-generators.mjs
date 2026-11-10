@@ -46,6 +46,18 @@ export const HARNESS_VALUES = ['claude', 'codex', 'opencode', 'antigravity', 'pi
 
 export const CODEX_MCP_STARTUP_TIMEOUT_SEC = 60
 
+// Codex defaults tool_timeout_sec to 60, which a single max-length capture
+// already consumes. The nsolid server's capture tools wait on N|Solid API
+// reads, each bounded by its 120s client timeout:
+//   CPU profile:   duration + 45s command + 30s analysis polling, then at most
+//                  one late metadata read and one hotspots read (2 x 120s)
+//   heap sampling: duration + 45s
+//   heap tracking: duration + 120s
+//   heap snapshot: 180s command + one 120s metadata read
+// The longest is CPU at 60 + 45 + 30 + 240 = 375s; 420s leaves headroom. It is
+// not a hard wall-clock guarantee: network and server latency still vary.
+export const CODEX_NSOLID_TOOL_TIMEOUT_SEC = 420
+
 function getBundle (bundle) {
   return bundle ?? defaultBundle
 }
@@ -129,6 +141,7 @@ export function generateCodexMcpJson (bundle) {
       command: 'node',
       args: ['-e', bootstrap, server.name],
       startup_timeout_sec: CODEX_MCP_STARTUP_TIMEOUT_SEC,
+      ...(server.name === 'nsolid' && { tool_timeout_sec: CODEX_NSOLID_TOOL_TIMEOUT_SEC }),
     }
   }
   return stableJson({ mcpServers })

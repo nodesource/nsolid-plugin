@@ -32,12 +32,13 @@ This skill reads N|Solid data through the N|Solid MCP server (`nsolid`) and bund
 
 ### 5. Capture Memory Data Only With Missing Evidence or User Approval
 - Before calling a capture tool, read the process's `source` (from `fleet_snapshot`, or `get_agent` with the given `agentId`), even when step 3 was skipped. If it is `opentelemetry`, do not capture: explain from its metrics and say a capture needs the N|Solid agent.
-- **Preferred (Low Overhead)**: `take_heap_sampling` with the `agentId`, `durationMs: 20000` and `threadId: 0` (a worker's id for a worker). Add `sampleInterval` or `stackDepth` only when asked. It waits for the sampling and returns its `assetId`. A capture of 30 s or more can answer with a timeout even though it completes: if a capture times out, look for it with `list_assets` (the `agentId` and `kind`) before taking another.
+- **Preferred (Low Overhead)**: `take_heap_sampling` with the `agentId`, `durationMs: 30000` and `threadId: 0` (a worker's id for a worker). Add `sampleInterval` or `stackDepth` only when asked. It waits for the sampling and returns its `assetId`. When the user asks for another duration, convert it to milliseconds exactly (45 s → `45000`). If that value doesn't fit the tool's `durationMs` schema, say so and ask for a valid duration; don't round or clamp it.
 - **Alternative (Full Freeze)**: `take_heap_snapshot` with the `agentId` and `threadId: 0`. The application pauses while it is written. Only use it if explicitly requested.
 - **For memory that grows slowly** (over minutes or hours): a heap sampling keeps only what is still alive from its own window, so a slow leak barely shows in one. Suggest two heap snapshots a few minutes apart instead, compared with `heap_diff` (step 8). Each pauses the app: take them only once the user agrees.
 - Capture only when no reusable evidence was provided and the user approves, unless the prompt is an explicit live alert/investigation.
 - If a capture is refused with `API error 409`, treat that as this process having no N|Solid agent: stop capturing and explain from its metrics.
 - If the tool is refused because the tenant used its monthly allowance (`quota_exceeded`), say so and continue with the evidence you have.
+- Any other capture that didn't succeed (timed out, errored or not finished): don't repeat that capture. Follow its reply and the permitted `list_commands` and `list_assets` reads it names. When recovering that attempt, continue only with the completed asset whose `requestId` matches the recorded command. If no reply arrived, check `list_commands` (same tenant, `agentId`) first when permitted, then the permitted asset read for that command (same agent and capture kind). If unresolved or those reads are unavailable, report the known command ID/status or that no command was identified, and stop this capture's dependent steps.
 
 ### 6. Summarize the Asset
 - Call `heap_summary` with the `assetId`.

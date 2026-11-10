@@ -29,14 +29,14 @@ This skill captures assets through the N|Solid MCP server (`nsolid`) and saves t
 - If ambiguous, ask the user to choose. Do not guess. Only proceed after the user specifies or confirms.
 
 ### 4. Create the Asset
-- Each tool waits until the asset is stored and returns its `assetId`; there is nothing to poll.
-- CPU profile: `take_cpu_profile` with the `agentId`, `durationMs: 20000` and `threadId: 0`. It also returns the hottest functions.
-- Heap sample: `take_heap_sampling` with the `agentId`, `durationMs: 20000` and `threadId: 0`. Add `sampleInterval` (bytes) or `stackDepth` only when the user asks for them.
+- On success, each tool returns the stored asset's `assetId`. When the user asks for another duration, convert it to milliseconds exactly (45 s → `45000`). If that value doesn't fit the tool's `durationMs` schema, say so and ask for a valid duration; don't round or clamp it.
+- CPU profile: `take_cpu_profile` with the `agentId`, `durationMs: 30000` and `threadId: 0`. It also returns the hottest functions.
+- Heap sample: `take_heap_sampling` with the `agentId`, `durationMs: 30000` and `threadId: 0`. Add `sampleInterval` (bytes) or `stackDepth` only when the user asks for them.
 - Heap snapshot: `take_heap_snapshot` with the `agentId` and `threadId: 0`. The application pauses while the snapshot is written: say so before capturing.
-- Heap tracking: `take_heap_profile` with the `agentId`, `durationMs: 20000` and `threadId: 0`. Add `trackAllocations: true` when the user asks for allocation stacks. It ends with a snapshot, so the application pauses too.
-- A capture of 30 s or more can answer with a timeout even though it completes: if a capture times out, look for it with `list_assets` (the `agentId` and `kind`) before taking another.
+- Heap tracking: `take_heap_profile` with the `agentId`, `durationMs: 30000` and `threadId: 0`. Add `trackAllocations: true` when the user asks for allocation stacks. It ends with a snapshot, so the application pauses too.
 - If a tool answers that the agent is already profiling (continuous CPU profiling is on), `list_assets` with the `agentId` and `kind: "cpu_profile"` lists its continuous profiles: offer the newest instead.
 - If a tool is refused because the tenant used its monthly allowance (`quota_exceeded`), report that and when it resets, and stop.
+- Any other capture that didn't succeed (timed out, errored or not finished): don't repeat that capture. Follow its reply and the permitted `list_commands` and `list_assets` reads it names. When recovering that attempt, continue only with the completed asset whose `requestId` matches the recorded command. If no reply arrived, check `list_commands` (same tenant, `agentId`) first when permitted, then the permitted asset read for that command (same agent and capture kind). If unresolved or those reads are unavailable, report the known command ID/status or that no command was identified, and stop this capture's dependent steps.
 - Record the exact `assetId`, app name and `agentId` for downloading and reporting.
 
 ### 5. Download

@@ -12,10 +12,12 @@ This skill reads N|Solid data through the N|Solid MCP server (`nsolid`) and bund
 3. If no `agentId` is supplied, call `fleet_snapshot` with `where: 'app == "<appName>"'` and `sort: "used_heap_size"` to find the process; keep the exact `appName` for downloads. Stop if no matching process is connected. Read the `source` of the process whose heap grows. One with `source: "opentelemetry"` reports through OpenTelemetry with no N|Solid agent, so no heap sample or snapshot can be taken for it. Keep it as the target anyway: do not switch to another process of the app and capture that, because its heap would not explain this growth. Explain the growth from its metrics (Phase 2), and say that no capture can be taken for it without the N|Solid agent and that another process's capture would not explain it. Capture another process only when the user asks for that one, or when it is itself the process whose heap grows.
 4. A leak can sit in a worker thread while the main thread looks fine: `list_threads` with the `agentId` shows each thread's heap. Capture the thread that grows (`threadId`).
 
+- A capture that didn't succeed (timed out, errored or not finished): don't repeat that capture. Follow its reply and the permitted `list_commands` and `list_assets` reads it names. When recovering that attempt, continue only with the completed asset whose `requestId` matches the recorded command. If no reply arrived, check `list_commands` (same tenant, `agentId`) first when permitted, then the permitted asset read for that command (same agent and capture kind). If unresolved or those reads are unavailable, report the known command ID/status or that no command was identified, and stop this capture's dependent steps.
+
 ### Phase 1: Establish the Baseline
 Before any capture in this hunt, read the process's `source` (from `fleet_snapshot`, or `get_agent` with the given `agentId`), even when the `agentId` was supplied. If it is `opentelemetry`, do not capture: explain from its metrics and say a capture needs the N|Solid agent. If a capture is refused with `API error 409`, treat that as this process having no N|Solid agent: stop capturing and explain from its metrics.
 
-1. Take an initial low-overhead heap sample: `take_heap_sampling` with the `agentId`, `durationMs: 20000` and the `threadId`. It waits for the sampling and returns its `assetId`. A capture of 30 s or more can answer with a timeout even though it completes: if a capture times out, look for it with `list_assets` (the `agentId` and `kind: "heap_sampling"`) before taking another.
+1. Take an initial low-overhead heap sample: `take_heap_sampling` with the `agentId`, `durationMs: 30000` and the `threadId`. It waits for the sampling and returns its `assetId`. When the user asks for another duration, convert it to milliseconds exactly (45 s → `45000`). If that value doesn't fit the tool's `durationMs` schema, say so and ask for a valid duration; don't round or clamp it. Record the duration: the peak uses the same.
 2. Call `heap_summary` on the baseline `assetId`. If it says the asset is not analyzed yet, run the wait script (use the absolute path of the directory where you read this SKILL.md) and ask again, up to **12** times; if still not ready, report the baseline asset ID and its state instead of continuing:
    ```
    node "<skill-dir>/wait.cjs" 10
@@ -32,7 +34,7 @@ Before any capture in this hunt, read the process's `source` (from `fleet_snapsh
 3. Identify the moment where `used_heap_size` stops dropping back to its original baseline.
 
 ### Phase 3: Capture the Peak / Leak State
-1. Once you confirm memory has substantially grown from the baseline, capture the peak with `take_heap_sampling` for the same 20 seconds (`durationMs: 20000`) on the same `agentId` and `threadId`, so the two samples compare.
+1. Once you confirm memory has substantially grown from the baseline, capture the peak with `take_heap_sampling` for the baseline's duration (normally `durationMs: 30000`) on the same `agentId` and `threadId`, so the two samples compare. Validate that duration as in Phase 1; if it is unknown, ask before capturing the peak.
 2. Call `heap_summary` on the peak `assetId`, waiting and asking again as in Phase 1 if it is not analyzed yet.
 3. Check `.nsolid/assets/index.json` for the peak asset ID; if it is not there, call `download_asset` with it and save it the same way (a new link if the script fails):
    ```
