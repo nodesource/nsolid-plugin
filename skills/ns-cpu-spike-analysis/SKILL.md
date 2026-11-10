@@ -31,6 +31,7 @@ the token can use several tenants).
 - If a telemetry warning included a recent spike value or timeframe, `query_metric` with `metric: "cpu_percent"`, `app`, and `from`/`to` around it confirms which process spiked.
 - If no agent for the named app is connected, stop and say that clearly instead of profiling a different app.
 - When several agents are connected for the same app, choose the agent with the highest recent CPU inside that app. Record its `agentId`, `hostname`, and the CPU evidence that justified the choice.
+- Read each agent's `source`. One with `source: "opentelemetry"` reports through OpenTelemetry with no N|Solid agent: it can't take a CPU profile and has none to reuse. When the metrics show that such a process is the one that spiked, keep it as the target: do not switch to another process of the app and profile that, because its profile would not explain this spike. Explain the spike from its metrics, and say that no profile can be taken for it without the N|Solid agent and that another process's profile would not explain it. Profile another process only when the user asks for that one, or when it is itself the process that spiked.
 
 ### 4. Reuse Existing Assets Before Capturing
 - If the prompt includes an asset ID, call `profile_hotspots` with it first.
@@ -43,8 +44,10 @@ the token can use several tenants).
 - If you can identify the bottleneck from the supplied evidence, stop there and explain it. Do not capture a second profile unless the user asks.
 
 ### 5. Capture a 30-Second Profile
+- Before calling `take_cpu_profile`, read the process's `source` (from `fleet_snapshot`, or `get_agent` with the given `agentId`), even when step 3 was skipped. If it is `opentelemetry`, do not capture: explain from its metrics and say a capture needs the N|Solid agent.
 - Call `take_cpu_profile` with the `agentId`, `durationMs: 30000` and `threadId: 0`. It waits for the profile, and returns its `assetId` with the hottest functions and the CPU share by package. When the user asks for another duration, convert it to milliseconds exactly (45 s → `45000`). If that value doesn't fit the tool's `durationMs` schema, say so and ask for a valid duration; don't round or clamp it.
 - Only skip this capture when the prompt already supplied a reusable CPU profile, asset summary, or local `.cpuprofile`, or when the user explicitly requested read-only/offline analysis.
+- If it is refused with `API error 409`, treat that as this process having no N|Solid agent: stop capturing and explain from its metrics. The "already profiling" answer below is not this refusal.
 - If it answers that the agent is already profiling (continuous profiling is on), read the spike with `continuous_hotspots` (`profiler: "v8"`) as in step 4, or use its newest continuous profile from `list_assets`.
 - If it answers that the profile is stored but not analyzed yet, call `profile_hotspots` with that `assetId` a few seconds later.
 - Any other capture that didn't succeed (timed out, errored or not finished): don't repeat that capture. Follow its reply and the permitted `list_commands` and `list_assets` reads it names. When recovering that attempt, continue only with the completed asset whose `requestId` matches the recorded command. If no reply arrived, check `list_commands` (same tenant, `agentId`) first when permitted, then the permitted asset read for that command (same agent and capture kind). If unresolved or those reads are unavailable, report the known command ID/status or that no command was identified, and stop this capture's dependent steps.
