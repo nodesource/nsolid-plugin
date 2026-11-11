@@ -22,7 +22,8 @@
     "plugin:materialize": "node scripts/sync-plugin-assets.mjs --materialize-skills",
     "plugin:clean": "node scripts/sync-plugin-assets.mjs",
     "plugin:root": "node scripts/materialize-github-marketplace.mjs",
-    "plugin:root:check": "node scripts/materialize-github-marketplace.mjs --check"
+    "plugin:root:check": "node scripts/materialize-github-marketplace.mjs --check",
+    "release:check": "pnpm --dir packages/core run release:check"
   },
   "engines": {
     "node": ">=22.3.0"

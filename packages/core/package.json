@@ -23,6 +23,7 @@
     "skills:check": "node scripts/sync-shared-skill-assets.mjs --check",
     "bundle:sync": "node scripts/check-bundle-sync.mjs --sync",
     "bundle:check": "node scripts/check-bundle-sync.mjs --check",
+    "release:check": "node scripts/release-check.mjs",
     "prepublishOnly": "pnpm run build",
     "prepack": "pnpm run build && pnpm run skills:sync && pnpm run bundle:sync && node -e \"require('node:fs').chmodSync('dist/src/cli.js', 0o755)\""
   },
