@@ -25,6 +25,20 @@ resolve every conflict deliberately so that no change that exists on only one si
 dropped. Audit PRs #56 to #59 are in progress separately and are not part of this
 document.
 
+### Event-source lookup companion
+
+The `ns-analyze-event` source lookup now handles sourcemap-resolved blocked-loop
+frames: read original user-owned sources in the matching workspace first; when
+fetching from the running process, use the `bundled at` script and line plus its
+`scriptId` when present, preserving the event's process and thread. Frames without
+a bundled position keep their exact script and line.
+
+Apply the identical `skills/ns-analyze-event/SKILL.md` change to the public
+`nsolid-console-7` branch when public pushes are authorized. Keep the skill identical
+across both plugins and record that companion in the Console API event-sourcemap
+PR's companion list. This private preparation does not publish that companion or
+claim public/private parity is already restored.
+
 ## GA checklist
 
 The checklist module comes from sourcerer. Its final package name is
@@ -86,6 +100,9 @@ range, tag, prerelease or `file:`/URL specifier, or while `engines.node` admits 
 below 22.13 or matches no version at all. It also fails if the manifest is malformed or
 declares no package-backed asset, and exits 2 on unknown arguments. **It fails today, as expected**, with two blockers: the dev-only tarball
 and the `>=22.3.0` floor. CI does not run it.
+
+Keep this check limited to its existing manifest rules. For future one-off GA
+requirements, add a checklist item here rather than another script.
 
 A passing `release:check` only means those local checks pass. It does not show that the
 module is published to the registry, that the launch is authorized, that public and
