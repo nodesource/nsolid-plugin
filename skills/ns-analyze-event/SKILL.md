@@ -53,6 +53,15 @@ This skill reads N|Solid data through the N|Solid MCP server (`nsolid`). Most N|
   2. Evidence inspected from the event payload and any tool calls.
   3. Root cause hypothesis.
   4. Most pragmatic next step.
+  5. What would have prevented this, when the route in step 2 matches a symptom: run the bundled script with it (use the absolute path of the directory where you read this SKILL.md), and include its output as it is:
+     ```
+     node "<skill-dir>/checklist-prevention.cjs" <symptom>
+     ```
+     - **Performance**: `high-cpu-or-rising-event-loop-delay`.
+     - **Lifecycle**, when the out-of-memory killer ended the process (a `lost` process with memory climbing to the end, or `SIGKILL`): `process-oom-killed-unexpectedly`.
+     - **Lifecycle**, when it aborted with the heap at its limit (`SIGABRT`, "JavaScript heap out of memory"): `javascript-heap-out-of-memory-crash`.
+
+     It lists the checklist items that would have caught it, each with its verdict from the repository's latest `ns-audit-checklist` run when there is one. Leave the section out for other routes, or if the script fails.
 
 ### 5. Write the Report to Disk
 - Ask the user if they want to save the report to disk.

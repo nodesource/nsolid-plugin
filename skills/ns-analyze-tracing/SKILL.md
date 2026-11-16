@@ -48,6 +48,15 @@ This skill reads traces through the N|Solid MCP server (`nsolid`). Most N|Solid 
   - `## Findings`
   - `## Recommendations`
   - `## Validation Plan` when a fix is proposed
+  - `## What would have prevented this`, when the finding is slow or hanging requests: the output of the bundled script, as it is (use the absolute path of the directory where you read this SKILL.md), with the symptom that fits:
+    ```
+    node "<skill-dir>/checklist-prevention.cjs" <symptom>
+    ```
+    - `slow-response-times-under-load`: latency that degrades under real concurrent load.
+    - `high-p99-latency-with-low-average-cpu`: the slowest requests are slow while the process's average CPU stays low.
+    - `requests-hanging-or-timing-out`: requests hang or time out with no clear error.
+
+    It lists the checklist items that would have caught it, each with its verdict from the repository's latest `ns-audit-checklist` run when there is one. Leave the section out for an error-only finding, or if the script fails.
 - Ground every claim in supplied trace data or N|Solid's spans and traces.
 
 ### 9. Write the Report to Disk

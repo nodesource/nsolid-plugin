@@ -127,6 +127,11 @@ the token can use several tenants).
   7. **Recommendation** — concrete fix advice with code-level specifics when possible. When a dependency is the main cost source, recommend changes in the user's call pattern, batching, caching, input size, or library choice. Do not recommend rewriting dependency source.
   8. **Flame Graph Report** — the HTML report's path from step 6, and the artifact link if one was published (or a note if skipped: the evidence came from continuous profiles, so there was no single profile to render).
   9. **Profile Reference** — the saved `.cpuprofile` path from step 7, and the N|Solid asset ID (or a note if skipped: the evidence came from continuous profiles, so there was no single profile to save).
+  10. **What would have prevented this** — the output of the bundled script, as it is (use the absolute path of the directory where you read this SKILL.md):
+      ```
+      node "<skill-dir>/checklist-prevention.cjs" high-cpu-or-rising-event-loop-delay
+      ```
+      It lists the checklist items that would have caught `high-cpu-or-rising-event-loop-delay`, each with its verdict from the repository's latest `ns-audit-checklist` run when there is one. If it fails, leave the section out.
 - End the report with a structured metadata comment on its own line so the host extension can drive the followup flow. Use workspace-relative forward-slash paths and 1-indexed inclusive line numbers:
   ```
   <!-- nsolid-ide-hotfn: {"file":"src/foo.ts","startLine":42,"endLine":80,"name":"parseToken"} -->
