@@ -163,10 +163,10 @@ Then it picks the directory that holds `.nsolid`, by the first rule that applies
 The skill tells the user which root it chose when that isn't the current
 directory.
 
-Then it looks for an unfinished run: the newest `.nsolid/checklist/runs/*/run.json`
-with `status: "in-progress"`. When there is one, the skill runs `$CL version`
-without `--out` and reads its stdout: four fields, no file, so no redirect, and
-nothing in the old run is overwritten.
+Then it looks for an unfinished run: the newest run in
+`.nsolid/checklist/runs/`, when its `run.json` has `status: "in-progress"`. When
+there is one, the skill runs `$CL version` without `--out` and reads its stdout:
+four fields, no file, so no redirect, and nothing in the old run is overwritten.
 
 - **It resumes that run** when the run's `checklist_version` matches that output
   and its commit is still `HEAD`. It picks up at the first step whose file is
@@ -176,6 +176,12 @@ nothing in the old run is overwritten.
   every item a judge settled through facts. Merging twice is harmless.
 - **Otherwise it starts a new run,** and says the unfinished one was left as it
   was.
+- **A request for a fresh audit** always starts a new run, and says the
+  unfinished one was left as it was (#54).
+
+Only the newest run can be resumed. An unfinished run with a newer run after it,
+such as a fresh audit that finished, is never picked up again: resuming it would
+build on its older, partial verdicts instead of the newer run's (#54).
 
 A new run:
 
@@ -884,6 +890,18 @@ group. A live result is never carried: those items are queried again.
 - `carry`: the ids copied into `carried.json`;
 - `relive`: the carried ids that had a live result, to query again;
 - `warnings`, when there are any.
+
+Before judging, the skill tells the user it's a re-audit: the run it builds on
+and that run's commit, how many items it judges again and how many it carries,
+and that a fresh audit judges every item again. When nothing is selected, it
+says no item needs judging again, not that nothing changed: a file can change
+without touching any item's evidence. A second audit of an unchanged commit
+once carried all 244 verdicts, judged none, and said nothing about it (#54).
+
+A user can ask for a fresh audit instead, in words like "from scratch". The
+skill then runs neither `changed` nor `checklist-reaudit.cjs`, judges every
+item, and leaves the earlier runs as they are. Before, the only way was moving
+the previous run out of `runs/`.
 
 ### What the chat relays
 

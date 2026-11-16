@@ -463,6 +463,48 @@ in-scope item's hash and outcome.
 - **WHEN** the re-audit starts
 - **THEN** it stops and asks for a full audit, before carrying any verdict
 
+### Requirement: A re-audit says what it reuses, and a fresh audit reuses nothing
+
+Before judging, a re-audit SHALL tell the user which run it builds on, how many items it judges again and how many it carries. When the user asks for a fresh audit, the skill SHALL judge every item and carry nothing.
+
+#### Scenario: A re-audit starts
+
+- **GIVEN** a complete run on commit `abc123`, and a new audit with no request for a fresh one
+- **WHEN** `checklist-reaudit.cjs` has written `reaudit.json`
+- **THEN** before step 4 the skill names that run and `abc123`, how many ids `rejudge` and `carry` hold, and that a fresh audit judges every item again
+
+#### Scenario: Nothing changed
+
+- **GIVEN** a complete run on `HEAD`, a clean tree and an unchanged checklist
+- **WHEN** a new audit starts as a re-audit
+- **THEN** `rejudge` is empty, and the skill says no item needs judging again since that run
+
+#### Scenario: A change touches no item's evidence
+
+- **GIVEN** a complete run, and a commit since that only edits a file no verdict cites
+- **WHEN** a new audit starts as a re-audit
+- **THEN** `rejudge` is empty, and the skill says no item needs judging again, not that nothing changed
+
+#### Scenario: The user asks for a fresh audit
+
+- **GIVEN** a complete run on `HEAD`
+- **WHEN** the user asks to audit again from scratch
+- **THEN** the skill starts a new run, runs neither `changed` nor `checklist-reaudit.cjs`, and judges every in-scope item
+- **AND** the new run has no `changed.json`, `reaudit.json` or `verdicts/carried.json`, and the earlier run is left as it was
+
+#### Scenario: A fresh audit finds an unfinished run
+
+- **GIVEN** an unfinished run on `HEAD` with the same checklist version
+- **WHEN** the user asks for a fresh audit
+- **THEN** the skill starts a new run instead of resuming it, and says the unfinished one was left as it was
+
+#### Scenario: A fresh audit finished after an unfinished run
+
+- **GIVEN** an unfinished run R1 on `HEAD`, and a fresh run R2 that started after it and is complete
+- **WHEN** the user asks for an audit, not a fresh one
+- **THEN** the skill doesn't resume R1, because R2 is the newest run
+- **AND** it builds a re-audit on R2, and R1 is left as it was
+
 ### Requirement: Client-only repositories are out of v1
 
 The skill SHALL audit server-side services. Given a repository that is only a

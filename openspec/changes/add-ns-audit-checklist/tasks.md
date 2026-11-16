@@ -146,6 +146,9 @@ proposal (scope, success criteria), design (flow, contracts, requests), specs
       was added or removed, or it was dirty in the previous run.
 - [x] (#38) Copy the other verdicts with `carried_from`. Never carry a `live` result
       forward: query it again.
+- [x] (#54) A fresh audit on request runs neither `changed` nor `checklist-reaudit.cjs`,
+      and judges every item. A re-audit says, before judging, which run it builds
+      on, and how many items it judges again and how many it carries.
 - [x] (#36) Hand the alert rules N|Solid can host to `ns-manage-alerts`: for alerting items
       that fail, or whose live result is `no-signal`, the report offers that skill
       with the rule to create.

@@ -34,7 +34,7 @@ Then pick `<repo>`, the directory that holds `.nsolid`:
 
 Work from `<repo>` from here on. When it isn't the current directory, tell the user which root you chose before step 1. The report path, under `<repo>/.nsolid`, shows it too.
 
-Then look for an unfinished run: the newest `<runs-dir>/*/run.json` with `"status": "in-progress"`. If there is one, run `$CL version` without `--out` and read its stdout. Resume that run when its `checklist_version` matches and its `commit` is still `HEAD`, at the first step whose file is missing. Otherwise start a new run, and say the unfinished one was left as it was.
+Then look for an unfinished run: the newest run, the `<runs-dir>/<stamp>` that sorts last, when its `run.json` has `"status": "in-progress"`. If there is one, run `$CL version` without `--out` and read its stdout. Resume that run when its `checklist_version` matches and its `commit` is still `HEAD`, at the first step whose file is missing. Otherwise start a new run, and say the unfinished one was left as it was. When the user asks for a fresh audit, always start a new run, and say the unfinished one was left as it was. Never resume an unfinished run that has a newer run after it, such as a fresh audit that finished: the newer run replaced it.
 
 When the run resumes at step 5 or later, first do the end of step 4 again: merge every `facts_updates` into `facts.json` and run step 3. That merge leaves no new file, so a run that stopped before it would otherwise score without it. Doing it twice is harmless.
 
@@ -55,7 +55,7 @@ If `vendor/checklist.mjs` is missing or doesn't run on a supported Node.js, stop
 
 ## Re-audit
 
-When the newest complete run exists and the user asks to audit again, or a new run starts while a complete one exists, run steps 0–3 as usual. Then diff the checklist and carry what still holds:
+When the newest complete run exists and the user asks to audit again, or a new run starts while a complete one exists, run steps 0–3 as usual. Then, unless the user asked for a fresh audit, diff the checklist and carry what still holds:
 
 ```bash
 $CL changed --hashes "<previous-run-dir>/run.json" --out "<run-dir>/changed.json"
@@ -67,6 +67,10 @@ node "<skill-dir>/checklist-reaudit.cjs" --previous "<previous-run-dir>" --run "
 The script also diffs inside git submodules. A submodule whose earlier commit isn't fetched, or that isn't checked out, counts as changed throughout, so every item with evidence in it is judged again.
 
 When the script exits 1 with "run a full audit" (the previous commit isn't in the repository, its uncommitted changes weren't recorded, or its schema version differs), judge every item in step 4, and say why the earlier verdicts weren't reused.
+
+Otherwise, before step 4, tell the user it's a re-audit: name the run it builds on and that run's commit (`previous` and `commit` in `reaudit.json`), say how many items it judges again (`rejudge`) and how many it carries (`carry`), and say that asking for a fresh audit judges every item again. When `rejudge` is empty, say no item needs judging again since that run. Don't say nothing changed: files can change without touching any item's evidence.
+
+**A fresh audit.** When the user asks for one, in words like "from scratch" or "don't reuse the last run", run neither command above, and judge every item in step 4. The earlier runs stay as they are, and the report has no "Carried forward" section.
 
 ## 1. Profile the project
 
