@@ -150,7 +150,7 @@ the token can use several tenants).
 - NEVER ask for capture approval on a telemetry alert unless the user explicitly requested read-only/offline behavior.
 - NEVER call discovery tools only to restate the same app and spike value the user already provided; continue to the target-agent selection and profile.
 - NEVER read `.cpuprofile` files or the HTML reports into context. The bundled scripts write them; their printed summaries are what you use.
-- Download assets only with the bundled `fetch-nsolid-asset.cjs` and a link from `download_asset`, and write reports only with `render-cpu-report.cjs` (no direct HTTP calls or curl). Don't write the link into files or reports. The only other shell helper allowed by this skill is the bundled same-directory `workspace-delta.cjs`.
+- Download assets only with the bundled `fetch-nsolid-asset.cjs` and a link from `download_asset`, and write reports only with `render-cpu-report.cjs` (no direct HTTP calls or curl). Don't write the link into files or reports. The only other shell helpers allowed by this skill are the bundled same-directory `workspace-delta.cjs` and `checklist-prevention.cjs`.
 - NEVER publish a report as an artifact without asking: it uploads the profile's data.
 - Read code from the workspace whenever it has the frame's file. `get_source_code` reads code out of a production process: use it only as the fallback in step 9.
 - NEVER paste a whole file or the entire `get_source_code` response when only part of it is relevant. Keep the report focused on the code that explains the problem and proposed fix.
