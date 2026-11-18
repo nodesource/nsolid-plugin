@@ -58,7 +58,7 @@ This skill reads N|Solid data through the N|Solid MCP server (`nsolid`). Most N|
      node "<skill-dir>/checklist-prevention.cjs" <symptom>
      ```
      - **Performance**: `high-cpu-or-rising-event-loop-delay`.
-     - **Lifecycle**, when the out-of-memory killer ended the process (a `lost` process with memory climbing to the end, or `SIGKILL`): `process-oom-killed-unexpectedly`.
+     - **Lifecycle**, when the out-of-memory killer ended the process, shown by an `OOMKilled` status, a kernel out-of-memory message, or a `lost` process whose memory climbed to the end: `process-oom-killed-unexpectedly`. `SIGKILL` alone doesn't show it, since an operator's `kill -9`, an orchestrator or a forced shutdown after a timeout sends it too. Then name the out-of-memory killer only as a hypothesis, and leave the section out.
      - **Lifecycle**, when it aborted with the heap at its limit (`SIGABRT`, "JavaScript heap out of memory"): `javascript-heap-out-of-memory-crash`.
 
      It lists the checklist items that would have caught it, each with its verdict from the repository's latest `ns-audit-checklist` run when there is one. Leave the section out for other routes, or if the script fails.
