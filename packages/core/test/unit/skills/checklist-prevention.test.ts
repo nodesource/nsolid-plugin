@@ -69,6 +69,12 @@ async function writeRun (repo: string, stamp: string, run: unknown): Promise<str
   return dir
 }
 
+// A run's verdicts/<name>.json, as the audit's judges write it.
+async function writeVerdicts (runDir: string, name: string, verdicts: unknown[]): Promise<void> {
+  await fs.mkdir(path.join(runDir, 'verdicts'), { recursive: true })
+  await fs.writeFile(path.join(runDir, 'verdicts', `${name}.json`), JSON.stringify({ group: name, verdicts }))
+}
+
 const LOOKUP = {
   checklistVersion: '0.1.0-dev.6',
   symptom: { id: 'high-or-climbing-memory-usage', title: 'High or steadily climbing memory usage (RSS)' },
@@ -153,6 +159,52 @@ test('the section shows each verdict from the latest audit, or not judged', asyn
   assert.match(markdown, /Verdicts from the latest audit, `\.nsolid\/checklist\/runs\/2026-11-02T09-00-00-000Z` on commit `abcdef1`\./)
   assert.doesNotMatch(markdown, /That audit used checklist/)
   assert.match(markdown, /`ns-audit-checklist`/)
+})
+
+test('a live result decides the verdict over the source check, as the audit scores it', async () => {
+  const repo = await gitRepo()
+  // run.json keeps the source check's outcomes; the live results are only in verdicts/.
+  const dir = await writeRun(repo, '2026-11-02T09-00-00-000Z', {
+    status: 'complete',
+    items: [{ id: 'a.timers-closed', outcome: 'pass' }, { id: 'b.caching', outcome: 'fail' }]
+  })
+  await writeVerdicts(dir, 'code', [
+    { id: 'a.timers-closed', outcome: 'pass', live: { status: 'no-signal' } },
+    { id: 'b.caching', outcome: 'fail', live: { status: 'confirmed' } }
+  ])
+
+  const joined = joinVerdicts(LOOKUP, latestCompleteRun(findRunsDir(repo)))
+  assert.deepEqual(joined.items.map((item: Record<string, any>) => [item.verdict, item.source, item.live]), [
+    ['fail', 'pass', 'no-signal'],
+    ['pass', 'fail', 'confirmed']
+  ])
+  const markdown = renderSection(joined, repo)
+  assert.match(markdown, /\(`a\.timers-closed`\) \| important \| `fail` \(no live signal; the source check said `pass`\) \|/)
+  assert.match(markdown, /\(`b\.caching`\) \| critical \| `pass` \(confirmed live; the source check said `fail`\) \|/)
+})
+
+test('a live result that agrees is noted, and one that decides nothing leaves the source outcome', async () => {
+  const repo = await gitRepo()
+  const dir = await writeRun(repo, '2026-11-02T09-00-00-000Z', {
+    status: 'complete',
+    items: [{ id: 'a.timers-closed', outcome: 'pass' }, { id: 'b.caching', outcome: 'fail' }]
+  })
+  await writeVerdicts(dir, 'code', [
+    { id: 'a.timers-closed', outcome: 'pass', live: { status: 'confirmed' } },
+    { id: 'b.caching', outcome: 'fail', live: { status: 'not-connected' } }
+  ])
+  // The module keeps an id's first verdict, so a later one doesn't change it.
+  await writeVerdicts(dir, 'zz-later', [{ id: 'b.caching', outcome: 'fail', live: { status: 'confirmed' } }])
+  await fs.writeFile(path.join(dir, 'verdicts', 'broken.json'), '{ not json')
+
+  const joined = joinVerdicts(LOOKUP, latestCompleteRun(findRunsDir(repo)))
+  assert.deepEqual(joined.items.map((item: Record<string, any>) => [item.verdict, item.source, item.live]), [
+    ['pass', 'pass', 'confirmed'],
+    ['fail', 'fail', null]
+  ])
+  const markdown = renderSection(joined, repo)
+  assert.match(markdown, /\(`a\.timers-closed`\) \| important \| `pass` \(confirmed live\) \|/)
+  assert.match(markdown, /\(`b\.caching`\) \| critical \| `fail` \|/)
 })
 
 test('an audit on another checklist version says a renamed item shows as not judged', async () => {

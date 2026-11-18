@@ -11,8 +11,10 @@
 // Runs the vendored checklist module (vendor/checklist.mjs, beside this script)
 // as `symptom <id>` under Node's permission model, so it works offline. Then it
 // reads the newest complete run under .nsolid/checklist/runs/, looked for from
-// --repo (default: the current directory) up to the git root. With no saved
-// audit, the section has no verdicts and points to ns-audit-checklist.
+// --repo (default: the current directory) up to the git root. Each verdict is
+// the result that audit scored: a live result from N|Solid decides an item over
+// the source check, as it does in the audit report. With no saved audit, the
+// section has no verdicts and points to ns-audit-checklist.
 //
 // Prints the Markdown section, or JSON with --json. Exits 1 with the reason on
 // stderr when the module can't run or the symptom isn't in the guide.
@@ -113,6 +115,42 @@ function findRunsDir (start) {
   }
 }
 
+// The live status that decides each item, from the run's verdicts/*.json:
+// run.json keeps only the source check's outcome. The checklist module scores
+// `confirmed` as a pass and `no-signal` as a fail whatever the source check
+// said, and keeps the first verdict for an id, in file-name order. An unreadable
+// file is skipped.
+function liveStatuses (runDir) {
+  const statuses = new Map()
+  const dir = path.join(runDir, 'verdicts')
+  let names
+  try {
+    names = fs.readdirSync(dir, { withFileTypes: true })
+      .filter(entry => (entry.isFile() || entry.isSymbolicLink()) && entry.name.endsWith('.json'))
+      .map(entry => entry.name)
+      .sort()
+  } catch {
+    return statuses
+  }
+  const seen = new Set()
+  for (const name of names) {
+    let group
+    try {
+      group = JSON.parse(fs.readFileSync(path.join(dir, name), 'utf8'))
+    } catch {
+      continue
+    }
+    if (!group || !Array.isArray(group.verdicts)) continue
+    for (const verdict of group.verdicts) {
+      if (!verdict || typeof verdict.id !== 'string' || seen.has(verdict.id)) continue
+      seen.add(verdict.id)
+      const status = verdict.live && verdict.live.status
+      if (status === 'confirmed' || status === 'no-signal') statuses.set(verdict.id, status)
+    }
+  }
+  return statuses
+}
+
 // The newest run whose run.json is complete and lists its items. Run folders are
 // UTC stamps, so the name that sorts last is the newest. An unfinished or
 // unreadable run is skipped, never an error.
@@ -141,13 +179,25 @@ function latestCompleteRun (runsDir) {
       dir: path.join(runsDir, name),
       commit: typeof run.commit === 'string' ? run.commit : null,
       checklistVersion: typeof run.checklist_version === 'string' ? run.checklist_version : null,
-      outcomes
+      outcomes,
+      live: liveStatuses(path.join(runsDir, name))
     }
   }
   return null
 }
 
-// Each item with the latest run's outcome for it, or null when that run didn't
+// The result a run scored for one item: `verdict` is what the audit report
+// shows, `source` the source check's outcome, and `live` the live status that
+// decided it over the source check, if any. All three are null when the run
+// didn't judge the item.
+function auditResult (run, id) {
+  const source = run ? (run.outcomes.get(id) ?? null) : null
+  const live = source && run.live ? (run.live.get(id) ?? null) : null
+  const verdict = live === 'confirmed' ? 'pass' : live === 'no-signal' ? 'fail' : source
+  return { verdict, source, live }
+}
+
+// Each item with the latest run's result for it, or null when that run didn't
 // judge it (out of scope, or renamed since a run on another checklist version).
 function joinVerdicts (lookup, run) {
   return {
@@ -156,15 +206,23 @@ function joinVerdicts (lookup, run) {
     audit: run
       ? { run: run.stamp, dir: run.dir, commit: run.commit, checklistVersion: run.checklistVersion }
       : null,
-    items: lookup.items.map(item => ({
-      ...item,
-      verdict: run ? (run.outcomes.get(item.id) ?? null) : null
-    }))
+    items: lookup.items.map(item => ({ ...item, ...auditResult(run, item.id) }))
   }
 }
 
 function cell (text) {
   return String(text).replace(/\\/g, '\\\\').replace(/\|/g, '\\|').replace(/\r?\n/g, ' ')
+}
+
+// An item's "Latest audit" cell: the scored result, and when a live result
+// decided it, which one and what the source check said if it differs.
+function auditCell (item) {
+  if (!item.verdict) return 'not judged'
+  const result = `\`${cell(item.verdict)}\``
+  if (!item.live) return result
+  const how = item.live === 'confirmed' ? 'confirmed live' : 'no live signal'
+  if (item.source === item.verdict) return `${result} (${how})`
+  return `${result} (${how}; the source check said \`${cell(item.source)}\`)`
 }
 
 function renderSection (joined, repo = process.cwd()) {
@@ -173,7 +231,7 @@ function renderSection (joined, repo = process.cwd()) {
   if (joined.audit) {
     lines.push('| Item | Priority | Latest audit |', '|---|---|---|')
     for (const item of joined.items) {
-      lines.push(`| ${cell(item.title)} (\`${item.id}\`) | ${cell(item.priority)} | ${item.verdict ? `\`${item.verdict}\`` : 'not judged'} |`)
+      lines.push(`| ${cell(item.title)} (\`${item.id}\`) | ${cell(item.priority)} | ${auditCell(item)} |`)
     }
   } else {
     lines.push('| Item | Priority |', '|---|---|')
