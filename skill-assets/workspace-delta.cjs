@@ -780,4 +780,11 @@ function normalizeCodeForComparison (value) {
   return value.replace(/\s+/g, ' ').trim()
 }
 
-main()
+if (require.main === module) main()
+
+// checklist-prevention.cjs ties an audit to an app with the same identity check.
+module.exports = {
+  computeWorkspaceDelta,
+  discoverWorkspaceIdentity,
+  normalizeAppName
+}

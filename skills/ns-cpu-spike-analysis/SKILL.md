@@ -129,9 +129,9 @@ the token can use several tenants).
   9. **Profile Reference** — the saved `.cpuprofile` path from step 7, and the N|Solid asset ID (or a note if skipped: the evidence came from continuous profiles, so there was no single profile to save).
   10. **What would have prevented this** — the output of the bundled script, as it is (use the absolute path of the directory where you read this SKILL.md):
       ```
-      node "<skill-dir>/checklist-prevention.cjs" high-cpu-or-rising-event-loop-delay
+      node "<skill-dir>/checklist-prevention.cjs" high-cpu-or-rising-event-loop-delay --app "<appName>"
       ```
-      It lists the checklist items that would have caught `high-cpu-or-rising-event-loop-delay`, each with its verdict from the repository's latest `ns-audit-checklist` run when there is one. If it fails, leave the section out.
+      It lists the checklist items that would have caught `high-cpu-or-rising-event-loop-delay`. `--app` is the profiled app: the script shows the latest audit's verdicts only when that audit is the app's, the app it recorded from N|Solid or else the app the repository names (`package.json`'s `nsolid.app` or `name`, or `NSOLID_APP` in its compose or env files). When the app's repository is checked out somewhere other than this workspace, point `--repo` at it. Otherwise it lists the items without verdicts and says why. If it fails, leave the section out.
 - End the report with a structured metadata comment on its own line so the host extension can drive the followup flow. Use workspace-relative forward-slash paths and 1-indexed inclusive line numbers:
   ```
   <!-- nsolid-ide-hotfn: {"file":"src/foo.ts","startLine":42,"endLine":80,"name":"parseToken"} -->

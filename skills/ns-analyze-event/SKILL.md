@@ -55,13 +55,14 @@ This skill reads N|Solid data through the N|Solid MCP server (`nsolid`). Most N|
   4. Most pragmatic next step.
   5. What would have prevented this, when the route in step 2 matches a symptom: run the bundled script with it (use the absolute path of the directory where you read this SKILL.md), and include its output as it is:
      ```
-     node "<skill-dir>/checklist-prevention.cjs" <symptom>
+     node "<skill-dir>/checklist-prevention.cjs" <symptom> --app "<app>"
      ```
      - **Performance**: `high-cpu-or-rising-event-loop-delay`.
-     - **Lifecycle**, when the out-of-memory killer ended the process, shown by an `OOMKilled` status, a kernel out-of-memory message, or a `lost` process whose memory climbed to the end: `process-oom-killed-unexpectedly`. `SIGKILL` alone doesn't show it, since an operator's `kill -9`, an orchestrator or a forced shutdown after a timeout sends it too. Then name the out-of-memory killer only as a hypothesis, and leave the section out.
+     - **Lifecycle**, when an `OOMKilled` status or a kernel out-of-memory message shows the out-of-memory killer ended the process: `process-oom-killed-unexpectedly`.
+     - **Lifecycle**, when memory climbed to the end (a `lost` process, or a `SIGKILL`) but nothing confirms the out-of-memory killer: name it only as a hypothesis, since host loss, an operator's `kill -9`, an orchestrator or a forced shutdown fits too, and use `high-or-climbing-memory-usage`. Without a memory climb either, leave the section out.
      - **Lifecycle**, when it aborted with the heap at its limit (`SIGABRT`, "JavaScript heap out of memory"): `javascript-heap-out-of-memory-crash`.
 
-     It lists the checklist items that would have caught it, each with its verdict from the repository's latest `ns-audit-checklist` run when there is one. Leave the section out for other routes, or if the script fails.
+     `--app` is the event's app. The script shows the latest audit's verdicts only when that audit is the app's: the app it recorded from N|Solid, or else the app the repository names (`package.json`'s `nsolid.app` or `name`, or `NSOLID_APP` in its compose or env files). When the app's repository is checked out somewhere other than this workspace, point `--repo` at it. Otherwise it lists the items without verdicts and says why. Leave the section out for other routes, or if the script fails.
 
 ### 5. Write the Report to Disk
 - Ask the user if they want to save the report to disk.

@@ -28,7 +28,9 @@
     "ns-advanced-memory-leak-hunter",
     "ns-analyze-asset",
     "ns-analyze-event",
-    "ns-cpu-spike-analysis"
+    "ns-analyze-tracing",
+    "ns-cpu-spike-analysis",
+    "ns-memory-spike-analysis"
   ],
   "render-cpu-report.cjs": [
     "ns-analyze-asset",

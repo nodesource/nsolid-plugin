@@ -2,19 +2,23 @@
 
 // checklist-prevention.cjs — The "What would have prevented this" section of an
 // incident report: the checklist items sourcerer's troubleshooting guide names
-// for a symptom, each with its verdict from this repository's latest audit when
+// for a symptom, each with its verdict from the incident app's latest audit when
 // there is one.
 //
 // Usage:
-//   node checklist-prevention.cjs <symptom-id> [--repo <dir>] [--json]
+//   node checklist-prevention.cjs <symptom-id> --app <name> [--repo <dir>] [--json]
 //
 // Runs the vendored checklist module (vendor/checklist.mjs, beside this script)
 // as `symptom <id>` under Node's permission model, so it works offline. Then it
 // reads the newest complete run under .nsolid/checklist/runs/, looked for from
-// --repo (default: the current directory) up to the git root. Each verdict is
-// the result that audit scored: a live result from N|Solid decides an item over
-// the source check, as it does in the audit report. With no saved audit, the
-// section has no verdicts and points to ns-audit-checklist.
+// --repo (default: the current directory) up to the git root. Its verdicts are
+// shown only when that audit is --app's: the app the audit recorded from
+// N|Solid, or else the app this repository names, read as workspace-delta.cjs
+// reads it. Another app's passes and fails say nothing about this incident.
+// Each verdict is the result that audit scored: a live result from N|Solid
+// decides an item over the source check, as it does in the audit report. With
+// no saved audit, or another app's, the section has no verdicts and points to
+// ns-audit-checklist.
 //
 // Prints the Markdown section, or JSON with --json. Exits 1 with the reason on
 // stderr when the module can't run or the symptom isn't in the guide.
@@ -24,16 +28,18 @@
 const fs = require('fs')
 const path = require('path')
 const { spawnSync } = require('child_process')
+const { discoverWorkspaceIdentity, normalizeAppName } = require('./workspace-delta.cjs')
 
 const MODULE_PATH = path.join(__dirname, 'vendor', 'checklist.mjs')
-const USAGE = 'usage: node checklist-prevention.cjs <symptom-id> [--repo <dir>] [--json]'
+const USAGE = 'usage: node checklist-prevention.cjs <symptom-id> --app <name> [--repo <dir>] [--json]'
 
 function parseArgs (argv) {
-  const args = { symptom: '', repo: process.cwd(), json: false }
+  const args = { symptom: '', app: '', repo: process.cwd(), json: false }
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i]
     if (a === '--json') args.json = true
     else if (a === '--repo') args.repo = argv[++i] ?? ''
+    else if (a === '--app') args.app = (argv[++i] ?? '').trim()
     else if (!args.symptom) args.symptom = a
     else throw new Error(`unexpected argument: ${a}`)
   }
@@ -177,13 +183,37 @@ function latestCompleteRun (runsDir) {
     return {
       stamp: name,
       dir: path.join(runsDir, name),
+      // The directory that holds .nsolid: what the audit covered.
+      root: path.resolve(runsDir, '..', '..', '..'),
       commit: typeof run.commit === 'string' ? run.commit : null,
       checklistVersion: typeof run.checklist_version === 'string' ? run.checklist_version : null,
+      app: typeof run.app === 'string' && run.app.trim() ? run.app.trim() : null,
       outcomes,
       live: liveStatuses(path.join(runsDir, name))
     }
   }
   return null
+}
+
+function quoted (name) {
+  return `\`${String(name).replace(/`/g, "'")}\``
+}
+
+// Why `run` can't be shown as `app`'s audit, or null when it can. The app the
+// audit recorded from N|Solid decides. An audit that recorded none is `app`'s
+// when the directory it covered names `app`, as workspace-delta.cjs reads it:
+// `nsolid.mappedApp`, package.json's `nsolid.app` or `name`, or NSOLID_APP in
+// its compose, env or Dockerfile.
+function auditMismatch (run, app) {
+  if (!run) return null
+  if (!app) return 'no app was named to tie it to the incident'
+  const same = name => normalizeAppName(name) === normalizeAppName(app)
+  if (run.app) return same(run.app) ? null : `it audited ${quoted(run.app)}, not ${quoted(app)}`
+  const identity = discoverWorkspaceIdentity(run.root)
+  const names = [identity.name, ...identity.candidates].filter(Boolean)
+  if (names.some(same)) return null
+  if (names.length) return `its repository is ${quoted(names[0])}, not ${quoted(app)}`
+  return `nothing in its repository names ${quoted(app)}`
 }
 
 // The result a run scored for one item: `verdict` is what the audit report
@@ -199,14 +229,17 @@ function auditResult (run, id) {
 
 // Each item with the latest run's result for it, or null when that run didn't
 // judge it (out of scope, or renamed since a run on another checklist version).
-function joinVerdicts (lookup, run) {
+// With `skipped`, the reason that run isn't the incident app's, no verdicts.
+function joinVerdicts (lookup, run, skipped = null) {
+  const shown = skipped ? null : run
   return {
     checklistVersion: lookup.checklistVersion,
     symptom: lookup.symptom,
-    audit: run
-      ? { run: run.stamp, dir: run.dir, commit: run.commit, checklistVersion: run.checklistVersion }
+    audit: shown
+      ? { run: shown.stamp, dir: shown.dir, commit: shown.commit, checklistVersion: shown.checklistVersion, app: shown.app }
       : null,
-    items: lookup.items.map(item => ({ ...item, ...auditResult(run, item.id) }))
+    auditSkipped: run && skipped ? { run: run.stamp, dir: run.dir, reason: skipped } : null,
+    items: lookup.items.map(item => ({ ...item, ...auditResult(shown, item.id) }))
   }
 }
 
@@ -246,6 +279,9 @@ function renderSection (joined, repo = process.cwd()) {
       lines.push(`That audit used checklist ${joined.audit.checklistVersion}, and this guide is ${joined.checklistVersion}: an item renamed since shows as not judged.`)
     }
     lines.push('Run the `ns-audit-checklist` skill to audit the repository again.')
+  } else if (joined.auditSkipped) {
+    const where = path.relative(repo, joined.auditSkipped.dir).split(path.sep).join('/') || '.'
+    lines.push(`No verdicts from the latest audit, \`${where}\`: ${joined.auditSkipped.reason}. The \`ns-audit-checklist\` skill checks these items in the app's own repository.`)
   } else {
     lines.push('This repository has no saved audit. The `ns-audit-checklist` skill checks these items and the rest of the checklist.')
   }
@@ -255,7 +291,8 @@ function renderSection (joined, repo = process.cwd()) {
 function main () {
   const args = parseArgs(process.argv.slice(2))
   const lookup = lookupSymptom(args.symptom)
-  const joined = joinVerdicts(lookup, latestCompleteRun(findRunsDir(args.repo)))
+  const run = latestCompleteRun(findRunsDir(args.repo))
+  const joined = joinVerdicts(lookup, run, auditMismatch(run, args.app))
   if (args.json) process.stdout.write(JSON.stringify(joined, null, 2) + '\n')
   else process.stdout.write(renderSection(joined, path.resolve(args.repo)))
 }
@@ -270,6 +307,7 @@ if (require.main === module) {
 }
 
 module.exports = {
+  auditMismatch,
   findRunsDir,
   joinVerdicts,
   latestCompleteRun,

@@ -71,13 +71,13 @@ This skill reads N|Solid data through the N|Solid MCP server (`nsolid`) and bund
   5. Full asset reference if downloaded.
   6. What would have prevented this: run the bundled script with the symptom that fits the diagnosis, and include its output as it is:
      ```
-     node "<skill-dir>/checklist-prevention.cjs" <symptom>
+     node "<skill-dir>/checklist-prevention.cjs" <symptom> --app "<appName>"
      ```
      - `high-or-climbing-memory-usage`: memory that grows, a leak or a plateau.
-     - `process-oom-killed-unexpectedly`: the out-of-memory killer ended the process, shown by an `OOMKilled` status, a kernel out-of-memory message, or a `lost` process whose memory climbed to the end. `SIGKILL` alone doesn't show it, since an operator's `kill -9`, an orchestrator or a forced shutdown after a timeout sends it too. Then name the out-of-memory killer only as a hypothesis, and use `high-or-climbing-memory-usage` if memory grew.
+     - `process-oom-killed-unexpectedly`: an `OOMKilled` status or a kernel out-of-memory message shows the out-of-memory killer ended the process. A `lost` process whose memory climbed to the end, or a `SIGKILL`, only suggests it, since host loss, an operator's `kill -9`, an orchestrator or a forced shutdown fits too: then name the out-of-memory killer as a hypothesis, and use `high-or-climbing-memory-usage`.
      - `javascript-heap-out-of-memory-crash`: the process aborted with "JavaScript heap out of memory" (`SIGABRT`, the heap at its limit).
 
-     It lists the checklist items that would have caught it, each with its verdict from the repository's latest `ns-audit-checklist` run when there is one. If it fails, leave the section out.
+     `--app` is the app you diagnosed. The script shows the latest audit's verdicts only when that audit is the app's: the app it recorded from N|Solid, or else the app the repository names (`package.json`'s `nsolid.app` or `name`, or `NSOLID_APP` in its compose or env files). When the app's repository is checked out somewhere other than this workspace, point `--repo` at it. Otherwise it lists the items without verdicts and says why. If it fails, leave the section out.
 
 ### 10. Write the Report to Disk
 - Ask the user if they want to save the report to disk.

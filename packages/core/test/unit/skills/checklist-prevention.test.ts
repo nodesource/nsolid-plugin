@@ -23,14 +23,16 @@ const skillScript = path.join(repoRoot, 'skills', 'ns-memory-spike-analysis', 'c
 const modulePath = path.join(repoRoot, 'skills', 'ns-memory-spike-analysis', 'vendor', 'checklist.mjs')
 
 const {
+  auditMismatch,
   findRunsDir,
   joinVerdicts,
   latestCompleteRun,
   lookupSymptom,
   renderSection
 } = require(scriptPath) as {
+  auditMismatch: (run: Record<string, any> | null, app: string) => string | null
   findRunsDir: (start: string) => string | null
-  joinVerdicts: (lookup: Record<string, any>, run: Record<string, any> | null) => Record<string, any>
+  joinVerdicts: (lookup: Record<string, any>, run: Record<string, any> | null, skipped?: string | null) => Record<string, any>
   latestCompleteRun: (runsDir: string | null) => Record<string, any> | null
   lookupSymptom: (symptomId: string, modulePath?: string) => Record<string, any>
   renderSection: (joined: Record<string, any>, repo?: string) => string
@@ -41,7 +43,7 @@ const SKILL_SYMPTOMS: Record<string, string[]> = {
   'ns-memory-spike-analysis': ['high-or-climbing-memory-usage', 'process-oom-killed-unexpectedly', 'javascript-heap-out-of-memory-crash'],
   'ns-cpu-spike-analysis': ['high-cpu-or-rising-event-loop-delay'],
   'ns-analyze-tracing': ['slow-response-times-under-load', 'high-p99-latency-with-low-average-cpu', 'requests-hanging-or-timing-out'],
-  'ns-analyze-event': ['high-cpu-or-rising-event-loop-delay', 'process-oom-killed-unexpectedly', 'javascript-heap-out-of-memory-crash']
+  'ns-analyze-event': ['high-cpu-or-rising-event-loop-delay', 'process-oom-killed-unexpectedly', 'high-or-climbing-memory-usage', 'javascript-heap-out-of-memory-crash']
 }
 
 const tempRoots: string[] = []
@@ -223,22 +225,68 @@ test('without a saved audit, the section lists the items and points to ns-audit-
   assert.match(markdown, /This repository has no saved audit\. The `ns-audit-checklist` skill checks these items/)
 })
 
+test('an audit counts as the app\'s by the app it recorded, else by the app its repository names', async () => {
+  const repo = await gitRepo()
+  await writeRun(repo, '2026-11-02T09-00-00-000Z', { status: 'complete', items: [] })
+  const run = () => latestCompleteRun(findRunsDir(repo))
+
+  // Without an app to tie it to, no audit is shown, whatever the repository says.
+  assert.equal(auditMismatch(run(), ''), 'no app was named to tie it to the incident')
+  assert.equal(auditMismatch(null, 'payments-api'), null)
+  assert.equal(auditMismatch(run(), 'payments-api'), 'nothing in its repository names `payments-api`')
+
+  await fs.writeFile(path.join(repo, 'package.json'), JSON.stringify({ name: 'unrelated-workspace-app' }))
+  assert.equal(auditMismatch(run(), 'payments-api'), 'its repository is `unrelated-workspace-app`, not `payments-api`')
+  // NSOLID_APP in a compose file names the app too; a monorepo's names every service in it.
+  await fs.writeFile(path.join(repo, 'docker-compose.yml'), 'services:\n  api:\n    environment:\n      NSOLID_APP: payments-api\n')
+  assert.equal(auditMismatch(run(), 'Payments API'), null)
+
+  // An app recorded from N|Solid decides over the repository.
+  await writeRun(repo, '2026-11-03T09-00-00-000Z', { status: 'complete', app: 'billing-worker', items: [] })
+  assert.equal(auditMismatch(run(), 'payments-api'), 'it audited `billing-worker`, not `payments-api`')
+  assert.equal(auditMismatch(run(), 'billing-worker'), null)
+})
+
+test('another app\'s audit shows no verdicts, and says whose it is', async () => {
+  const repo = await gitRepo()
+  await writeRun(repo, '2026-11-02T09-00-00-000Z', { status: 'complete', app: 'billing-worker', items: [{ id: 'b.caching', outcome: 'fail' }] })
+  const run = latestCompleteRun(findRunsDir(repo))
+  const joined = joinVerdicts(LOOKUP, run, auditMismatch(run, 'payments-api'))
+  assert.equal(joined.audit, null)
+  assert.deepEqual(joined.items.map((item: Record<string, any>) => item.verdict), [null, null])
+  assert.equal(joined.auditSkipped.run, '2026-11-02T09-00-00-000Z')
+
+  const markdown = renderSection(joined, repo)
+  assert.doesNotMatch(markdown, /Latest audit|`fail`/)
+  assert.match(markdown, /No verdicts from the latest audit, `\.nsolid\/checklist\/runs\/2026-11-02T09-00-00-000Z`: it audited `billing-worker`, not `payments-api`\. The `ns-audit-checklist` skill checks these items in the app's own repository\./)
+})
+
 test('the skill copy runs end to end, and fails with the reason for an unknown symptom', async () => {
   const repo = await gitRepo()
+  await fs.writeFile(path.join(repo, 'package.json'), JSON.stringify({ name: 'payments-api' }))
   const lookup = lookupSymptom('high-cpu-or-rising-event-loop-delay', modulePath)
   const failed = lookup.items[0].id
   await writeRun(repo, '2026-11-02T09-00-00-000Z', { status: 'complete', commit: 'abcdef1234', items: [{ id: failed, outcome: 'fail' }] })
 
-  const ok = spawnSync(process.execPath, [skillScript, 'high-cpu-or-rising-event-loop-delay', '--json'], { cwd: repo, encoding: 'utf8' })
+  const ok = spawnSync(process.execPath, [skillScript, 'high-cpu-or-rising-event-loop-delay', '--app', 'payments-api', '--json'], { cwd: repo, encoding: 'utf8' })
   assert.equal(ok.status, 0, ok.stderr)
   const output = JSON.parse(ok.stdout)
   assert.equal(output.symptom.id, 'high-cpu-or-rising-event-loop-delay')
   assert.equal(output.audit.run, '2026-11-02T09-00-00-000Z')
   assert.equal(output.items.find((item: Record<string, any>) => item.id === failed).verdict, 'fail')
 
-  const markdown = spawnSync(process.execPath, [skillScript, 'high-cpu-or-rising-event-loop-delay', '--repo', repo], { encoding: 'utf8' })
+  const markdown = spawnSync(process.execPath, [skillScript, 'high-cpu-or-rising-event-loop-delay', '--app', 'payments-api', '--repo', repo], { encoding: 'utf8' })
   assert.equal(markdown.status, 0, markdown.stderr)
   assert.match(markdown.stdout, /^## What would have prevented this/)
+  assert.match(markdown.stdout, /Latest audit/)
+
+  // The workspace is another app's: its audit's verdicts stay out of this incident.
+  const other = spawnSync(process.execPath, [skillScript, 'high-cpu-or-rising-event-loop-delay', '--app', 'checkout-web', '--json'], { cwd: repo, encoding: 'utf8' })
+  assert.equal(other.status, 0, other.stderr)
+  const unrelated = JSON.parse(other.stdout)
+  assert.equal(unrelated.audit, null)
+  assert.equal(unrelated.auditSkipped.reason, 'its repository is `payments-api`, not `checkout-web`')
+  assert.ok(unrelated.items.every((item: Record<string, any>) => item.verdict === null))
 
   const unknown = spawnSync(process.execPath, [skillScript, 'no-such-symptom'], { cwd: repo, encoding: 'utf8' })
   assert.equal(unknown.status, 1)
