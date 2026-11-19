@@ -168,8 +168,19 @@ Then it looks for an unfinished run: the newest run in
 there is one, the skill runs `$CL version` without `--out` and reads its stdout:
 four fields, no file, so no redirect, and nothing in the old run is overwritten.
 
-- **It resumes that run** when the run's `checklist_version` matches that output
-  and its commit is still `HEAD`. It picks up at the first step whose file is
+- **It resumes that run** when the run's `checklist_version` matches that output,
+  its commit is still `HEAD`, and every recorded linked checkout is still at its
+  saved commit. For each `linked` entry, `git -C <path> rev-parse --show-toplevel`
+  must identify that checkout's top, and `git -C <path> rev-parse HEAD` must match
+  the saved `commit`. The checkout must also be clean, then and now: its saved
+  `dirty` is `false`, and step 0's two commands print nothing at its top. A dirty
+  checkout can't be verified, since a file already dirty can change again with
+  the same path. A missing checkout, path or commit, a changed commit, or a dirty
+  checkout starts a new run and leaves the unfinished one's verdicts as they are.
+  This keeps groups judged against infrastructure commit A, or against edits on
+  top of it, from being combined with groups judged against other content while
+  provenance still names A.
+  It picks up at the first step whose file is
   missing. At step 5 or later, it first merges every `facts_updates` and runs
   step 3 again: that merge rewrites files that already exist, so a run that
   stopped before it would otherwise score without it, with a missing verdict for
@@ -218,6 +229,18 @@ Dockerfiles and IaC. It records:
 These go to `profile.json`. Every judge reads it instead of discovering the stack
 again. In the Oct 1 audit, each of the eight reviewers rediscovered the stack.
 
+In the same pass the agent writes `inventory.json` (#54): the services the
+repository builds and runs, each with its `name`, `path`, `kind` (`server`,
+`worker` or `job`), `language`, `entrypoints`, `image` and `deploy` (the
+files that deploy it, here or as `<name>:<path>` in a linked repository); and
+under `excluded`, what looks like a service but isn't, with the reason. It
+cross-checks the workspace packages, the Dockerfiles, the compose services and
+the deploy manifests, so a service any of them names is either listed or
+excluded on purpose. Before this,
+each judge found the services on its own: on one commit, one model never looked
+at two JavaScript services among TypeScript ones and passed checks that another
+model failed on exactly those two.
+
 If the repository is only a distributed client (an Electron app or a published
 CLI, with no server), the skill says that v1 audits server-side services and stops,
 unless the user asks to go on. This follows the "client-only audits" decision.
@@ -249,6 +272,23 @@ keeps the item in scope.
   shown, so it goes into `profile.json`, not into the facts. Without the ADR, every
   regulatory tag is undetermined, and the report offers `ns-decision-records` to
   record the scope. The skill doesn't ask for it in the run.
+- **Deployment config in another repository is linked to the audit (#54).** When
+  the repository's docs or CI say its manifests, Helm values or infrastructure as
+  code live elsewhere, or `deploy_target` is set and none are tracked, the skill
+  asks where. For another repository it asks for a local checkout and the paths
+  in it that belong to this service, and names it, two characters at least, such
+  as `infra`: evidence read there is `infra:<path>`, so it never collides with a
+  path in the audited repository and never reads as a drive letter. The linked
+  repository goes into `profile.json` (`name`, `path`, `include`), into `run.json`
+  with its commit and dirty paths. `applicability.yaml` keeps only `name` and
+  `include`, so the team can commit it without machine-specific paths. Later runs
+  reuse the checkout path from a prior run's `profile.json`, or ask for it when
+  missing. Previously saved checkout paths are removed from `applicability.yaml`.
+  What the user confirms can't be had as a checkout, such as a cluster or a
+  secrets manager, goes into `profile.json`'s `elsewhere`. Without this, resource limits,
+  NetworkPolicies, replica sizing, volume encryption and the edge proxy, all kept
+  in a deployment repository, failed as missing: 5 of the 9 misjudged critical
+  gaps in one audit.
 
 The skill writes `facts.json`, with `checklist_version` copied from
 `version.json`, and updates `applicability.yaml`.
@@ -264,9 +304,14 @@ that excluded it.
 ### 4. Judge, one section group at a time
 
 For each group, `$CL applicable --facts facts.json --section <section> … --fields id,priority,title,rule,applies_if,checks --out items-<group>.json`
-writes the group's items. A judge then reads that file and `profile.json`,
-judges each item against its `rule` and `checks`, and writes `verdicts/<group>.json`
-in one piece.
+writes the group's items. A judge then reads that file, `profile.json` and
+`inventory.json`, judges each item against its `rule` and `checks`, and writes
+`verdicts/<group>.json` in one piece.
+
+- **Every service means every service in the inventory (#54).** A check about
+  every service, container or entrypoint walks the whole inventory: the failing
+  services are named in the check's note, and each passing one has evidence. No
+  judge counts a service the inventory doesn't list.
 
 - **Groups run in parallel whenever the harness can run sub-agents,** one
   sub-agent per group. Only without them do the groups run one after another in
@@ -275,6 +320,19 @@ in one piece.
   picks up at the first group with no verdict file.
 - **Judges don't open secrets.** A judge may confirm that `.env`, a key file or a
   credentials file is tracked (`git ls-files` shows it), but doesn't open it.
+- **Judges read linked repositories too (#54).** For an item whose artifact lives
+  in deployment config, a judge lists each linked repository's `include` paths with
+  `git -C <path> ls-files -- ':(glob)<include>'` and reads them like the audited
+  repository's own files, citing them as `<name>:<path>`. In an `include` path, `*`
+  matches within one directory and `**` across directories, as the re-audit
+  matches them. A plain pathspec's `*` also crosses `/`, so `clusters/*/api/**`
+  would list `clusters/prod/other-service/api/` too, another service's config.
+- **A user-confirmed location can need execution (#54).** Only a location the
+  user confirmed in step 2, recorded under `elsewhere` or `linked`, can make an
+  inaccessible artifact `needs-execution`, with a `live-request` action that
+  reads the deployed state (`kubectl get networkpolicy -n <namespace>`, say).
+  The summary names the place. A claim in the repository's docs alone leaves a
+  missing artifact as a fail by absence, citing the doc and the search paths.
 - **Facts are the only way out of scope.** A judge that settles an `unknown`
   question doesn't write a `not-applicable` verdict. It adds the answer to
   `facts_updates` in its file. The skill merges those answers into `facts.json`
@@ -284,6 +342,31 @@ in one piece.
 - **Two groups can disagree.** When two groups settle the same question
   differently, the skill keeps it `unknown`, so its items stay in scope, and the
   report lists both answers with their evidence.
+- **Every critical gap gets a second look (#54).** Once the groups are done and
+  their facts merged, each critical `fail` judged in this run goes to a judge that
+  didn't write it: a fresh sub-agent per group with such fails, or the main
+  session without sub-agents. It tries to disprove the fail, looking for the
+  artifact in every service of the inventory and every linked repository, and
+  reading each failing check against its `pass_if`, not a stricter version of it.
+  It overturns a fail only with evidence from this run, to `pass`, or to
+  `needs-execution` when only running something would settle it. It rewrites the
+  complete verdict to the verdict contract: summary, confidence, every check,
+  evidence, and an action for `needs-execution`, keeping any live result.
+  Before dispatch, the main session saves each group's selected ids in
+  `second-look/<group>.json`. Each judge writes only its group's record, saving
+  each decision and complete replacement before applying it to the verdict file.
+  Resume applies saved replacements and checks the selected ids still without a
+  decision; it preserves overturned ids even though they are no longer fails.
+  Once every selected id has a decision and its replacement is applied, only the
+  main session combines the report fields into `second-look.json`. Its existence
+  alone doesn't mean all groups are done. Before applying a replacement, discard
+  `score.json`, including on resume. If an `INVALID_RESULTS` retry changes a verdict, discard
+  its old decision and the combined file, update that group's selection, and
+  finish the affected second looks before scoring again.
+  Carried verdicts had their look in their own run. Before this, a misjudged
+  critical gap went straight into the report: on one commit, one model failed
+  SSRF protection after reading one service, and another failed JWT validation
+  because a verifier set no clock tolerance, which is stricter, not weaker.
 
 The groups are fixed in `SKILL.md`, so two runs on the same content split the
 same way. Sizes are the audit fields' JSON characters divided by 4:
@@ -446,7 +529,9 @@ as `ns-audit-dependencies`' "Present the report".
 
 That makes 12 calls for a first audit, against about 260 for one call per item.
 Each call starts one Node.js process on a single local file. With sub-agents, the
-six group calls overlap.
+six group calls overlap. The second look (#54) adds no call: it runs one more
+sub-agent per group with a critical fail, and rewrites verdict files that `score`
+reads as usual.
 
 ## Contracts
 
@@ -632,7 +717,7 @@ One file per group, all in `verdicts/`:
 | `outcome` | always | `pass`, `fail`, `needs-execution`, `self-attested` |
 | `confidence` | `pass`, `fail` | `computable`, `proxy`, `judgment` |
 | `summary` | always | one line, at most 200 characters; a partly met item's `fail` says which part is met |
-| `evidence` | `pass` (at least one), `fail` (at least one, unless `searched`) | `[{ path, lines?, note }]`. `path` is relative to the repository and comes from `git ls-files`. `note` is at most 200 characters |
+| `evidence` | `pass` (at least one), `fail` (at least one, unless `searched`) | `[{ path, lines?, note }]`. `path` is relative to the repository and comes from `git ls-files`; from a linked repository it is `<name>:<path>`. `note` is at most 200 characters |
 | `searched` | `fail` with empty `evidence` | the paths and globs where the missing artifact was looked for. A fail by absence, such as a missing runbook, SLO or CI step, has no file to cite |
 | `checks` | `pass`, `fail`, `needs-execution` | one entry per item check, in order: `{ result: pass \| fail \| needs-execution \| not-applicable, note? }` |
 | `action` | `needs-execution` | `{ kind: scanner \| tests \| compiler \| live-request \| drill \| ci, command }`. The report groups by `kind` |
@@ -795,6 +880,9 @@ if its reason is blank or malformed; use `reason not recorded` in that case.
         run.json                status, versions, tenant and app, audited commit, dirty flag and dirty paths, each item's hash and outcome, the report's path
         version.json
         profile.json
+        inventory.json          the services the repository builds and runs, and what looks like one but isn't
+        second-look/<group>.json  selected critical fails and saved decisions, with complete replacement verdicts
+        second-look.json        combined report fields, written by the main session after all groups finish
         questions.json
         facts.json
         scope.json
@@ -835,6 +923,10 @@ if its reason is blank or malformed; use `reason not recorded` in that case.
 - The N|Solid tenant and app, when known.
 - `git rev-parse HEAD`, `dirty_paths`, and `dirty`, whether `dirty_paths` has
   any path.
+- `linked`, when the audit reads other repositories: each one's `name`, the
+  `path` of its checkout, the `include` paths read in it, and its `commit`,
+  `dirty_paths` and `dirty`, captured in that checkout as above. The report names
+  each one at its commit, without the local path.
 - `items`: each in-scope id with its `hash` and its outcome. The renderer writes
   them from `scope.json` and the verdicts; the agent doesn't copy them.
 
@@ -864,11 +956,41 @@ to judge again:
   at, and prefixes those paths with the submodule's path. When that commit isn't
   in the submodule's checkout, the submodule isn't checked out, it was added or
   removed, or it was among the previous run's `dirty_paths`, every path under it
-  counts as changed, and the files checked out there now count as added.
+  counts as changed, and the files checked out there now count as added, in the
+  submodules nested in it too, except those deleted there now.
+- changes in each linked repository (#54), diffed in its checkout now from the
+  commit the previous run recorded for it, with `<name>:` before every path, and
+  its recorded `dirty_paths` counted as above. When that commit isn't in the
+  checkout, every path in it counts as changed, and the files there now count as
+  added.
 
 A previous run whose `schema_version` differs from `version.json`'s, or that
 doesn't record one, needs a full audit too: its carried verdicts would fail
-`score` with a list of errors, and the re-audit says why up front instead.
+`score` with a list of errors, and the re-audit says why up front instead. So
+does a run that links different repositories than the previous one, or reads
+other paths in them: what the judges could see changed. So does a run whose
+`inventory.json` adds or removes a service, or whose previous run has none: the
+"every service" verdicts counted the earlier set, and no diff points at them.
+
+Services are compared by `path`, `entrypoints`, `kind`, `image` and `deploy`,
+counting each match once. A path alone can't tell two sets apart: a worker added
+beside the API at `.`, or a new entrypoint in the API, leaves the paths as they
+were while the checks would now walk code they never read. A service mapped to
+another Dockerfile or manifest is the same: when both files are tracked and
+neither changed, the diff points at nothing, and a pass that cites
+`deploy/old.yaml` would carry for a service now deployed by `deploy/new.yaml`.
+Another `kind` puts the service under other checks. The `name` and `language`
+are left out: each run picks the name, so a rename alone doesn't force a full
+audit, and the language follows from the entrypoints. A run without its own `inventory.json`,
+resumed from before inventories or stopped during step 1, carries nothing: the
+re-audit stops and says to write it, then run the re-audit again.
+
+The `elsewhere` locations saved in each run's `profile.json` are compared as a
+set of `what` and `where` pairs. Adding, removing or changing one requires a full
+audit before any verdict is carried: a user-confirmed location can turn an
+earlier absence fail into `needs-execution`, or the reverse when removed. An
+older run with no profile or no `elsewhere` has no locations; malformed entries
+also require a full audit. Reordering the same locations changes nothing.
 
 `checklist-reaudit.cjs` makes that selection into `reaudit.json` and copies every
 other verdict into `verdicts/carried.json` with `carried_from` and its original
@@ -928,8 +1050,13 @@ The outcome counts show what the judges submitted, and a live result scores over
 the static one. So when they differ, a `Live overrules static` line says how many
 items failed the source check but were confirmed live, or passed it while
 N|Solid saw no signal. The saved report also opens with an `Audited:` line: the
-commit, and whether it had uncommitted changes, the checklist version, the
-scoring model, and the N|Solid tenant and app.
+commit, and whether it had uncommitted changes, each linked repository at the
+commit read, the checklist version, the scoring model, and the N|Solid tenant
+and app. Then it lists the services audited, from `inventory.json`, and what
+wasn't counted as a service, with the reason. The summary, in the chat too, ends
+with a `Second look:` line saying how many critical fails were checked again and
+how many held, and the saved report lists each overturned one under Second look,
+after the critical gaps, with its reason.
 
 Every other section stays in the saved report. Those are Verified — Source, Needs
 Execution, Verified — Live, Live signal missing, Not checked live, Self-attested,

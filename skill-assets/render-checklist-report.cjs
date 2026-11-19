@@ -252,6 +252,7 @@ function repoRootForRunDir (runDir) {
 }
 
 function evidenceLink (runDir, evidencePath) {
+  if (/^[a-z0-9][a-z0-9._-]+:/.test(evidencePath)) return inlineCode(evidencePath)
   const root = repoRootForRunDir(runDir)
   if (!root) return inlineCode(evidencePath)
   const absolute = path.join(root, ...evidencePath.split('/'))
@@ -347,6 +348,12 @@ function renderProvenance (data) {
   if (typeof run.commit === 'string' && run.commit) {
     parts.push(`commit ${inlineCode(run.commit.slice(0, 12))}${run.dirty === true ? ' with uncommitted changes' : ''}`)
   }
+  // Each other repository the judges read, such as the deployment config's, at the commit read.
+  for (const repo of Array.isArray(run.linked) ? run.linked : []) {
+    if (!isRecord(repo) || typeof repo.name !== 'string' || !repo.name) continue
+    if (typeof repo.commit !== 'string' || !repo.commit) continue
+    parts.push(`${inlineCode(repo.name)} at ${inlineCode(repo.commit.slice(0, 12))}${repo.dirty === true ? ' with uncommitted changes' : ''}`)
+  }
   if (typeof run.checklist_version === 'string' && run.checklist_version) {
     parts.push(`checklist ${inlineCode(run.checklist_version)}`)
   }
@@ -376,6 +383,37 @@ function renderSummaryBlock (data) {
   }).length
   if (unseen > 0) {
     lines.push(`Live overrules static: ${unseen} ${unseen === 1 ? 'item' : 'items'} passed the source check but N|Solid saw no signal from the app, so ${unseen === 1 ? 'it scores' : 'they score'} as a fail.`)
+  }
+  const look = secondLookLine(data)
+  if (look) lines.push(look)
+  return lines.join('\n')
+}
+
+// The entries of second-look.json: every critical fail judged in this run, checked again by a
+// judge that didn't write it.
+function secondLookEntries (data) {
+  const look = isRecord(data.secondLook) ? data.secondLook : null
+  if (!look || !Array.isArray(look.checked)) return []
+  return look.checked.filter(entry => isRecord(entry) && typeof entry.id === 'string' && entry.id)
+}
+
+function secondLookLine (data) {
+  const entries = secondLookEntries(data)
+  if (entries.length === 0) return ''
+  const overturned = entries.filter(entry => entry.result === 'overturned').length
+  const checked = `Second look: ${entries.length} critical ${entries.length === 1 ? 'fail' : 'fails'} checked again by a judge that didn't write ${entries.length === 1 ? 'it' : 'them'}`
+  if (overturned === 0) return `${checked}; ${entries.length === 1 ? 'it held' : 'all held'}.`
+  return `${checked}; ${overturned} overturned, listed under Second look.`
+}
+
+function renderSecondLook (data) {
+  const overturned = secondLookEntries(data).filter(entry => entry.result === 'overturned')
+  if (overturned.length === 0) return ''
+  const lines = ['## Second look', '']
+  for (const entry of overturned) {
+    const outcome = typeof entry.outcome === 'string' && entry.outcome ? entry.outcome : 'changed'
+    const reason = typeof entry.reason === 'string' && entry.reason ? `: ${escapeMarkdown(oneLine(entry.reason))}` : ''
+    lines.push(`- ${inlineCode(entry.id)} — ${inlineCode('fail')} → ${inlineCode(outcome)}${reason}`)
   }
   return lines.join('\n')
 }
@@ -776,16 +814,38 @@ function renderRegulatoryOffer (data) {
   return 'Regulatory scope is not recorded; every regulatory tag below is undetermined. Run the `ns-decision-records` skill to record the framework scope.'
 }
 
+// The services every "every service" check counted, from inventory.json, and what it left out.
+function renderServices (data) {
+  const inventory = isRecord(data.inventory) ? data.inventory : null
+  if (!inventory || !Array.isArray(inventory.services)) return ''
+  const names = inventory.services
+    .filter(service => isRecord(service) && typeof service.name === 'string' && service.name)
+    .map(service => inlineCode(service.name))
+  if (names.length === 0) return ''
+  const lines = [`Services audited (${names.length}): ${names.join(', ')}.`]
+  const left = (Array.isArray(inventory.excluded) ? inventory.excluded : [])
+    .filter(entry => isRecord(entry) && typeof entry.path === 'string' && entry.path)
+    .map(entry => {
+      const reason = typeof entry.reason === 'string' && entry.reason ? ` (${escapeMarkdown(oneLine(entry.reason))})` : ''
+      return `${inlineCode(entry.path)}${reason}`
+    })
+  if (left.length > 0) lines.push(`Not counted as services: ${left.join(', ')}.`)
+  return lines.join('\n')
+}
+
 function renderReport (data) {
   ensureIndexes(data)
   const lines = [renderSummaryBlock(data)]
   const provenance = renderProvenance(data)
   if (provenance) lines.push('', provenance)
+  const services = renderServices(data)
+  if (services) lines.push('', services)
   const offer = renderRegulatoryOffer(data)
   if (offer) lines.push('', offer)
 
   const sections = [
     renderCriticalGaps(data, { includeRegulatory: true }),
+    renderSecondLook(data),
     renderVerifiedSource(data),
     renderNeedsExecution(data),
     renderVerifiedLive(data),
@@ -914,6 +974,8 @@ async function loadChecklistRun (runDir) {
   const reportItems = await readJsonFile(resolved, 'report-items.json', false)
   const liveItems = await readJsonFile(resolved, 'live-items.json', false)
   const correlation = await readJsonFile(resolved, 'correlation.json', false)
+  const inventory = await readJsonFile(resolved, 'inventory.json', false)
+  const secondLook = await readJsonFile(resolved, 'second-look.json', false)
 
   const verdicts = []
   for (const group of groups) {
@@ -940,6 +1002,8 @@ async function loadChecklistRun (runDir) {
     reportItems,
     liveItems,
     correlation,
+    inventory,
+    secondLook,
     groups,
     verdicts
   })

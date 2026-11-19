@@ -165,11 +165,11 @@ SHALL judge any section the table doesn't name as a group of its own.
 
 #### Scenario: A new audit finds an unfinished run
 
-- **GIVEN** the newest run's `run.json` has `status: "in-progress"`, the same `checklist_version` and the same commit as now
+- **GIVEN** the newest run's `run.json` has `status: "in-progress"`, the same `checklist_version` and the same commit as now, and every recorded linked checkout is still at its saved path and commit
 - **WHEN** the skill starts an audit
 - **THEN** it compares the version with what `version` prints on stdout, without `--out`, so nothing in that run is overwritten
 - **AND** it resumes that run at the first step whose file is missing
-- **AND** if the version or the commit differ, it starts a new run and says the unfinished one was left as it was
+- **AND** if the version, primary commit or any linked checkout's commit differ, or a linked checkout, path or commit is missing, it starts a new run and says the unfinished one was left as it was
 
 #### Scenario: New content adds a section
 
@@ -417,7 +417,8 @@ file covers it.
 
 `run.json` SHALL record the run's status, the checklist version, schema version,
 plugin version and scoring model, the N|Solid tenant and app when known, the
-audited commit, whether there were dirty paths and which, and each
+audited commit, whether there were dirty paths and which, each linked
+repository's name, checkout, paths read, commit and dirty paths, and each
 in-scope item's hash and outcome.
 
 #### Scenario: A completed run
@@ -443,6 +444,14 @@ in-scope item's hash and outcome.
 - **GIVEN** an earlier run failed an item by absence with `searched: ["runbooks/**"]` while `runbooks/payments.md` was deleted uncommitted, with `dirty_paths: ["runbooks/payments.md"]`, and the runbook has since been restored, so `git diff <commit>` is empty
 - **WHEN** the re-audit selects what to judge again
 - **THEN** it selects that item as `absence-resolved`, and it carries the fail when the runbook is still gone
+
+#### Scenario: A runbook deleted inside a dirty submodule is restored
+
+- **GIVEN** an earlier run failed an item by absence with `searched: ["vendor/lib/docs/**"]` while `vendor/lib/docs/payments.md` was deleted uncommitted inside the submodule `vendor/lib`, with `dirty_paths: ["vendor/lib"]`, and the runbook has since been restored, so neither commit moved and the diff is empty
+- **WHEN** the re-audit selects what to judge again
+- **THEN** it selects that item as `absence-resolved`, because the files checked out now under a submodule that was dirty count as added, in the submodules nested in it too, and it carries the fail only when nothing the search matches is checked out there now
+- **AND** the same holds for a submodule inside a linked repository, searched as `infra:vendor/lib/docs/**`
+- **AND** when that submodule isn't checked out now, every item with evidence under `vendor/lib/` is selected
 
 #### Scenario: A service in a monorepo package
 
@@ -504,6 +513,233 @@ Before judging, a re-audit SHALL tell the user which run it builds on, how many 
 - **WHEN** the user asks for an audit, not a fresh one
 - **THEN** the skill doesn't resume R1, because R2 is the newest run
 - **AND** it builds a re-audit on R2, and R1 is left as it was
+
+### Requirement: Deployment config in another repository is read, or named where it lives
+
+When the audited repository's deployment config lives in another repository, the skill SHALL read the paths there that belong to the service, and cite them as `<name>:<path>`. A check whose artifact's location the user confirmed in step 2, recorded under `elsewhere` or `linked`, SHALL be judged `needs-execution` when that location can't be read, naming where it lives. A claim in the repository's docs alone SHALL leave a missing artifact as a fail by absence, citing the doc and the search paths.
+
+#### Scenario: The deployment config is in another repository
+
+- **GIVEN** the repository's docs say its manifests live in another repository, and the user gives a checkout at `../infra` with the paths `clusters/*/api/**`
+- **WHEN** the skill answers the scope questions
+- **THEN** `profile.json` and `run.json` link `infra` with that checkout and those paths, `run.json` adds its commit and dirty paths, and `applicability.yaml` keeps only its `name` and `include` for later runs
+- **AND** a judge that finds resource limits in its `clusters/prod/api/values.yaml` cites `infra:clusters/prod/api/values.yaml`
+
+#### Scenario: The deployment config can't be read
+
+- **GIVEN** the user confirmed in step 2 that the NetworkPolicies live in a cluster and no checkout is available, recorded in `profile.json`'s `elsewhere`
+- **WHEN** a judge finds no NetworkPolicy in the repository
+- **THEN** it judges the check `needs-execution` with a `live-request` action that reads them from the cluster, names where they live, and doesn't fail the item by absence
+
+#### Scenario: Only the docs claim an artifact lives elsewhere
+
+- **GIVEN** the docs say the on-call rotation is run outside the repository, the user has not confirmed its location, and the audit finds no rotation
+- **WHEN** a judge evaluates the on-call check
+- **THEN** the item stays a fail by absence, with the doc cited and the search paths recorded
+
+#### Scenario: A teammate reuses the linked repository's scope
+
+- **GIVEN** `applicability.yaml` keeps `infra` and its `include` paths, but no prior run on this machine supplies its checkout path
+- **WHEN** the next audit answers the scope questions
+- **THEN** it asks for the checkout, keeps that path only in the ignored run files, and removes any legacy `path` from `applicability.yaml`
+
+#### Scenario: A linked evidence path appears in the report
+
+- **GIVEN** a verdict cites `infra:clusters/prod/api/values.yaml` and `src/server.ts`
+- **WHEN** the renderer writes the report
+- **THEN** it renders the linked evidence as inline code and the audited repository's own evidence as a relative link
+
+#### Scenario: A linked repository changed since the previous run
+
+- **GIVEN** a previous run read `infra` at commit `def456` and passed an item on `infra:clusters/prod/api/values.yaml`, and that file changed since
+- **WHEN** the re-audit selects what to judge again
+- **THEN** it selects that item
+- **AND** when `def456` isn't in the checkout, it selects every item with evidence in `infra`
+
+#### Scenario: The linked repositories changed
+
+- **GIVEN** the previous run read no other repository and this one reads `infra`, or both read it in different paths
+- **WHEN** the re-audit starts
+- **THEN** it stops and asks for a full audit, before carrying any verdict
+
+#### Scenario: The report names each commit
+
+- **GIVEN** a run that read `infra` at commit `def456`
+- **WHEN** the renderer writes the report
+- **THEN** its provenance line names the audited commit and `infra` at `def456`, without the checkout's local path
+
+#### Scenario: The user-confirmed elsewhere locations changed
+
+- **GIVEN** an earlier run failed an artifact by absence, and the new run's `profile.json` adds its user-confirmed external location under `elsewhere`
+- **WHEN** the re-audit compares the runs
+- **THEN** it requires a full audit before writing `reaudit.json` or `verdicts/carried.json`
+- **AND** removing a location or changing its `what` or `where` also requires a full audit; reordering the same locations does not
+- **AND** an older run without a profile or `elsewhere` counts as having no locations, while malformed locations require a full audit
+
+#### Scenario: A linked repository changed while a run was interrupted
+
+- **GIVEN** an unfinished run recorded `infra` at commit A and judged some groups, and that checkout now has commit B while the primary repository's HEAD is unchanged
+- **WHEN** the skill considers resuming the run
+- **THEN** it checks the linked checkout's top and HEAD against the saved path and commit, starts a new run, and leaves the unfinished run and its verdicts as they are
+- **AND** a missing checkout or a linked entry without its path or commit also requires a new run
+
+#### Scenario: Every linked checkout still matches an unfinished run
+
+- **GIVEN** the unfinished run's primary HEAD and checklist version still match, and every linked checkout's top and HEAD match its saved path and commit
+- **WHEN** the skill considers resuming the run
+- **THEN** it resumes at the first incomplete step without replacing the recorded linked commits
+
+#### Scenario: A linked checkout changed without a commit while a run was interrupted
+
+- **GIVEN** an unfinished run recorded `infra` clean at commit A, and `clusters/prod/api/values.yaml` there now changes `replicas: 2` to `replicas: 0` without a commit
+- **WHEN** the skill considers resuming the run
+- **THEN** the top and HEAD still match, but `git status` shows a modified file, so it starts a new run and leaves the unfinished one as it was
+- **AND** a linked checkout that was already dirty when the run recorded it also starts a new run, since its content can't be verified
+
+#### Scenario: A linked include path stays inside the service
+
+- **GIVEN** `infra` is linked with `clusters/*/api/**`, and holds `clusters/prod/api/values.yaml` and `clusters/prod/other-service/api/values.yaml`
+- **WHEN** a judge lists the linked paths
+- **THEN** it runs `git -C <path> ls-files -- ':(glob)clusters/*/api/**'`, which lists only `clusters/prod/api/values.yaml`
+
+#### Scenario: A fail by absence cites the doc that says where the artifact lives
+
+- **GIVEN** a previous run failed the network-policy item by absence, citing `README.md` and searching `infra:clusters/prod/**/networkpolicy*.yaml`
+- **WHEN** a matching NetworkPolicy is committed in `infra`, and the re-audit runs
+- **THEN** it judges the item again for `absence-resolved`, even though the verdict cites a doc
+
+### Requirement: Every service means every service in one inventory
+
+Before judging, the skill SHALL list the services the repository builds and runs in `inventory.json`, and every check about every service SHALL walk that list.
+
+#### Scenario: The inventory is built before judging
+
+- **GIVEN** a monorepo with a TypeScript `apps/api`, a JavaScript `apps/profiling-ingress` and an operators' CLI in `apps/ctl`
+- **WHEN** the skill profiles the project
+- **THEN** `inventory.json` lists `api` and `profiling-ingress` with their entrypoints, and lists `apps/ctl` under `excluded` with its reason
+- **AND** each service's `deploy` lists the files that deploy it, such as `deploy/api.yaml` in this repository or `infra:clusters/prod/api.yaml` in a linked one
+
+#### Scenario: A check about every service
+
+- **GIVEN** an inventory of 13 services, two of which register no crash handlers
+- **WHEN** a judge checks that every service handles crashes
+- **THEN** it fails the check, and its note names the two services
+- **AND** every judge, with any model, counts the same 13
+
+#### Scenario: The report lists the services
+
+- **GIVEN** a run with an inventory
+- **WHEN** the renderer writes the report
+- **THEN** it lists the services audited, and what wasn't counted as a service, with the reason
+
+#### Scenario: The services changed since the previous run
+
+- **GIVEN** the previous run's inventory lists `apps/api` and `apps/worker`, and this run's lists `apps/api` and `apps/ingest`
+- **WHEN** the re-audit starts
+- **THEN** it stops and asks for a full audit, naming the service added and the one removed
+- **AND** a previous run without an inventory needs a full audit too
+
+#### Scenario: A second service shares a listed path
+
+- **GIVEN** the previous run's inventory lists `api` at `.` with `src/app.js`, and this run's adds `worker` at `.` with `src/worker.js`
+- **WHEN** the re-audit starts
+- **THEN** it stops and asks for a full audit, naming `.` with `src/worker.js` as added, before carrying any verdict
+
+#### Scenario: A service gains an entrypoint
+
+- **GIVEN** the previous run's inventory lists `api` at `.` with `src/app.js`, and this run's lists it with `src/app.js` and `src/worker.js`
+- **WHEN** the re-audit starts
+- **THEN** it stops and asks for a full audit
+- **AND** renaming a service, or listing its entrypoints in another order, carries as before
+
+#### Scenario: A service is mapped to another deployment config
+
+- **GIVEN** the previous run's inventory maps `api` to `deploy/old.yaml`, a pass on resource limits cites that file, and this run's maps `api` to `deploy/new.yaml`
+- **AND** both files are tracked, and neither changed since the previous run
+- **WHEN** the re-audit starts
+- **THEN** it stops and asks for a full audit, naming the service with each mapping, before carrying any verdict
+- **AND** so does a service with another `image` or `kind`, while the same `deploy` paths in another order carry as before
+
+#### Scenario: This run has no inventory
+
+- **GIVEN** a previous run with an inventory, and a resumed run without `inventory.json`
+- **WHEN** the re-audit starts
+- **THEN** it carries nothing, and says to write `inventory.json` as step 1 says and run the re-audit again
+
+### Requirement: A critical gap gets a second look before it's reported
+
+Before scoring, every critical fail judged in the run SHALL be checked again by a judge that didn't write it, which SHALL overturn it only with evidence from the run and a complete replacement that satisfies the verdict contract. Each judge SHALL save decisions in its own group's file; only the main session SHALL combine them for the report after every group finishes. The report SHALL say how many held and list each overturned gap with its reason.
+
+#### Scenario: The first judge missed a guard in another service
+
+- **GIVEN** a judge failed SSRF protection, a critical item, after reading one service, and another service in the inventory checks every resolved address against a block list
+- **WHEN** the second look searches every service in the inventory
+- **THEN** it saves the complete replacement verdict and reason in its group's second-look record before rewriting the verdict as a `pass`, with every check and required field consistent with that outcome
+- **AND** the main session includes its report fields in `second-look.json` as `overturned`
+- **AND** the report lists it under Second look
+
+#### Scenario: A check read stricter than it is written
+
+- **GIVEN** a judge failed a critical item on a check whose `pass_if` the code meets, by reading the check stricter than it is written
+- **WHEN** the second look reads the failing check against its `pass_if`
+- **THEN** it overturns the fail, and its reason says what the check asks and where the code meets it
+
+#### Scenario: The fail holds
+
+- **GIVEN** a critical fail by absence for an on-call rotation, and no rotation in the repository, its docs or a linked repository
+- **WHEN** the second look checks it
+- **THEN** the verdict stays a `fail`, `second-look.json` records it as `confirmed`, and the summary says how many held
+
+#### Scenario: A re-audit's carried verdicts
+
+- **GIVEN** a re-audit that carries a critical fail from the previous run
+- **WHEN** the second look picks what to check
+- **THEN** it skips the carried verdict, which had its second look in its own run
+
+#### Scenario: A run resumes after the second look
+
+- **GIVEN** an interrupted run whose per-group records have decisions for every selected id and all replacements have been applied
+- **WHEN** it resumes at step 5 or later
+- **THEN** it merges the facts again and rebuilds a missing combined file without judging those items again
+
+#### Scenario: Two groups finish their second looks in parallel
+
+- **GIVEN** the main session saved the selected critical fails for `security` and `operations` before dispatching their second judges
+- **WHEN** those judges finish in parallel
+- **THEN** each writes only `second-look/<group>.json` and its group's verdict file
+- **AND** only the main session writes `second-look.json`, containing both groups' report fields after every selected id has a decision and its replacement has been applied
+
+#### Scenario: A group has not finished when the run resumes
+
+- **GIVEN** one group's second-look record is complete and another has selected ids without decisions
+- **WHEN** the run resumes, even if a combined `second-look.json` exists
+- **THEN** it finishes the incomplete group before scoring or rendering, preserving the completed group's decisions
+
+#### Scenario: An overturned check needs execution
+
+- **GIVEN** the second judge can settle a critical fail only by running a command
+- **WHEN** it replaces the verdict with `needs-execution`
+- **THEN** it rewrites the summary, confidence, evidence and every check consistently, with at least one needs-execution check, no failing check, and an action with its kind and command
+
+#### Scenario: An interruption follows a saved overturn
+
+- **GIVEN** a group's record saved an overturned decision and its complete replacement, but the run stopped before applying it to the verdict file
+- **WHEN** the run resumes
+- **THEN** it applies the saved replacement and keeps the original selected id and reason, even if an earlier attempt already changed that fail into a pass
+- **AND** it discards `score.json` when a verdict changes and scores again before rendering
+
+#### Scenario: A scoring retry changes a verdict
+
+- **GIVEN** the second look finished and an `INVALID_RESULTS` retry rewrites an item as a critical fail
+- **WHEN** the skill resubmits the verdicts
+- **THEN** it first discards that item's old second-look decision, the combined file and any score, selects the new critical fail and completes its second look
+- **AND** a retry that changes an item to another outcome removes its obsolete selection and decision before rebuilding the combined file
+
+#### Scenario: A resumed second look changes an already scored run
+
+- **GIVEN** an unfinished run has `score.json` but its second look is incomplete
+- **WHEN** completing the second look changes a verdict
+- **THEN** it discards the score and runs step 7 again before rendering
 
 ### Requirement: Client-only repositories are out of v1
 

@@ -34,9 +34,9 @@ Then pick `<repo>`, the directory that holds `.nsolid`:
 
 Work from `<repo>` from here on. When it isn't the current directory, tell the user which root you chose before step 1. The report path, under `<repo>/.nsolid`, shows it too.
 
-Then look for an unfinished run: the newest run, the `<runs-dir>/<stamp>` that sorts last, when its `run.json` has `"status": "in-progress"`. If there is one, run `$CL version` without `--out` and read its stdout. Resume that run when its `checklist_version` matches and its `commit` is still `HEAD`, at the first step whose file is missing. Otherwise start a new run, and say the unfinished one was left as it was. When the user asks for a fresh audit, always start a new run, and say the unfinished one was left as it was. Never resume an unfinished run that has a newer run after it, such as a fresh audit that finished: the newer run replaced it.
+Then look for an unfinished run: the newest run, the `<runs-dir>/<stamp>` that sorts last, when its `run.json` has `"status": "in-progress"`. If there is one, run `$CL version` without `--out` and read its stdout. Resume that run only when its `checklist_version` matches, its `commit` is still `HEAD`, and every entry in its `linked` list still has its recorded checkout and commit. For each entry, `git -C "<path>" rev-parse --show-toplevel` must identify that checkout's top, and `git -C "<path>" rev-parse HEAD` must equal its recorded `commit`. The checkout must also be clean, then and now: the entry's recorded `dirty` is `false`, and the two commands of step 0, run at the checkout's top, print nothing. A dirty checkout can't be verified, since its files may have changed again since the run read them. If any check fails, including a missing checkout, a dirty one, or an entry without a path or commit, start a new run, leave the unfinished run and its verdicts as they are, and say why it wasn't resumed. When all checks pass, pick up at the first step whose file is missing. When the user asks for a fresh audit, always start a new run, and say the unfinished one was left as it was. Never resume an unfinished run that has a newer run after it, such as a fresh audit that finished: the newer run replaced it.
 
-When the run resumes at step 5 or later, first do the end of step 4 again: merge every `facts_updates` into `facts.json` and run step 3. That merge leaves no new file, so a run that stopped before it would otherwise score without it. Doing it twice is harmless.
+When the run resumes at step 5 or later, first do the end of step 4 again: merge every `facts_updates` into `facts.json` and run step 3. That merge leaves no new file, so a run that stopped before it would otherwise score without it. Doing it twice is harmless. Then complete the second look using its per-group records below. If it changes any verdict, discard `score.json` and run step 7 again before rendering.
 
 A new run:
 
@@ -64,9 +64,9 @@ node "<skill-dir>/checklist-reaudit.cjs" --previous "<previous-run-dir>" --run "
 
 `--allow-fs-read` already covers `<runs-dir>`, which contains both runs. In step 4 judge only the ids in `reaudit.json`'s `rejudge`; each group's items file can still be written whole, and judges skip carried ids. In step 6 query the `relive` ids too, and write their `live` results into their verdicts in `carried.json`. `score` reads `verdicts/`, including `carried.json`. Never carry a live result forward.
 
-The script also diffs inside git submodules. A submodule whose earlier commit isn't fetched, or that isn't checked out, counts as changed throughout, so every item with evidence in it is judged again.
+The script also diffs inside git submodules. A submodule whose earlier commit isn't fetched, or that isn't checked out, counts as changed throughout, so every item with evidence in it is judged again. It diffs each linked repository the same way, in its checkout now, from the commit the previous run recorded for it. It also compares `inventory.json` with the previous run's, service by service, by `path`, `entrypoints`, `kind`, `image` and `deploy`: the "every service" verdicts counted the earlier services and cited their files, so a service added or removed, a second one at a listed path, a new entrypoint, another kind, or another Dockerfile or deployment config needs a full audit, even when no file changed. A renamed service alone doesn't. It compares the user-confirmed `elsewhere` locations saved in both runs' `profile.json` too: adding, removing or changing a location requires a full audit before any verdict is carried.
 
-When the script exits 1 with "run a full audit" (the previous commit isn't in the repository, its uncommitted changes weren't recorded, or its schema version differs), judge every item in step 4, and say why the earlier verdicts weren't reused.
+When the script exits 1 with "run a full audit", judge every item in step 4, and say why the earlier verdicts weren't reused. When it exits 1 because this run has no service inventory, write `inventory.json` as step 1 says, then run it again: no verdict is carried without one.
 
 Otherwise, before step 4, tell the user it's a re-audit: name the run it builds on and that run's commit (`previous` and `commit` in `reaudit.json`), say how many items it judges again (`rejudge`) and how many it carries (`carry`), and say that asking for a fresh audit judges every item again. When `rejudge` is empty, say no item needs judging again since that run. Don't say nothing changed: files can change without touching any item's evidence.
 
@@ -83,6 +83,23 @@ Make one pass over `git ls-files`, the package manifests, CI config, Dockerfiles
 
 Every judge reads `profile.json` instead of discovering the stack again.
 
+In the same pass, write `<run-dir>/inventory.json`, the services this repository builds and runs. Every judge counts these, so two runs, or two models, check the same set. Step 1 isn't done until both files exist, so a resumed run without `inventory.json` starts here:
+
+```json
+{
+  "services": [
+    { "name": "api", "path": "apps/api", "kind": "server", "language": "typescript", "entrypoints": ["apps/api/src/main.ts"], "image": "apps/api/Dockerfile", "deploy": ["deploy/api.yaml"] }
+  ],
+  "excluded": [
+    { "path": "apps/ctl", "reason": "an operators' CLI, not a running service" }
+  ]
+}
+```
+
+- Cross-check four sources: workspace packages with a start script, a server entrypoint or a `bin`; Dockerfiles; compose services; and deploy manifests. Each service any of them names goes in `services`, or in `excluded` with its reason.
+- `kind` is `server` (it listens on a port), `worker` (it consumes a queue or a schedule) or `job` (it runs and exits, such as a migration). `language` is what its entrypoints are written in, so a JavaScript service among TypeScript ones counts too. `image` is its Dockerfile, when it has one. `deploy` lists the files that deploy it: manifests, Helm values, compose files and infrastructure as code, as paths in this repository, or as `<name>:<path>` in a linked one (below). A re-audit compares `image` and `deploy` with the previous run's, so a service mapped to another file needs a full audit.
+- Libraries, CLIs, test fixtures and examples go in `excluded`.
+
 If the repository is only a distributed client (an Electron app or a published CLI with no server), say that this version audits server-side services, and stop unless the user asks to go on.
 
 ## 2. Answer the scope questions
@@ -94,6 +111,11 @@ Answer each one `yes`, `no` or `unknown`, with a `source` (`file`, `dependency`,
 - **Reuse earlier answers.** `<repo>/.nsolid/checklist/applicability.yaml` keeps them. Ask again only when a new signal contradicts a kept answer.
 - **Check whether the `nsolid` server is connected by its tools, not its name.** It is connected when tools named `mcp__nsolid__…` are available; when tools load on demand, search for `list_apps`. A failed server in the session's MCP list doesn't settle it: the plugin's own bundled server is also called `nsolid`, and another one, such as a local Console's, may be the one connected. When unsure, call `list_apps`; an answer means it's connected.
 - **Ask the user the `ask` questions,** and, when the `nsolid` server is connected, which N|Solid tenant and app run this service. Production and staging are usually separate tenants. With no one to answer, an `ask` question stays `unknown` and the live tier doesn't run.
+- **Ask where the deployment config lives** when the repository doesn't hold it: its docs or CI say the manifests, Helm values or infrastructure as code live in another repository, a cluster or a secrets manager, or `profile.json` has a `deploy_target` and no manifests are tracked. `applicability.yaml`'s `linked` keeps each repository's `name` and `include`. Reuse its local checkout path from a prior run's `profile.json` when it still exists; otherwise ask for the checkout.
+  - For another repository, ask for a local checkout and the paths in it that belong to this service, such as `clusters/*/resources/api/**`: `*` matches within one directory, and `**` across directories. The path must be the checkout's top: `git -C <path> rev-parse --show-toplevel` prints it. Name it with two or more lowercase letters, digits, `.`, `_` or `-`, starting with a letter or digit, such as `infra`; evidence read there is `infra:<path>`.
+  - Add it to `profile.json` as `"linked": [{ "name", "path", "include" }]`, and to `run.json` with its `"commit"` (`git -C <path> rev-parse HEAD`), `"dirty_paths"` and `"dirty"`, from the two commands of step 0 run at the checkout's top.
+  - Where it holds a service's deployment config, add those paths to that service's `deploy` in `inventory.json`, as `<name>:<path>`.
+  - Add what can't be had as a checkout (a cluster, a secrets manager, a repository the user doesn't have) to `profile.json` as `"elsewhere": [{ "what", "where" }]`.
 - **Read regulatory scope from the ADR,** found through `.nsolid/decisions.yaml` or by its source `urn:sourcerer:profile:regulatory-scope`, into `profile.json`'s `regulatory_scope` (each framework `yes`, `no` or `undetermined`). Don't ask for it. Without the ADR, leave it out: the report marks every regulatory tag undetermined and offers `ns-decision-records`.
 
 Write `<run-dir>/facts.json`:
@@ -111,7 +133,7 @@ Write `<run-dir>/facts.json`:
 }
 ```
 
-Then update `applicability.yaml` with each answer, its source, the date and the checklist version, and the tenant and app. Add the tenant and app to `run.json` as `"tenant"` and `"app"`, so the report says which N|Solid app it checked.
+Then update `applicability.yaml` with each answer, its source, the date and the checklist version, the tenant and app, and the linked repositories with only their `name` and `include`. Keep checkout paths in the ignored `profile.json` and `run.json` files, removing any previously saved `path` from `applicability.yaml`. Add the tenant and app to `run.json` as `"tenant"` and `"app"`, so the report says which N|Solid app it checked.
 
 ## 3. Scope
 
@@ -144,7 +166,7 @@ For each group, write its items with one `--section` per section:
 $CL applicable --facts "<run-dir>/facts.json" --section architecture-codebase --section api-design-contract-management --fields id,priority,title,rule,applies_if,checks --out "<run-dir>/items-code.json"
 ```
 
-A judge reads that file and `profile.json`, judges each item against its `rule` and `checks`, and writes `<run-dir>/verdicts/<group>.json` in one piece:
+A judge reads that file, `profile.json` and `inventory.json`, judges each item against its `rule` and `checks`, and writes `<run-dir>/verdicts/<group>.json` in one piece:
 
 ```json
 { "group": "code", "facts_updates": {}, "verdicts": [ ... ] }
@@ -160,7 +182,7 @@ Each verdict:
 | `outcome` | always | `pass`, `fail`, `needs-execution`, `self-attested` |
 | `confidence` | `pass`, `fail` | `computable` (an unambiguous fact), `proxy` (presence or a keyword, not proof of correct use), `judgment` (you read the code and reasoned) |
 | `summary` | always | one line, at most 200 characters. A partly met item is a `fail` that says which part is met |
-| `evidence` | `pass` (at least one); `fail` (at least one, unless `searched`) | `[{ "path", "lines"?, "note" }]`. `path` comes from `git ls-files`, relative, with `/`. `lines` is a string, such as `"12-40"`. `note` is at most 200 characters |
+| `evidence` | `pass` (at least one); `fail` (at least one, unless `searched`) | `[{ "path", "lines"?, "note" }]`. `path` comes from `git ls-files`, relative, with `/`; from a linked repository it's `<name>:<path>`. `lines` is a string, such as `"12-40"`. `note` is at most 200 characters |
 | `searched` | a `fail` with no evidence | an array of strings: the paths and globs, relative like `evidence` paths, where the missing artifact was looked for, for a fail by absence (no runbook, no SLO, no CI step) |
 | `checks` | `pass`, `fail`, `needs-execution` | one entry per item check, in order: `{ "result": "pass" \| "fail" \| "needs-execution" \| "not-applicable", "note"? }`. `note` is at most 200 characters |
 | `action` | `needs-execution` | `{ "kind": "scanner" \| "tests" \| "compiler" \| "live-request" \| "drill" \| "ci", "command" }` |
@@ -173,12 +195,35 @@ Judges follow these rules:
 
 - **Never pass an item without evidence from this run.** No "probably fine" from context.
 - **Don't open secrets.** You may confirm that `.env`, a key or a credentials file is tracked (`git ls-files` shows it), but never read it. A verdict about a secret names where it is, never its value.
+- **Read linked repositories where an item's artifact lives there.** For each one in `profile.json`, list its `include` paths with `git -C <path> ls-files -- ':(glob)<include>'`, one quoted pathspec per path, and read them like the repository's own files. `:(glob)` keeps `*` within one directory; without it, `clusters/*/api/**` also lists `clusters/prod/other-service/api/`, another service's config. Evidence and `searched` entries from it are `<name>:<path>`, the path relative to its top, such as `infra:clusters/prod/api/values.yaml`.
+- **A user-confirmed location can need execution.** When the user confirmed an artifact's location in step 2, recorded under `profile.json`'s `elsewhere` or `linked`, and that location can't be read, judge that check `needs-execution`, with a `live-request` action whose command reads the deployed state (for example `kubectl get networkpolicy -n <namespace>`), and name the place in the summary. A claim in the repository's docs alone leaves a missing artifact as a fail by absence: cite the doc and record where you searched.
+- **Every service means every service in `inventory.json`.** For a check about every service, container or entrypoint, walk the whole inventory: name the services that fail in the check's `note`, and cite evidence for each one that passes, its `deploy` paths included. Don't count a service the inventory doesn't list, and don't skip one because it's built differently from the rest.
 - **No code in verdicts.** Summaries and notes are prose; the CLI rejects secret-shaped text.
 - **An equivalent counts only if it enforces the same thing.** Record it in `equivalent`, naming what it misses. Without one, the check fails; it is not skipped.
 - **Never invent an ADR** for a decision-record item that has none: report it missing.
 - **Facts are the only way out of scope.** A judge never writes a `not-applicable` verdict. If it settles an `unknown` question, it adds `"<question id>": { "answer", "source", "evidence" }` to `facts_updates` instead.
 
 After all groups: merge every `facts_updates` into `facts.json` and run step 3 again. When two groups settled the same question differently, keep it `unknown`, and add it to `run.json` as `"disagreements": [{ "question": "<question id>", "answers": [{ "group", "answer", "evidence" }] }]`; the report lists both answers.
+
+### A second look at every critical gap
+
+Then give every critical fail judged in this run a second look: each `fail` verdict whose item has `"priority": "critical"` in `scope.json`, except those in `verdicts/carried.json`. Before dispatching any judges, the main session saves those ids per group in `<run-dir>/second-look/<group>.json`, as `{ "selected": ["<item id>"], "checked": [] }`. On resume, keep that selection and any decisions already saved, including ids whose fail has since been overturned, and add any newly judged critical fail.
+
+A judge that didn't write the verdict does this: when the harness has a sub-agent tool, one fresh sub-agent per group that has selected ids left to check; without one, the main session, once every group is done. Each judge owns only its group's verdict and second-look files. It reads the item's `rule` and `checks` in the group's items file, the verdict, `profile.json` and `inventory.json`, and tries to disprove the fail:
+
+- Look for the missing artifact wherever it could be: every service in `inventory.json` and every linked repository, not only where the first judge looked.
+- Read each failing check against its `pass_if`, and fail only what it asks for, not a stricter reading of it.
+- When it finds what the first judge missed, prepare a complete replacement verdict according to the verdict table above: `outcome`, `summary`, `confidence`, every `checks` entry, `evidence`, and an `action` for `needs-execution`. A `pass` has no failing check; `needs-execution` has a check that needs execution and no failing check. Keep any live result already obtained in this run. Otherwise the fail stands as it is.
+
+For each selected id, atomically save a decision in that group's `checked` array before applying a replacement to its verdict file. The entry has `id`, `result` (`confirmed` or `overturned`), `outcome` after the look and `reason` (at most 200 characters); an overturned entry also keeps the complete replacement as `verdict`. Before applying a replacement, discard `score.json`, then atomically rewrite the verdict file, leaving the rest of the group as it is. On resume, apply saved replacements still missing from the verdict files first, then check the selected ids with no decision. A group is done only when every selected id has a decision and every replacement has been applied.
+
+After all groups are done, only the main session atomically writes `<run-dir>/second-look.json`, combining their decisions with only these report fields:
+
+```json
+{ "checked": [{ "id": "<item id>", "result": "confirmed", "outcome": "fail", "reason": "no rotation in the repository, its docs or the linked repository" }] }
+```
+
+The report says how many held and lists each one overturned, so a reader can check the second judge too. The combined file alone doesn't prove completion: check the per-group records and their applied verdicts before scoring or rendering.
 
 ## 5. Report fields
 
@@ -217,7 +262,7 @@ When the server isn't connected, or the tenant or app's identity is unknown, ski
 $CL score --facts "<run-dir>/facts.json" --results "<run-dir>/verdicts" --out "<run-dir>/score.json"
 ```
 
-`score` validates every verdict first. On `INVALID_RESULTS`, stderr names each item and field: judge only those items again, rewrite their group files, and resubmit, at most twice. Then stop without a report and list the errors.
+`score` validates every verdict first. On `INVALID_RESULTS`, stderr names each item and field: judge only those items again and rewrite their group files. For each changed verdict, discard its second-look decision and the combined `second-look.json`, and discard `score.json`. If it is now a critical fail, add it to its group's selection; otherwise remove it. Complete the affected second looks and rebuild the combined file before resubmitting, at most twice. Then stop without a report and list the errors.
 
 ## 8. Render and save
 
@@ -245,7 +290,7 @@ Return the renderer's stdout verbatim as the complete final response: same wordi
 
 ## Guardrails
 
-- Read the repository through `git ls-files`, never the raw file tree.
+- Read the repository, and each linked one, through `git ls-files`, never the raw file tree.
 - Never run the CLI without `--permission`, and never redirect its stdout into a file.
 - Never pass an item without evidence, and never open a secret.
 - Never call an MCP tool outside the list in step 6.

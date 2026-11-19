@@ -34,6 +34,11 @@ const {
 const tempRoots: string[] = []
 const PREVIOUS_STAMP = '2026-10-01T09-00-00-000Z'
 const NEW_STAMP = '2026-10-02T09-00-00-000Z'
+// Both runs list the same service unless a test says otherwise, as step 1 writes it in every run.
+const DEFAULT_INVENTORY = {
+  services: [{ name: 'app', path: '.', kind: 'server', entrypoints: ['src/app.js'] }],
+  excluded: []
+}
 
 interface Repo {
   root: string
@@ -81,11 +86,15 @@ async function writePreviousRun (repo: Repo, options: {
   stamp?: string
   status?: string
   facts?: Record<string, any>
+  inventory?: Record<string, any> | null
   verdicts: Array<{ group: string, verdicts: Array<Record<string, any>> }>
 }): Promise<string> {
   const stamp = options.stamp || PREVIOUS_STAMP
   const runDir = path.join(repo.root, '.nsolid', 'checklist', 'runs', stamp)
   const verdicts = options.verdicts.flatMap(group => group.verdicts)
+  if (options.inventory !== null) {
+    await writeJson(path.join(runDir, 'inventory.json'), options.inventory || DEFAULT_INVENTORY)
+  }
   await writeJson(path.join(runDir, 'run.json'), {
     status: options.status || 'complete',
     schema_version: '1',
@@ -114,9 +123,13 @@ async function writeNewRun (repo: Repo, options: {
   facts?: Record<string, any>
   questions?: Array<Record<string, any>>
   changed?: Record<string, any>
+  inventory?: Record<string, any> | null
 }): Promise<string> {
   const stamp = options.stamp || NEW_STAMP
   const runDir = path.join(repo.root, '.nsolid', 'checklist', 'runs', stamp)
+  if (options.inventory !== null) {
+    await writeJson(path.join(runDir, 'inventory.json'), options.inventory || DEFAULT_INVENTORY)
+  }
   await writeJson(path.join(runDir, 'version.json'), {
     checklist_version: '1.0.0',
     schema_version: '1',
@@ -882,6 +895,103 @@ test('a submodule that was dirty in the previous run counts as changed throughou
   assert.deepEqual(result.reaudit.carry, ['code.app', 'operations.runbook'])
 })
 
+// A fail by absence that searched under vendor/lib while docs/existing.md was deleted there,
+// uncommitted: the previous run recorded the submodule as dirty.
+const DOCS_ABSENT = [{
+  group: 'operations',
+  verdicts: [{ id: 'ops.docs', outcome: 'fail', summary: 'no docs', evidence: [], searched: ['vendor/lib/docs/**'] }]
+}]
+
+test('a file deleted inside a submodule that was dirty, and restored since, resolves a fail by absence', async () => {
+  const repo = await makeRepoWithSubmodule()
+  const previousDir = await writePreviousRun(repo, { verdicts: DOCS_ABSENT })
+  const runFile = path.join(previousDir, 'run.json')
+  await writeJson(runFile, { ...(await readJson(runFile)), dirty: true, dirty_paths: ['vendor/lib'] })
+  // docs/existing.md is back, and neither commit moved: the diff is empty.
+  const runDir = await writeNewRun(repo, { ids: ['ops.docs'] })
+
+  const result = await reaudit(previousDir, runDir)
+  assert.deepEqual(reasonsFor(result.reaudit, 'ops.docs'), ['absence-resolved'])
+  assert.deepEqual(result.reaudit.carry, [])
+})
+
+test('a file deleted inside a submodule that was dirty, and still gone, keeps the fail by absence carried', async () => {
+  const repo = await makeRepoWithSubmodule()
+  await fs.rm(path.join(repo.root, 'vendor', 'lib', 'docs', 'existing.md'))
+  const previousDir = await writePreviousRun(repo, { verdicts: DOCS_ABSENT })
+  const runFile = path.join(previousDir, 'run.json')
+  await writeJson(runFile, { ...(await readJson(runFile)), dirty: true, dirty_paths: ['vendor/lib'] })
+  const runDir = await writeNewRun(repo, { ids: ['ops.docs'] })
+
+  const result = await reaudit(previousDir, runDir)
+  assert.deepEqual(result.reaudit.rejudge, [])
+  assert.deepEqual(result.reaudit.carry, ['ops.docs'])
+})
+
+test('a file restored inside a submodule nested in one that was dirty resolves a fail by absence', async () => {
+  const sub = await makeRepo({ 'docs/existing.md': '# docs\n' })
+  const lib = await makeRepo({ 'src/limits.js': 'module.exports = 1\n' })
+  git(lib.root, ['-c', 'protocol.file.allow=always', 'submodule', 'add', '-q', sub.root, 'sub'])
+  git(lib.root, ['commit', '-q', '-m', 'add the nested submodule'])
+  const repo = await makeRepo()
+  git(repo.root, ['-c', 'protocol.file.allow=always', 'submodule', 'add', '-q', lib.root, 'vendor/lib'])
+  git(repo.root, ['-c', 'protocol.file.allow=always', 'submodule', 'update', '-q', '--init', '--recursive'])
+  git(repo.root, ['commit', '-q', '-m', 'add the submodule'])
+  const audited = { root: repo.root, commit: git(repo.root, ['rev-parse', 'HEAD']).trim() }
+  const previousDir = await writePreviousRun(audited, {
+    verdicts: [{
+      group: 'operations',
+      verdicts: [{ id: 'ops.docs', outcome: 'fail', summary: 'no docs', evidence: [], searched: ['vendor/lib/sub/docs/**'] }]
+    }]
+  })
+  const runFile = path.join(previousDir, 'run.json')
+  await writeJson(runFile, { ...(await readJson(runFile)), dirty: true, dirty_paths: ['vendor/lib'] })
+  const runDir = await writeNewRun(audited, { ids: ['ops.docs'] })
+
+  const result = await reaudit(previousDir, runDir)
+  assert.deepEqual(reasonsFor(result.reaudit, 'ops.docs'), ['absence-resolved'])
+})
+
+test('a submodule that was dirty and is no longer checked out counts as changed throughout', async () => {
+  const repo = await makeRepoWithSubmodule()
+  const previousDir = await writePreviousRun(repo, { verdicts: SUBMODULE_VERDICTS })
+  const runFile = path.join(previousDir, 'run.json')
+  await writeJson(runFile, { ...(await readJson(runFile)), dirty: true, dirty_paths: ['vendor/lib'] })
+  git(repo.root, ['submodule', 'deinit', '-q', '-f', 'vendor/lib'])
+  const runDir = await writeNewRun(repo, { ids: SUBMODULE_IDS })
+
+  const result = await reaudit(previousDir, runDir)
+  assert.deepEqual(reasonsFor(result.reaudit, 'code.limits'), ['evidence-changed'])
+  assert.deepEqual(reasonsFor(result.reaudit, 'code.other'), ['evidence-changed'])
+  assert.deepEqual(result.reaudit.carry, ['code.app', 'operations.runbook'])
+})
+
+test('an untracked repository listed dirty as nested/ counts as changed throughout, its files as added', async () => {
+  const repo = await makeRepo()
+  const nested = path.join(repo.root, 'nested')
+  await fs.mkdir(path.join(nested, 'docs'), { recursive: true })
+  await fs.writeFile(path.join(nested, 'docs', 'existing.md'), '# docs\n')
+  git(nested, ['init', '-q'])
+  git(nested, ['-c', 'user.name=Checklist Test', '-c', 'user.email=checklist@example.com', 'add', '-A'])
+  git(nested, ['-c', 'user.name=Checklist Test', '-c', 'user.email=checklist@example.com', 'commit', '-q', '-m', 'docs'])
+  const previousDir = await writePreviousRun(repo, {
+    verdicts: [{
+      group: 'operations',
+      verdicts: [
+        { id: 'ops.docs', outcome: 'fail', summary: 'no docs', evidence: [], searched: ['nested/docs/**'] },
+        { id: 'ops.cited', outcome: 'pass', summary: 'docs hold', evidence: [{ path: 'nested/docs/existing.md' }] }
+      ]
+    }]
+  })
+  const runFile = path.join(previousDir, 'run.json')
+  await writeJson(runFile, { ...(await readJson(runFile)), dirty: true, dirty_paths: ['nested/'] })
+  const runDir = await writeNewRun(repo, { ids: ['ops.docs', 'ops.cited'] })
+
+  const result = await reaudit(previousDir, runDir)
+  assert.deepEqual(reasonsFor(result.reaudit, 'ops.docs'), ['absence-resolved'])
+  assert.deepEqual(reasonsFor(result.reaudit, 'ops.cited'), ['evidence-changed'])
+})
+
 test('an unchanged submodule changes nothing', async () => {
   const repo = await makeRepoWithSubmodule()
   const previousDir = await writePreviousRun(repo, { verdicts: SUBMODULE_VERDICTS })
@@ -890,4 +1000,490 @@ test('an unchanged submodule changes nothing', async () => {
   const result = await reaudit(previousDir, runDir)
   assert.deepEqual(result.reaudit.rejudge, [])
   assert.deepEqual(result.reaudit.carry, SUBMODULE_IDS)
+})
+
+// A service whose deployment config lives in another repository, `infra`, linked to the audit.
+// Evidence read there is `infra:<path>`.
+const LINKED_VERDICTS = [{
+  group: 'delivery',
+  verdicts: [
+    { id: 'delivery.limits', outcome: 'pass', summary: 'limits are set', evidence: [{ path: 'infra:clusters/prod/api/values.yaml' }] },
+    { id: 'delivery.web', outcome: 'pass', summary: 'web holds', evidence: [{ path: 'infra:clusters/prod/web/values.yaml' }] },
+    { id: 'delivery.app', outcome: 'pass', summary: 'app holds', evidence: [{ path: 'src/app.js' }] },
+    { id: 'delivery.policy', outcome: 'fail', summary: 'no network policy', evidence: [], searched: ['infra:clusters/prod/**/networkpolicy*.yaml'] }
+  ]
+}]
+const LINKED_IDS = ['delivery.limits', 'delivery.web', 'delivery.app', 'delivery.policy']
+
+async function makeInfraRepo (): Promise<Repo> {
+  return await makeRepo({
+    'clusters/prod/api/values.yaml': 'replicas: 2\n',
+    'clusters/prod/web/values.yaml': 'replicas: 1\n'
+  })
+}
+
+// Records `infra` in both runs: in the previous one with the commit and dirty paths it judged.
+async function linkInfra (previousDir: string, runDir: string, infra: Repo, previous: Record<string, any> = {}): Promise<void> {
+  const runFile = path.join(previousDir, 'run.json')
+  await writeJson(runFile, {
+    ...(await readJson(runFile)),
+    linked: [{ name: 'infra', path: infra.root, include: ['clusters/prod/**'], commit: infra.commit, dirty: false, dirty_paths: [], ...previous }]
+  })
+  await writeJson(path.join(runDir, 'run.json'), {
+    status: 'in-progress',
+    linked: [{ name: 'infra', path: infra.root, include: ['clusters/prod/**'] }]
+  })
+}
+
+test('a change in a linked repository selects the items with evidence there', async () => {
+  const infra = await makeInfraRepo()
+  const repo = await makeRepo()
+  const previousDir = await writePreviousRun(repo, { verdicts: LINKED_VERDICTS })
+  await fs.writeFile(path.join(infra.root, 'clusters', 'prod', 'api', 'values.yaml'), 'replicas: 3\n')
+  await fs.writeFile(path.join(infra.root, 'clusters', 'prod', 'networkpolicy-api.yaml'), 'kind: NetworkPolicy\n')
+  git(infra.root, ['add', '-A'])
+  git(infra.root, ['commit', '-q', '-m', 'raise replicas, add a policy'])
+  const runDir = await writeNewRun(repo, { ids: LINKED_IDS })
+  await linkInfra(previousDir, runDir, infra)
+
+  const result = await reaudit(previousDir, runDir)
+  assert.deepEqual(reasonsFor(result.reaudit, 'delivery.limits'), ['evidence-changed'])
+  assert.deepEqual(reasonsFor(result.reaudit, 'delivery.policy'), ['absence-resolved'])
+  assert.deepEqual(result.reaudit.carry, ['delivery.web', 'delivery.app'])
+})
+
+// A docs claim alone leaves a fail by absence that cites the doc and records where it searched.
+const CITED_ABSENCE_VERDICTS = [{
+  group: 'delivery',
+  verdicts: [{
+    id: 'delivery.policy',
+    outcome: 'fail',
+    summary: 'the docs say the network policies live in infra, and none is there',
+    evidence: [{ path: 'README.md', note: 'says the policies live in the infra repository' }],
+    searched: ['infra:clusters/prod/**/networkpolicy*.yaml']
+  }]
+}]
+
+test('a fail by absence that cites a doc is judged again when what it searched for is added', async () => {
+  const infra = await makeInfraRepo()
+  const repo = await makeRepo()
+  const previousDir = await writePreviousRun(repo, { verdicts: CITED_ABSENCE_VERDICTS })
+  await fs.writeFile(path.join(infra.root, 'clusters', 'prod', 'networkpolicy-api.yaml'), 'kind: NetworkPolicy\n')
+  git(infra.root, ['add', '-A'])
+  git(infra.root, ['commit', '-q', '-m', 'add a policy'])
+  const runDir = await writeNewRun(repo, { ids: ['delivery.policy'] })
+  await linkInfra(previousDir, runDir, infra)
+
+  const result = await reaudit(previousDir, runDir)
+  assert.deepEqual(reasonsFor(result.reaudit, 'delivery.policy'), ['absence-resolved'])
+})
+
+test('a fail by absence that cites a doc stays carried when nothing it searched for is added', async () => {
+  const infra = await makeInfraRepo()
+  const repo = await makeRepo()
+  const previousDir = await writePreviousRun(repo, { verdicts: CITED_ABSENCE_VERDICTS })
+  await fs.writeFile(path.join(infra.root, 'clusters', 'prod', 'api', 'values.yaml'), 'replicas: 3\n')
+  git(infra.root, ['add', '-A'])
+  git(infra.root, ['commit', '-q', '-m', 'raise replicas'])
+  const runDir = await writeNewRun(repo, { ids: ['delivery.policy'] })
+  await linkInfra(previousDir, runDir, infra)
+
+  const result = await reaudit(previousDir, runDir)
+  assert.deepEqual(result.reaudit.rejudge, [])
+  assert.deepEqual(result.reaudit.carry, ['delivery.policy'])
+})
+
+test('uncommitted changes in a linked repository count too', async () => {
+  const infra = await makeInfraRepo()
+  const repo = await makeRepo()
+  const previousDir = await writePreviousRun(repo, { verdicts: LINKED_VERDICTS })
+  await fs.writeFile(path.join(infra.root, 'clusters', 'prod', 'api', 'values.yaml'), 'replicas: 3\n')
+  await fs.writeFile(path.join(infra.root, 'clusters', 'prod', 'networkpolicy-api.yaml'), 'kind: NetworkPolicy\n')
+  const runDir = await writeNewRun(repo, { ids: LINKED_IDS })
+  await linkInfra(previousDir, runDir, infra)
+
+  const result = await reaudit(previousDir, runDir)
+  assert.deepEqual(reasonsFor(result.reaudit, 'delivery.limits'), ['evidence-changed'])
+  assert.deepEqual(reasonsFor(result.reaudit, 'delivery.policy'), ['absence-resolved'])
+  assert.deepEqual(result.reaudit.carry, ['delivery.web', 'delivery.app'])
+})
+
+test("a linked repository whose previous commit isn't in its checkout counts as changed throughout", async () => {
+  const infra = await makeInfraRepo()
+  const repo = await makeRepo()
+  const previousDir = await writePreviousRun(repo, { verdicts: LINKED_VERDICTS })
+  const runDir = await writeNewRun(repo, { ids: LINKED_IDS })
+  await linkInfra(previousDir, runDir, infra, { commit: 'f'.repeat(40) })
+
+  const result = await reaudit(previousDir, runDir)
+  assert.deepEqual(reasonsFor(result.reaudit, 'delivery.limits'), ['evidence-changed'])
+  assert.deepEqual(reasonsFor(result.reaudit, 'delivery.web'), ['evidence-changed'])
+  // Nothing there matches the policy the fail searched for, so it still holds.
+  assert.deepEqual(result.reaudit.carry, ['delivery.app', 'delivery.policy'])
+})
+
+test('a linked repository that was dirty in the previous run counts its dirty paths as changed', async () => {
+  const infra = await makeInfraRepo()
+  const repo = await makeRepo()
+  const previousDir = await writePreviousRun(repo, { verdicts: LINKED_VERDICTS })
+  const runDir = await writeNewRun(repo, { ids: LINKED_IDS })
+  await linkInfra(previousDir, runDir, infra, { dirty: true, dirty_paths: ['clusters/prod/web/values.yaml'] })
+
+  const result = await reaudit(previousDir, runDir)
+  assert.deepEqual(reasonsFor(result.reaudit, 'delivery.web'), ['evidence-changed'])
+  assert.deepEqual(result.reaudit.carry, ['delivery.limits', 'delivery.app', 'delivery.policy'])
+})
+
+test('a file deleted inside a dirty submodule of a linked repository, and restored since, resolves a fail by absence', async () => {
+  const infra = await makeRepoWithSubmodule()
+  const repo = await makeRepo()
+  const previousDir = await writePreviousRun(repo, {
+    verdicts: [{
+      group: 'operations',
+      verdicts: [{ id: 'ops.docs', outcome: 'fail', summary: 'no docs', evidence: [], searched: ['infra:vendor/lib/docs/**'] }]
+    }]
+  })
+  const runDir = await writeNewRun(repo, { ids: ['ops.docs'] })
+  // infra's vendor/lib/docs/existing.md was deleted then, and is back now; neither commit moved.
+  await linkInfra(previousDir, runDir, infra, { dirty: true, dirty_paths: ['vendor/lib'] })
+
+  const result = await reaudit(previousDir, runDir)
+  assert.deepEqual(reasonsFor(result.reaudit, 'ops.docs'), ['absence-resolved'])
+  assert.deepEqual(result.reaudit.carry, [])
+})
+
+test('an unchanged linked repository changes nothing', async () => {
+  const infra = await makeInfraRepo()
+  const repo = await makeRepo()
+  const previousDir = await writePreviousRun(repo, { verdicts: LINKED_VERDICTS })
+  const runDir = await writeNewRun(repo, { ids: LINKED_IDS })
+  await linkInfra(previousDir, runDir, infra)
+
+  const result = await reaudit(previousDir, runDir)
+  assert.deepEqual(result.reaudit.rejudge, [])
+  assert.deepEqual(result.reaudit.carry, LINKED_IDS)
+})
+
+test('linking a repository, reading other paths in it, or an unusable name needs a full audit', async () => {
+  const infra = await makeInfraRepo()
+  const repo = await makeRepo()
+  const previousDir = await writePreviousRun(repo, { verdicts: LINKED_VERDICTS })
+
+  // The previous run read no other repository; this one reads infra.
+  const added = await writeNewRun(repo, { ids: LINKED_IDS })
+  await writeJson(path.join(added, 'run.json'), { status: 'in-progress', linked: [{ name: 'infra', path: infra.root, include: ['clusters/prod/**'] }] })
+  let cli = runCli(previousDir, added)
+  assert.equal(cli.status, 1)
+  assert.match(cli.stderr, /the linked repositories, or the paths read in them, changed since the previous run; run a full audit/)
+  await assert.rejects(fs.access(path.join(added, 'reaudit.json')), { code: 'ENOENT' })
+
+  // Both read infra, but this run reads other paths in it.
+  const moved = await writeNewRun(repo, { stamp: '2026-10-03T09-00-00-000Z', ids: LINKED_IDS })
+  await linkInfra(previousDir, moved, infra)
+  await writeJson(path.join(moved, 'run.json'), { status: 'in-progress', linked: [{ name: 'infra', path: infra.root, include: ['clusters/staging/**'] }] })
+  cli = runCli(previousDir, moved)
+  assert.equal(cli.status, 1)
+  assert.match(cli.stderr, /changed since the previous run; run a full audit/)
+
+  // A one-letter name would read as a drive letter in evidence paths.
+  const runFile = path.join(previousDir, 'run.json')
+  await writeJson(runFile, { ...(await readJson(runFile)), linked: [{ name: 'x', path: infra.root, include: [], commit: infra.commit, dirty: false, dirty_paths: [] }] })
+  cli = runCli(previousDir, moved)
+  assert.equal(cli.status, 1)
+  assert.match(cli.stderr, /linked\[0\] needs a name of two or more lowercase letters/)
+
+  // A leading '.', '_' or '-' is refused too, and the message says the name starts with a letter or digit.
+  await writeJson(runFile, { ...(await readJson(runFile)), linked: [{ name: '_infra', path: infra.root, include: [], commit: infra.commit, dirty: false, dirty_paths: [] }] })
+  cli = runCli(previousDir, moved)
+  assert.equal(cli.status, 1)
+  assert.match(cli.stderr, /linked\[0\] needs a name .*, starting with a letter or digit; run a full audit/)
+})
+
+// "Every service" verdicts count the services in inventory.json.
+const INVENTORY_VERDICTS = [{
+  group: 'code',
+  verdicts: [{ id: 'code.crash', outcome: 'pass', summary: 'every service registers crash handlers', evidence: [{ path: 'src/app.js' }] }]
+}]
+
+function inventoryOf (...paths: string[]): Record<string, any> {
+  return {
+    services: paths.map(file => ({ name: path.basename(file), path: file, kind: 'server', entrypoints: [`${file}/src/main.js`] })),
+    excluded: []
+  }
+}
+
+function inventoryWith (...services: Array<{ name: string, path: string, entrypoints: string[], [field: string]: unknown }>): Record<string, any> {
+  return { services: services.map(service => ({ kind: 'server', ...service })), excluded: [] }
+}
+
+test('the same services, in any order, carry as before', async () => {
+  const repo = await makeRepo()
+  const previousDir = await writePreviousRun(repo, { verdicts: INVENTORY_VERDICTS })
+  await writeJson(path.join(previousDir, 'inventory.json'), inventoryOf('apps/api', 'apps/worker'))
+  const runDir = await writeNewRun(repo, { ids: ['code.crash'] })
+  await writeJson(path.join(runDir, 'inventory.json'), inventoryOf('apps/worker', 'apps/api'))
+
+  const result = await reaudit(previousDir, runDir)
+  assert.deepEqual(result.reaudit.rejudge, [])
+  assert.deepEqual(result.reaudit.carry, ['code.crash'])
+})
+
+test('a service added or removed since the previous run needs a full audit', async () => {
+  const repo = await makeRepo()
+  const previousDir = await writePreviousRun(repo, { verdicts: INVENTORY_VERDICTS })
+  await writeJson(path.join(previousDir, 'inventory.json'), inventoryOf('apps/api', 'apps/worker'))
+  const runDir = await writeNewRun(repo, { ids: ['code.crash'] })
+  await writeJson(path.join(runDir, 'inventory.json'), inventoryOf('apps/api', 'apps/ingest'))
+
+  const cli = runCli(previousDir, runDir)
+  assert.equal(cli.status, 1)
+  assert.match(cli.stderr, /the services changed since the previous run \(added apps\/ingest \(server; apps\/ingest\/src\/main\.js\); removed apps\/worker \(server; apps\/worker\/src\/main\.js\)\); run a full audit/)
+  await assert.rejects(fs.access(path.join(runDir, 'reaudit.json')), { code: 'ENOENT' })
+})
+
+test('a second service at a path already listed needs a full audit', async () => {
+  const repo = await makeRepo()
+  const api = { name: 'api', path: '.', entrypoints: ['src/app.js'] }
+  const previousDir = await writePreviousRun(repo, { verdicts: INVENTORY_VERDICTS, inventory: inventoryWith(api) })
+  const runDir = await writeNewRun(repo, {
+    ids: ['code.crash'],
+    inventory: inventoryWith(api, { name: 'worker', path: '.', entrypoints: ['src/worker.js'] })
+  })
+
+  const cli = runCli(previousDir, runDir)
+  assert.equal(cli.status, 1)
+  assert.match(cli.stderr, /the services changed since the previous run \(added \. \(server; src\/worker\.js\)\); run a full audit/)
+  await assert.rejects(fs.access(path.join(runDir, 'reaudit.json')), { code: 'ENOENT' })
+  await assert.rejects(fs.access(path.join(runDir, 'verdicts', 'carried.json')), { code: 'ENOENT' })
+})
+
+test('the same service listed twice still counts as one added', async () => {
+  const repo = await makeRepo()
+  const api = { name: 'api', path: '.', entrypoints: [] }
+  const previousDir = await writePreviousRun(repo, { verdicts: INVENTORY_VERDICTS, inventory: inventoryWith(api) })
+  const runDir = await writeNewRun(repo, { ids: ['code.crash'], inventory: inventoryWith(api, { ...api, name: 'worker' }) })
+
+  const cli = runCli(previousDir, runDir)
+  assert.equal(cli.status, 1)
+  assert.match(cli.stderr, /the services changed since the previous run \(added \. \(server\)\); run a full audit/)
+})
+
+test('a new entrypoint in a service needs a full audit', async () => {
+  const repo = await makeRepo()
+  const previousDir = await writePreviousRun(repo, {
+    verdicts: INVENTORY_VERDICTS,
+    inventory: inventoryWith({ name: 'api', path: '.', entrypoints: ['src/app.js'] })
+  })
+  const runDir = await writeNewRun(repo, {
+    ids: ['code.crash'],
+    inventory: inventoryWith({ name: 'api', path: '.', entrypoints: ['src/app.js', 'src/worker.js'] })
+  })
+
+  const cli = runCli(previousDir, runDir)
+  assert.equal(cli.status, 1)
+  assert.match(cli.stderr, /\(added \. \(server; src\/app\.js, src\/worker\.js\); removed \. \(server; src\/app\.js\)\); run a full audit/)
+})
+
+test('a renamed service, or its entrypoints in another order, carries as before', async () => {
+  const repo = await makeRepo()
+  const previousDir = await writePreviousRun(repo, {
+    verdicts: INVENTORY_VERDICTS,
+    inventory: inventoryWith({ name: 'api', path: '.', entrypoints: ['src/app.js', 'src/cron.js'] })
+  })
+  const runDir = await writeNewRun(repo, {
+    ids: ['code.crash'],
+    inventory: inventoryWith({ name: 'server', path: '.', entrypoints: ['src/cron.js', 'src/app.js'] })
+  })
+
+  const result = await reaudit(previousDir, runDir)
+  assert.deepEqual(result.reaudit.carry, ['code.crash'])
+})
+
+// A pass that cites one manifest says nothing about another the service is mapped to now.
+const LIMITS_VERDICTS = [{
+  group: 'deploy',
+  verdicts: [{ id: 'deploy.limits', outcome: 'pass', summary: 'the manifest sets resource limits', evidence: [{ path: 'deploy/old.yaml' }] }]
+}]
+
+test('a service mapped to another unchanged manifest needs a full audit', async () => {
+  const repo = await makeRepo({
+    'src/app.js': 'module.exports = 1\n',
+    'deploy/old.yaml': 'resources:\n  limits:\n    memory: 512Mi\n',
+    'deploy/new.yaml': 'replicas: 2\n'
+  })
+  const api = { name: 'api', path: '.', entrypoints: ['src/app.js'] }
+  const previousDir = await writePreviousRun(repo, {
+    verdicts: LIMITS_VERDICTS,
+    inventory: inventoryWith({ ...api, deploy: ['deploy/old.yaml'] })
+  })
+  const runDir = await writeNewRun(repo, {
+    ids: ['deploy.limits'],
+    inventory: inventoryWith({ ...api, deploy: ['deploy/new.yaml'] })
+  })
+
+  const cli = runCli(previousDir, runDir)
+  assert.equal(cli.status, 1)
+  assert.match(cli.stderr, /the services changed since the previous run \(added \. \(server; src\/app\.js; deploy deploy\/new\.yaml\); removed \. \(server; src\/app\.js; deploy deploy\/old\.yaml\)\); run a full audit/)
+  await assert.rejects(fs.access(path.join(runDir, 'reaudit.json')), { code: 'ENOENT' })
+  await assert.rejects(fs.access(path.join(runDir, 'verdicts', 'carried.json')), { code: 'ENOENT' })
+})
+
+test('a service with another Dockerfile or kind needs a full audit', async () => {
+  const api = { name: 'api', path: '.', entrypoints: ['src/app.js'], image: 'Dockerfile' }
+  for (const [changed, added] of [
+    [{ image: 'Dockerfile.slim' }, String.raw`\(server; src\/app\.js; image Dockerfile\.slim\)`],
+    [{ kind: 'worker' }, String.raw`\(worker; src\/app\.js; image Dockerfile\)`]
+  ] as const) {
+    const repo = await makeRepo()
+    const previousDir = await writePreviousRun(repo, { verdicts: INVENTORY_VERDICTS, inventory: inventoryWith(api) })
+    const runDir = await writeNewRun(repo, { ids: ['code.crash'], inventory: inventoryWith({ ...api, ...changed }) })
+
+    const cli = runCli(previousDir, runDir)
+    assert.equal(cli.status, 1)
+    assert.match(cli.stderr, new RegExp(`added \\. ${added}`))
+    await assert.rejects(fs.access(path.join(runDir, 'reaudit.json')), { code: 'ENOENT' })
+    await assert.rejects(fs.access(path.join(runDir, 'verdicts', 'carried.json')), { code: 'ENOENT' })
+  }
+})
+
+test('an image or deploy written as null is the same as none', async () => {
+  const repo = await makeRepo()
+  const api = { name: 'api', path: '.', entrypoints: ['src/app.js'] }
+  const previousDir = await writePreviousRun(repo, { verdicts: INVENTORY_VERDICTS, inventory: inventoryWith(api) })
+  const runDir = await writeNewRun(repo, { ids: ['code.crash'], inventory: inventoryWith({ ...api, image: null, deploy: null }) })
+
+  const result = await reaudit(previousDir, runDir)
+  assert.deepEqual(result.reaudit.carry, ['code.crash'])
+})
+
+test('the same deployment config, in any order or listed twice, carries as before', async () => {
+  const repo = await makeRepo()
+  const api = { name: 'api', path: '.', entrypoints: ['src/app.js'] }
+  const previousDir = await writePreviousRun(repo, {
+    verdicts: INVENTORY_VERDICTS,
+    inventory: inventoryWith({ ...api, deploy: ['infra:deploy/api.yaml', 'infra:deploy/hpa.yaml'] })
+  })
+  const runDir = await writeNewRun(repo, {
+    ids: ['code.crash'],
+    inventory: inventoryWith({ ...api, deploy: ['infra:deploy/hpa.yaml', 'infra:deploy/api.yaml', 'infra:deploy/hpa.yaml'] })
+  })
+
+  const result = await reaudit(previousDir, runDir)
+  assert.deepEqual(result.reaudit.carry, ['code.crash'])
+})
+
+test('a deploy that is not a list of paths needs a full audit', async () => {
+  const repo = await makeRepo()
+  const previousDir = await writePreviousRun(repo, { verdicts: INVENTORY_VERDICTS })
+  const runDir = await writeNewRun(repo, {
+    ids: ['code.crash'],
+    inventory: { services: [{ name: 'app', path: '.', kind: 'server', entrypoints: ['src/app.js'], deploy: 'deploy/app.yaml' }], excluded: [] }
+  })
+
+  const cli = runCli(previousDir, runDir)
+  assert.equal(cli.status, 1)
+  assert.match(cli.stderr, /this run's inventory\.json services\[0\] has a deploy that isn't a list of paths; run a full audit/)
+})
+
+test('an image that is not a path needs a full audit', async () => {
+  const repo = await makeRepo()
+  const previousDir = await writePreviousRun(repo, { verdicts: INVENTORY_VERDICTS })
+  const runDir = await writeNewRun(repo, {
+    ids: ['code.crash'],
+    inventory: { services: [{ name: 'app', path: '.', kind: 'server', entrypoints: ['src/app.js'], image: '' }], excluded: [] }
+  })
+
+  const cli = runCli(previousDir, runDir)
+  assert.equal(cli.status, 1)
+  assert.match(cli.stderr, /this run's inventory\.json services\[0\] has an image that isn't a string; run a full audit/)
+})
+
+test('a service without an entrypoints list needs a full audit', async () => {
+  const repo = await makeRepo()
+  const previousDir = await writePreviousRun(repo, { verdicts: INVENTORY_VERDICTS })
+  const runDir = await writeNewRun(repo, {
+    ids: ['code.crash'],
+    inventory: { services: [{ name: 'app', path: '.', kind: 'server' }], excluded: [] }
+  })
+
+  const cli = runCli(previousDir, runDir)
+  assert.equal(cli.status, 1)
+  assert.match(cli.stderr, /this run's inventory\.json services\[0\] needs an entrypoints list of paths; run a full audit/)
+})
+
+test('a run without its own service inventory carries nothing, and says to write it', async () => {
+  const repo = await makeRepo()
+  const previousDir = await writePreviousRun(repo, { verdicts: INVENTORY_VERDICTS })
+  const runDir = await writeNewRun(repo, { ids: ['code.crash'], inventory: null })
+
+  const cli = runCli(previousDir, runDir)
+  assert.equal(cli.status, 1)
+  assert.match(cli.stderr, /this run has no service inventory; write inventory\.json as step 1 says, then run the re-audit again/)
+  await assert.rejects(fs.access(path.join(runDir, 'reaudit.json')), { code: 'ENOENT' })
+  await assert.rejects(fs.access(path.join(runDir, 'verdicts', 'carried.json')), { code: 'ENOENT' })
+})
+
+test('a previous run without a service inventory needs a full audit', async () => {
+  const repo = await makeRepo()
+  const previousDir = await writePreviousRun(repo, { verdicts: INVENTORY_VERDICTS, inventory: null })
+  const runDir = await writeNewRun(repo, { ids: ['code.crash'] })
+  await writeJson(path.join(runDir, 'inventory.json'), inventoryOf('apps/api'))
+
+  const cli = runCli(previousDir, runDir)
+  assert.equal(cli.status, 1)
+  assert.match(cli.stderr, /the previous run has no service inventory; run a full audit/)
+})
+
+test('adding, removing or changing an elsewhere location requires a full audit before carrying verdicts', async () => {
+  const location = { what: 'network policies', where: 'the production cluster' }
+  const cases = [
+    { before: undefined, after: [location] },
+    { before: [location], after: undefined },
+    { before: [location], after: [{ ...location, where: 'the staging cluster' }] },
+    { before: [location], after: [{ ...location, what: 'on-call rotation' }] }
+  ]
+  for (const entry of cases) {
+    const repo = await makeRepo()
+    const previousDir = await writePreviousRun(repo, { verdicts: LINKED_VERDICTS })
+    const runDir = await writeNewRun(repo, { ids: LINKED_IDS })
+    // Older runs can have no profile file. The new user-confirmed location must still
+    // invalidate a fail by absence even though the source and scope answers are unchanged.
+    if (entry.before !== undefined) await writeJson(path.join(previousDir, 'profile.json'), { elsewhere: entry.before })
+    await writeJson(path.join(runDir, 'profile.json'), { elsewhere: entry.after })
+
+    const cli = runCli(previousDir, runDir)
+    assert.equal(cli.status, 1)
+    assert.match(cli.stderr, /the elsewhere locations changed since the previous run; run a full audit/)
+    await assert.rejects(fs.access(path.join(runDir, 'reaudit.json')), { code: 'ENOENT' })
+    await assert.rejects(fs.access(path.join(runDir, 'verdicts', 'carried.json')), { code: 'ENOENT' })
+  }
+})
+
+test('the same elsewhere locations carry verdicts regardless of their order', async () => {
+  const repo = await makeRepo()
+  const previousDir = await writePreviousRun(repo, { verdicts: LINKED_VERDICTS })
+  const runDir = await writeNewRun(repo, { ids: LINKED_IDS })
+  const locations = [
+    { what: 'network policies', where: 'the production cluster' },
+    { what: 'on-call rotation', where: 'the incident management service' }
+  ]
+  await writeJson(path.join(previousDir, 'profile.json'), { elsewhere: locations })
+  await writeJson(path.join(runDir, 'profile.json'), { elsewhere: [...locations].reverse() })
+
+  const result = reaudit(previousDir, runDir)
+  assert.deepEqual(result.reaudit.rejudge, [])
+  assert.deepEqual(result.reaudit.carry, LINKED_IDS)
+})
+
+test('malformed elsewhere locations require a full audit instead of silently carrying verdicts', async () => {
+  const repo = await makeRepo()
+  const previousDir = await writePreviousRun(repo, { verdicts: LINKED_VERDICTS })
+  const runDir = await writeNewRun(repo, { ids: LINKED_IDS })
+  for (const dir of [previousDir, runDir]) {
+    for (const elsewhere of [null, {}, [null], [{ what: 'network policies' }], [{ what: '', where: 'cluster' }]]) {
+      await writeJson(path.join(dir, 'profile.json'), { elsewhere })
+      assert.throws(() => reaudit(previousDir, runDir), /elsewhere.*run a full audit/)
+    }
+    await writeJson(path.join(dir, 'profile.json'), {})
+  }
 })

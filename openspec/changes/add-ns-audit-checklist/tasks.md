@@ -176,3 +176,34 @@ proposal (scope, success criteria), design (flow, contracts, requests), specs
       item, a tool equivalent, the secret.
 - [ ] Record the differences, and fix `SKILL.md` or `references/applicability.md`,
       or report content issues to sourcerer.
+
+## 9. What two models' audits of one commit showed (#54)
+
+- [x] (#54) Link the repository that holds the deployment config: the skill asks
+      for a checkout and the paths read in it, judges cite `<name>:<path>`, `run.json`
+      records its commit and dirty paths, the re-audit diffs it, and the report
+      names it at its commit. What can't be read is `needs-execution`, never a fail
+      by absence.
+- [x] (#54) Tests: a change, an uncommitted change, a missing commit and dirty paths
+      in a linked repository; a changed set of linked repositories needs a full
+      audit; the report names each one without its local path.
+- [x] (#54) Review: compare saved `elsewhere` locations before carrying verdicts;
+      additions, removals, changed or malformed entries need a full audit, while
+      reordering doesn't. Before resuming, verify every linked checkout's top
+      and commit against the run's record; a mismatch starts a new run.
+- [x] (#54) One inventory of services and entrypoints before judging, walked by
+      every "every service" check: `inventory.json`, listed in the report. A
+      re-audit whose services changed, or whose previous run has no inventory,
+      needs a full audit.
+- [x] (#54) Tests: the report lists the services and what was left out; the same
+      services carry; a service added or removed, or a previous run without an
+      inventory, needs a full audit.
+- [x] (#54) A second look at every critical fail judged in the run, by a judge that
+      didn't write it, before scoring: it overturns a fail only with evidence,
+      saves selections, decisions and complete replacement verdicts per group,
+      then combines their report fields in `second-look.json` after all groups
+      finish. Resuming applies saved replacements; verdict changes invalidate
+      the score, and scoring retries repeat the affected second looks. The
+      summary and the report say how many held and which were overturned.
+- [x] (#54) Tests: the summary line and the Second look section, a look where
+      every fail held, and a run without one.

@@ -728,3 +728,107 @@ test('the report says which commit, checklist and N|Solid app it audited', async
   assert.match(result.markdown, /^Audited: commit `23613d2f9a4c` with uncommitted changes · checklist `0\.1\.0-dev\.1` · scoring model `1` · N\|Solid tenant `acme-prod`, app `checkout-api`\.$/m)
   assert.doesNotMatch(result.summary, /^Audited:/m)
 })
+
+test('the report names each linked repository at the commit it read, without its local path', async () => {
+  const { runDir } = await makeRunDir()
+  const run = await readJson(path.join(runDir, 'run.json'))
+  run.linked = [
+    { name: 'infra', path: '/checkouts/infra', include: ['clusters/*/api/**'], commit: 'abcdef0123456789abcdef0123456789abcdef01', dirty: false, dirty_paths: [] },
+    { name: 'charts', path: '/checkouts/charts', include: ['api/**'], commit: '0123456789ab0123456789ab0123456789ab0123', dirty: true, dirty_paths: ['api/values.yaml'] }
+  ]
+  await writeJson(path.join(runDir, 'run.json'), run)
+
+  const result = await renderChecklistReport(runDir)
+  assert.match(result.markdown, /^Audited: commit `23613d2f9a4c` · `infra` at `abcdef012345` · `charts` at `0123456789ab` with uncommitted changes · checklist `0\.1\.0-dev\.1`/m)
+  assert.doesNotMatch(result.markdown, /checkouts/)
+})
+
+test('the report lists the services every check counted, and what it left out', async () => {
+  const { runDir } = await makeRunDir()
+  await writeJson(path.join(runDir, 'inventory.json'), {
+    services: [
+      { name: 'api', path: 'apps/api', kind: 'server', language: 'typescript', entrypoints: ['apps/api/src/main.ts'] },
+      { name: 'profiling-ingress', path: 'apps/profiling-ingress', kind: 'server', language: 'javascript', entrypoints: ['apps/profiling-ingress/src/index.mjs'] }
+    ],
+    excluded: [{ path: 'apps/ctl', reason: "an operators' CLI, not a running service" }]
+  })
+
+  const result = await renderChecklistReport(runDir)
+  assert.match(result.markdown, /^Services audited \(2\): `api`, `profiling-ingress`\.$/m)
+  assert.match(result.markdown, /^Not counted as services: `apps\/ctl` \(an operators' CLI, not a running service\)\.$/m)
+  assert.doesNotMatch(result.summary, /Services audited/)
+})
+
+test('a run without a service inventory renders no services line', async () => {
+  const { runDir } = await makeRunDir()
+  const result = await renderChecklistReport(runDir)
+  assert.doesNotMatch(result.markdown, /Services audited|Not counted as services/)
+})
+
+test('the summary says how the second look went, and the report lists each overturned gap', async () => {
+  const { runDir } = await makeRunDir()
+  await writeJson(path.join(runDir, 'second-look.json'), {
+    checked: [
+      { id: 'security-posture.ssrf-protection', result: 'overturned', outcome: 'pass', reason: 'the guard is in apps/rules-worker/src/http.ts, a BlockList checked inside DNS lookup' },
+      { id: 'incident-response-disaster-recovery.on-call-rotation-and-escalation-path-defined', result: 'confirmed', outcome: 'fail', reason: 'no rotation in the repository or its docs' },
+      { id: 'authentication-authorization.jwt-claims-validated-not-just-signature', result: 'overturned', outcome: 'pass', reason: 'no clockTolerance means none, stricter than the check asks' }
+    ]
+  })
+
+  const result = await renderChecklistReport(runDir)
+  const line = /^Second look: 3 critical fails checked again by a judge that didn't write them; 2 overturned, listed under Second look\.$/m
+  assert.match(result.summary, line)
+  assert.match(result.markdown, line)
+  assert.match(result.markdown, /^## Second look$/m)
+  assert.match(result.markdown, /^- `security-posture\.ssrf-protection` — `fail` → `pass`: the guard is in apps\/rules-worker\/src\/http\.ts, a BlockList checked inside DNS lookup$/m)
+  // The section lists only what was overturned; a fail that held stays among the critical gaps.
+  const section = result.markdown.split('## Second look\n')[1].split('\n## ')[0]
+  assert.match(section, /jwt-claims-validated-not-just-signature/)
+  assert.doesNotMatch(section, /on-call-rotation/)
+})
+
+test('a second look where every fail held says so, and adds no section', async () => {
+  const { runDir } = await makeRunDir()
+  await writeJson(path.join(runDir, 'second-look.json'), {
+    checked: [{ id: 'incident-response-disaster-recovery.on-call-rotation-and-escalation-path-defined', result: 'confirmed', outcome: 'fail', reason: 'no rotation' }]
+  })
+
+  const result = await renderChecklistReport(runDir)
+  assert.match(result.summary, /^Second look: 1 critical fail checked again by a judge that didn't write it; it held\.$/m)
+  assert.doesNotMatch(result.markdown, /^## Second look$/m)
+})
+
+test('a run without a second look renders no second-look line', async () => {
+  const { runDir } = await makeRunDir()
+  const result = await renderChecklistReport(runDir)
+  assert.doesNotMatch(result.markdown, /Second look/)
+})
+
+test('linked evidence renders as code while local evidence keeps its relative link', async () => {
+  const { runDir } = await makeRunDir()
+  const verdictFile = path.join(runDir, 'verdicts', 'security.json')
+  const group = await readJson(verdictFile)
+  const verdict = group.verdicts.find((entry: Record<string, any>) => entry.id === 'security-posture.http-header-hardening')
+  verdict.evidence = [
+    { path: 'infra:clusters/prod/api/values.yaml', lines: '12-15', note: 'the edge proxy sets the headers' },
+    { path: 'src/server.ts', lines: '8', note: 'the app registers the middleware' }
+  ]
+  await writeJson(verdictFile, group)
+
+  const result = await renderChecklistReport(runDir)
+  assert.ok(result.markdown.includes('`infra:clusters/prod/api/values.yaml`:12-15 — the edge proxy sets the headers'))
+  assert.ok(result.markdown.includes('[src/server.ts](<../../../../src/server.ts>):8 — the app registers the middleware'))
+  assert.doesNotMatch(result.markdown, /\[infra:|\.\.\/infra:/)
+})
+
+test('a name the re-audit refuses is not rendered as linked evidence', async () => {
+  const { runDir } = await makeRunDir()
+  const verdictFile = path.join(runDir, 'verdicts', 'security.json')
+  const group = await readJson(verdictFile)
+  const verdict = group.verdicts.find((entry: Record<string, any>) => entry.id === 'security-posture.http-header-hardening')
+  verdict.evidence = [{ path: '_infra:clusters/prod/api/values.yaml', lines: '12-15', note: 'a leading underscore' }]
+  await writeJson(verdictFile, group)
+
+  const result = await renderChecklistReport(runDir)
+  assert.doesNotMatch(result.markdown, /`_infra:clusters\/prod\/api\/values\.yaml`/)
+})
