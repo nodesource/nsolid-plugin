@@ -237,14 +237,57 @@ test('an audit counts as the app\'s by the app it recorded, else by the app its 
 
   await fs.writeFile(path.join(repo, 'package.json'), JSON.stringify({ name: 'unrelated-workspace-app' }))
   assert.equal(auditMismatch(run(), 'payments-api'), 'its repository is `unrelated-workspace-app`, not `payments-api`')
-  // NSOLID_APP in a compose file names the app too; a monorepo's names every service in it.
+  assert.equal(auditMismatch(run(), 'unrelated-workspace-app'), null)
+  // NSOLID_APP in a compose file names the app over package.json's name, which then isn't the app.
   await fs.writeFile(path.join(repo, 'docker-compose.yml'), 'services:\n  api:\n    environment:\n      NSOLID_APP: payments-api\n')
-  assert.equal(auditMismatch(run(), 'Payments API'), null)
+  assert.equal(auditMismatch(run(), 'payments-api'), null)
+  assert.equal(auditMismatch(run(), 'unrelated-workspace-app'), 'its repository is `payments-api`, not `unrelated-workspace-app`')
 
   // An app recorded from N|Solid decides over the repository.
   await writeRun(repo, '2026-11-03T09-00-00-000Z', { status: 'complete', app: 'billing-worker', items: [] })
   assert.equal(auditMismatch(run(), 'payments-api'), 'it audited `billing-worker`, not `payments-api`')
   assert.equal(auditMismatch(run(), 'billing-worker'), null)
+})
+
+test('a name the repository\'s app overrides doesn\'t tie an audit to the incident', async () => {
+  const repo = await gitRepo()
+  await writeRun(repo, '2026-11-02T09-00-00-000Z', { status: 'complete', items: [] })
+  const run = () => latestCompleteRun(findRunsDir(repo))
+
+  // package.json's nsolid.app over its name.
+  await fs.writeFile(path.join(repo, 'package.json'), JSON.stringify({ name: 'service-a', nsolid: { app: 'service-b' } }))
+  assert.equal(auditMismatch(run(), 'service-a'), 'its repository is `service-b`, not `service-a`')
+  assert.equal(auditMismatch(run(), 'service-b'), null)
+
+  // VS Code's nsolid.mappedApp over package.json.
+  await fs.writeFile(path.join(repo, 'package.json'), JSON.stringify({ name: 'service-a' }))
+  await fs.mkdir(path.join(repo, '.vscode'), { recursive: true })
+  await fs.writeFile(path.join(repo, '.vscode', 'settings.json'), JSON.stringify({ 'nsolid.mappedApp': 'service-b' }))
+  assert.equal(auditMismatch(run(), 'service-a'), 'its repository is `service-b`, not `service-a`')
+  assert.equal(auditMismatch(run(), 'service-b'), null)
+})
+
+test('app names compare exactly: names that differ only in punctuation, case or accents are two apps', async () => {
+  const repo = await gitRepo()
+  await writeRun(repo, '2026-11-02T09-00-00-000Z', { status: 'complete', items: [] })
+  const run = () => latestCompleteRun(findRunsDir(repo))
+
+  await fs.writeFile(path.join(repo, 'package.json'), JSON.stringify({ name: 'api-prod' }))
+  assert.equal(auditMismatch(run(), 'api.prod'), 'its repository is `api-prod`, not `api.prod`')
+  assert.equal(auditMismatch(run(), 'API-PROD'), 'its repository is `api-prod`, not `API-PROD`')
+  assert.equal(auditMismatch(run(), 'api-prod'), null)
+
+  await fs.mkdir(path.join(repo, '.vscode'), { recursive: true })
+  await fs.writeFile(path.join(repo, '.vscode', 'settings.json'), JSON.stringify({ 'nsolid.mappedApp': 'pagos-añejo' }))
+  assert.equal(auditMismatch(run(), 'pagos-añejo'), null)
+  assert.equal(auditMismatch(run(), 'pagos-anejo'), 'its repository is `pagos-añejo`, not `pagos-anejo`')
+  assert.equal(auditMismatch(run(), '決済'), 'its repository is `pagos-añejo`, not `決済`')
+
+  await writeRun(repo, '2026-11-03T09-00-00-000Z', { status: 'complete', app: 'api.prod', items: [] })
+  assert.equal(auditMismatch(run(), 'api-prod'), 'it audited `api.prod`, not `api-prod`')
+  await writeRun(repo, '2026-11-04T09-00-00-000Z', { status: 'complete', app: '決済', items: [] })
+  assert.equal(auditMismatch(run(), '決済'), null)
+  assert.equal(auditMismatch(run(), '支払'), 'it audited `決済`, not `支払`')
 })
 
 test('another app\'s audit shows no verdicts, and says whose it is', async () => {

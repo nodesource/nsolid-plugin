@@ -782,9 +782,5 @@ function normalizeCodeForComparison (value) {
 
 if (require.main === module) main()
 
-// checklist-prevention.cjs ties an audit to an app with the same identity check.
-module.exports = {
-  computeWorkspaceDelta,
-  discoverWorkspaceIdentity,
-  normalizeAppName
-}
+// checklist-prevention.cjs ties an audit to the app this repository names.
+module.exports = { discoverWorkspaceIdentity }

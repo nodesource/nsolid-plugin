@@ -131,7 +131,7 @@ the token can use several tenants).
       ```
       node "<skill-dir>/checklist-prevention.cjs" high-cpu-or-rising-event-loop-delay --app "<appName>"
       ```
-      It lists the checklist items that would have caught `high-cpu-or-rising-event-loop-delay`. `--app` is the profiled app: the script shows the latest audit's verdicts only when that audit is the app's, the app it recorded from N|Solid or else the app the repository names (`package.json`'s `nsolid.app` or `name`, or `NSOLID_APP` in its compose or env files). When the app's repository is checked out somewhere other than this workspace, point `--repo` at it. Otherwise it lists the items without verdicts and says why. If it fails, leave the section out.
+      It lists the checklist items that would have caught `high-cpu-or-rising-event-loop-delay`. `--app` is the profiled app: the script shows the latest audit's verdicts only when that audit is the app's, the app it recorded from N|Solid or else the one app the repository names (its `nsolid.mappedApp` VS Code setting, else `package.json`'s `nsolid.app` or `NSOLID_APP` in its env or compose files, else `package.json`'s `name`). Names compare exactly, so pass the app as N|Solid names it. When the app's repository is checked out somewhere other than this workspace, point `--repo` at it. Otherwise it lists the items without verdicts and says why. If it fails, leave the section out.
 - End the report with a structured metadata comment on its own line so the host extension can drive the followup flow. Use workspace-relative forward-slash paths and 1-indexed inclusive line numbers:
   ```
   <!-- nsolid-ide-hotfn: {"file":"src/foo.ts","startLine":42,"endLine":80,"name":"parseToken"} -->

@@ -56,7 +56,7 @@ This skill reads traces through the N|Solid MCP server (`nsolid`). Most N|Solid 
     - `high-p99-latency-with-low-average-cpu`: the slowest requests are slow while the process's average CPU stays low.
     - `requests-hanging-or-timing-out`: requests hang or time out with no clear error.
 
-    `--app` is the app where the time went, the slow span's `service`. The script shows the latest audit's verdicts only when that audit is the app's: the app it recorded from N|Solid, or else the app the repository names (`package.json`'s `nsolid.app` or `name`, or `NSOLID_APP` in its compose or env files). When the app's repository is checked out somewhere other than this workspace, point `--repo` at it. Otherwise it lists the items without verdicts and says why. Leave the section out for an error-only finding, or if the script fails.
+    `--app` is the app where the time went, the slow span's `service`. The script shows the latest audit's verdicts only when that audit is the app's: the app it recorded from N|Solid, or else the one app the repository names (its `nsolid.mappedApp` VS Code setting, else `package.json`'s `nsolid.app` or `NSOLID_APP` in its env or compose files, else `package.json`'s `name`). Names compare exactly, so pass the app as N|Solid names it. When the app's repository is checked out somewhere other than this workspace, point `--repo` at it. Otherwise it lists the items without verdicts and says why. Leave the section out for an error-only finding, or if the script fails.
 - Ground every claim in supplied trace data or N|Solid's spans and traces.
 
 ### 9. Write the Report to Disk

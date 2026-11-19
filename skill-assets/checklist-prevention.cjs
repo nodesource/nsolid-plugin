@@ -28,7 +28,7 @@
 const fs = require('fs')
 const path = require('path')
 const { spawnSync } = require('child_process')
-const { discoverWorkspaceIdentity, normalizeAppName } = require('./workspace-delta.cjs')
+const { discoverWorkspaceIdentity } = require('./workspace-delta.cjs')
 
 const MODULE_PATH = path.join(__dirname, 'vendor', 'checklist.mjs')
 const USAGE = 'usage: node checklist-prevention.cjs <symptom-id> --app <name> [--repo <dir>] [--json]'
@@ -200,20 +200,21 @@ function quoted (name) {
 }
 
 // Why `run` can't be shown as `app`'s audit, or null when it can. The app the
-// audit recorded from N|Solid decides. An audit that recorded none is `app`'s
-// when the directory it covered names `app`, as workspace-delta.cjs reads it:
-// `nsolid.mappedApp`, package.json's `nsolid.app` or `name`, or NSOLID_APP in
-// its compose, env or Dockerfile.
+// audit recorded from N|Solid decides. An audit that recorded none is the app
+// its directory names, the one name workspace-delta.cjs settles on: VS Code's
+// `nsolid.mappedApp`, else package.json's `nsolid.app` or NSOLID_APP in its
+// env, compose or Dockerfile, else package.json's `name`. A name those
+// override is not the repository's app.
+//
+// Names compare exactly. N|Solid reports an app under the name NSOLID_APP or
+// package.json gives it, so `api.prod` and `api-prod` are two apps.
 function auditMismatch (run, app) {
   if (!run) return null
   if (!app) return 'no app was named to tie it to the incident'
-  const same = name => normalizeAppName(name) === normalizeAppName(app)
-  if (run.app) return same(run.app) ? null : `it audited ${quoted(run.app)}, not ${quoted(app)}`
-  const identity = discoverWorkspaceIdentity(run.root)
-  const names = [identity.name, ...identity.candidates].filter(Boolean)
-  if (names.some(same)) return null
-  if (names.length) return `its repository is ${quoted(names[0])}, not ${quoted(app)}`
-  return `nothing in its repository names ${quoted(app)}`
+  if (run.app) return run.app === app ? null : `it audited ${quoted(run.app)}, not ${quoted(app)}`
+  const { name } = discoverWorkspaceIdentity(run.root)
+  if (!name) return `nothing in its repository names ${quoted(app)}`
+  return name === app ? null : `its repository is ${quoted(name)}, not ${quoted(app)}`
 }
 
 // The result a run scored for one item: `verdict` is what the audit report
