@@ -13,8 +13,10 @@
 // reads the newest complete run under .nsolid/checklist/runs/, looked for from
 // --repo (default: the current directory) up to the git root. Its verdicts are
 // shown only when that audit is --app's: the app the audit recorded from
-// N|Solid, or else the app this repository names, read as workspace-delta.cjs
-// reads it. Another app's passes and fails say nothing about this incident.
+// N|Solid, or else the app its repository named at the commit the audit
+// recorded, read as workspace-delta.cjs reads it. When that commit isn't in the
+// checkout, the audit's verdicts are left out. Another app's passes and fails
+// say nothing about this incident.
 // Each verdict is the result that audit scored: a live result from N|Solid
 // decides an item over the source check, as it does in the audit report. Live
 // results count only when the audit ran them against --tenant, the incident's
@@ -34,6 +36,7 @@ const { spawnSync } = require('child_process')
 const { discoverWorkspaceIdentity } = require('./workspace-delta.cjs')
 
 const MODULE_PATH = path.join(__dirname, 'vendor', 'checklist.mjs')
+const COMMIT_PATTERN = /^[0-9a-f]{7,64}$/i
 const USAGE = 'usage: node checklist-prevention.cjs <symptom-id> --app <name> [--tenant <id>] [--repo <dir>] [--json]'
 
 function parseArgs (argv) {
@@ -98,6 +101,37 @@ function samePath (a, b) {
 function gitRoot (dir) {
   const result = spawnSync('git', ['rev-parse', '--show-toplevel'], { cwd: dir, encoding: 'utf8' })
   return result.status === 0 ? realPath(result.stdout.trim()) : null
+}
+
+// git's stdout, or null when it fails.
+function git (args, cwd) {
+  const result = spawnSync('git', args, { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] })
+  return result.status === 0 ? result.stdout : null
+}
+
+// A reader of the files under `dir` as `commit` held them, for
+// discoverWorkspaceIdentity, or null when that commit isn't in the checkout.
+// `dir` may be a package inside the repository, so paths take its prefix.
+function revisionFiles (dir, commit) {
+  if (!COMMIT_PATTERN.test(commit)) return null
+  if (git(['rev-parse', '--verify', '--quiet', `${commit}^{commit}`], dir) == null) return null
+  const prefix = git(['rev-parse', '--show-prefix'], dir)
+  if (prefix == null) return null
+  const tree = `${commit}:${prefix.replace(/\n$/, '')}`
+  return {
+    // Only files: `git show` prints a directory as a listing.
+    list () {
+      const output = git(['ls-tree', '-z', tree], dir)
+      if (!output) return []
+      return output.split('\0').filter(Boolean).flatMap(entry => {
+        const tab = entry.indexOf('\t')
+        return entry.slice(0, tab).split(' ')[1] === 'blob' ? [entry.slice(tab + 1)] : []
+      })
+    },
+    read (relativePath) {
+      return git(['show', `${tree}${relativePath}`], dir)
+    }
+  }
 }
 
 function isDirectory (dir) {
@@ -206,10 +240,12 @@ function quoted (name) {
 
 // Why `run` can't be shown as `app`'s audit, or null when it can. The app the
 // audit recorded from N|Solid decides. An audit that recorded none is the app
-// its directory names, the one name workspace-delta.cjs settles on: VS Code's
-// `nsolid.mappedApp`, else package.json's `nsolid.app` or NSOLID_APP in its
-// env, compose or Dockerfile, else package.json's `name`. A name those
-// override is not the repository's app.
+// its directory named at the commit it recorded, the one name
+// workspace-delta.cjs settles on: VS Code's `nsolid.mappedApp`, else
+// package.json's `nsolid.app` or NSOLID_APP in its env, compose or Dockerfile,
+// else package.json's `name`. A name those override is not the repository's
+// app. The checkout's own files are never read: after a branch switch or a
+// rename they name another app. Without that commit, the audit isn't shown.
 //
 // Names compare exactly. N|Solid reports an app under the name NSOLID_APP or
 // package.json gives it, so `api.prod` and `api-prod` are two apps.
@@ -217,9 +253,13 @@ function auditMismatch (run, app) {
   if (!run) return null
   if (!app) return 'no app was named to tie it to the incident'
   if (run.app) return run.app === app ? null : `it audited ${quoted(run.app)}, not ${quoted(app)}`
-  const { name } = discoverWorkspaceIdentity(run.root)
-  if (!name) return `nothing in its repository names ${quoted(app)}`
-  return name === app ? null : `its repository is ${quoted(name)}, not ${quoted(app)}`
+  if (!run.commit) return 'it recorded no app, and no commit to read its app from'
+  const commit = `commit ${quoted(run.commit.slice(0, 7))}`
+  const files = revisionFiles(run.root, run.commit)
+  if (!files) return `it recorded no app, and its ${commit} isn't in this checkout to read its app from`
+  const { name } = discoverWorkspaceIdentity(run.root, files)
+  if (!name) return `nothing in its repository at ${commit} names ${quoted(app)}`
+  return name === app ? null : `its repository at ${commit} was ${quoted(name)}, not ${quoted(app)}`
 }
 
 // Why `run`'s live results can't count for an incident in `tenant`, or null

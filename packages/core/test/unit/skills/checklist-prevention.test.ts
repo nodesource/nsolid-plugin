@@ -66,6 +66,18 @@ async function gitRepo (): Promise<string> {
   return fs.realpath(root)
 }
 
+// Commits everything under `dir` but saved audits, and returns the commit.
+function commitAll (dir: string): string {
+  execFileSync('git', ['add', '-A', '--', '.', ':(exclude).nsolid'], { cwd: dir })
+  execFileSync('git', ['-c', 'user.name=Test', '-c', 'user.email=test@example.com', '-c', 'commit.gpgsign=false', 'commit', '-q', '--allow-empty', '-m', 'change'], { cwd: dir })
+  return execFileSync('git', ['rev-parse', 'HEAD'], { cwd: dir, encoding: 'utf8' }).trim()
+}
+
+// How a reason names a commit.
+function at (commit: string): string {
+  return `commit \`${commit.slice(0, 7)}\``
+}
+
 async function writeRun (repo: string, stamp: string, run: unknown): Promise<string> {
   const dir = path.join(repo, '.nsolid', 'checklist', 'runs', stamp)
   await fs.mkdir(dir, { recursive: true })
@@ -280,69 +292,158 @@ test('without a saved audit, the section lists the items and points to ns-audit-
   assert.match(markdown, /This repository has no saved audit\. The `ns-audit-checklist` skill checks these items/)
 })
 
-test('an audit counts as the app\'s by the app it recorded, else by the app its repository names', async () => {
+test('an audit counts as the app\'s by the app it recorded, else by the app its repository named at its commit', async () => {
   const repo = await gitRepo()
-  await writeRun(repo, '2026-11-02T09-00-00-000Z', { status: 'complete', items: [] })
-  const run = () => latestCompleteRun(findRunsDir(repo))
+  // An audit of the repository as it is committed now, with no app recorded.
+  const audit = async () => {
+    await writeRun(repo, '2026-11-02T09-00-00-000Z', { status: 'complete', commit: commitAll(repo), items: [] })
+    return latestCompleteRun(findRunsDir(repo))
+  }
 
+  let run = await audit()
   // Without an app to tie it to, no audit is shown, whatever the repository says.
-  assert.equal(auditMismatch(run(), ''), 'no app was named to tie it to the incident')
+  assert.equal(auditMismatch(run, ''), 'no app was named to tie it to the incident')
   assert.equal(auditMismatch(null, 'payments-api'), null)
-  assert.equal(auditMismatch(run(), 'payments-api'), 'nothing in its repository names `payments-api`')
+  assert.equal(auditMismatch(run, 'payments-api'), `nothing in its repository at ${at(run!.commit)} names \`payments-api\``)
 
   await fs.writeFile(path.join(repo, 'package.json'), JSON.stringify({ name: 'unrelated-workspace-app' }))
-  assert.equal(auditMismatch(run(), 'payments-api'), 'its repository is `unrelated-workspace-app`, not `payments-api`')
-  assert.equal(auditMismatch(run(), 'unrelated-workspace-app'), null)
+  run = await audit()
+  assert.equal(auditMismatch(run, 'payments-api'), `its repository at ${at(run!.commit)} was \`unrelated-workspace-app\`, not \`payments-api\``)
+  assert.equal(auditMismatch(run, 'unrelated-workspace-app'), null)
   // NSOLID_APP in a compose file names the app over package.json's name, which then isn't the app.
   await fs.writeFile(path.join(repo, 'docker-compose.yml'), 'services:\n  api:\n    environment:\n      NSOLID_APP: payments-api\n')
-  assert.equal(auditMismatch(run(), 'payments-api'), null)
-  assert.equal(auditMismatch(run(), 'unrelated-workspace-app'), 'its repository is `payments-api`, not `unrelated-workspace-app`')
+  run = await audit()
+  assert.equal(auditMismatch(run, 'payments-api'), null)
+  assert.equal(auditMismatch(run, 'unrelated-workspace-app'), `its repository at ${at(run!.commit)} was \`payments-api\`, not \`unrelated-workspace-app\``)
 
   // An app recorded from N|Solid decides over the repository.
   await writeRun(repo, '2026-11-03T09-00-00-000Z', { status: 'complete', app: 'billing-worker', items: [] })
-  assert.equal(auditMismatch(run(), 'payments-api'), 'it audited `billing-worker`, not `payments-api`')
-  assert.equal(auditMismatch(run(), 'billing-worker'), null)
+  run = latestCompleteRun(findRunsDir(repo))
+  assert.equal(auditMismatch(run, 'payments-api'), 'it audited `billing-worker`, not `payments-api`')
+  assert.equal(auditMismatch(run, 'billing-worker'), null)
+  // It needs no commit: one that isn't in the checkout changes nothing.
+  await writeRun(repo, '2026-11-04T09-00-00-000Z', { status: 'complete', app: 'billing-worker', commit: 'f'.repeat(40), items: [] })
+  run = latestCompleteRun(findRunsDir(repo))
+  assert.equal(auditMismatch(run, 'billing-worker'), null)
+  assert.equal(auditMismatch(run, 'payments-api'), 'it audited `billing-worker`, not `payments-api`')
+})
+
+test('an audit that recorded no app gets the app its commit named, not the one the checkout names now', async () => {
+  const repo = await gitRepo()
+  await fs.writeFile(path.join(repo, 'package.json'), JSON.stringify({ name: 'payments-api' }))
+  const audited = commitAll(repo)
+  await writeRun(repo, '2026-11-02T09-00-00-000Z', { status: 'complete', commit: audited, items: [{ id: 'b.caching', outcome: 'fail' }] })
+
+  // The app is renamed after the audit, and the rename is committed.
+  await fs.writeFile(path.join(repo, 'package.json'), JSON.stringify({ name: 'payments-gateway' }))
+  commitAll(repo)
+  // And the checkout then has another app's files, uncommitted.
+  await fs.mkdir(path.join(repo, '.vscode'), { recursive: true })
+  await fs.writeFile(path.join(repo, '.vscode', 'settings.json'), JSON.stringify({ 'nsolid.mappedApp': 'billing-worker' }))
+
+  const run = latestCompleteRun(findRunsDir(repo))
+  assert.equal(auditMismatch(run, 'payments-api'), null)
+  assert.equal(auditMismatch(run, 'payments-gateway'), `its repository at ${at(audited)} was \`payments-api\`, not \`payments-gateway\``)
+  assert.equal(auditMismatch(run, 'billing-worker'), `its repository at ${at(audited)} was \`payments-api\`, not \`billing-worker\``)
+
+  const joined = joinVerdicts(LOOKUP, run, auditMismatch(run, 'payments-api'), { app: 'payments-api' })
+  assert.equal(joined.audit.app, 'payments-api')
+  assert.deepEqual(joined.items.map((item: Record<string, any>) => item.verdict), [null, 'fail'])
+  assert.match(renderSection(joined, repo), /Verdicts from the latest audit of app `payments-api`, `\.nsolid\/checklist\/runs\/2026-11-02T09-00-00-000Z` on commit `[0-9a-f]{7}`\./)
+})
+
+test('an audit in a package inside a repository gets the app its package named at its commit', async () => {
+  const repo = await gitRepo()
+  const pkg = path.join(repo, 'packages', 'api')
+  await fs.mkdir(pkg, { recursive: true })
+  await fs.writeFile(path.join(repo, 'package.json'), JSON.stringify({ name: 'monorepo' }))
+  await fs.writeFile(path.join(pkg, 'package.json'), JSON.stringify({ name: 'orders-api' }))
+  // A directory named like a config file is not one.
+  await fs.mkdir(path.join(pkg, 'Dockerfile.d'))
+  await fs.writeFile(path.join(pkg, 'Dockerfile.d', 'base'), 'ENV NSOLID_APP=not-the-app\n')
+  const audited = commitAll(repo)
+  await writeRun(pkg, '2026-11-02T09-00-00-000Z', { status: 'complete', commit: audited, items: [] })
+  await fs.writeFile(path.join(pkg, 'package.json'), JSON.stringify({ name: 'orders-service' }))
+  commitAll(repo)
+
+  const run = latestCompleteRun(findRunsDir(pkg))
+  assert.equal(auditMismatch(run, 'orders-api'), null)
+  assert.equal(auditMismatch(run, 'monorepo'), `its repository at ${at(audited)} was \`orders-api\`, not \`monorepo\``)
+})
+
+test('an audit that recorded no app, and whose commit isn\'t in the checkout, shows no verdicts and says why', async () => {
+  const repo = await gitRepo()
+  // The checkout names the incident's app, but the audit's commit isn't here to say which app it judged.
+  await fs.writeFile(path.join(repo, 'package.json'), JSON.stringify({ name: 'payments-api' }))
+  commitAll(repo)
+  const missing = 'deadbeef'.repeat(5)
+  await writeRun(repo, '2026-11-02T09-00-00-000Z', { status: 'complete', commit: missing, items: [{ id: 'b.caching', outcome: 'fail' }] })
+  const run = latestCompleteRun(findRunsDir(repo))
+  const reason = 'it recorded no app, and its commit `deadbee` isn\'t in this checkout to read its app from'
+  assert.equal(auditMismatch(run, 'payments-api'), reason)
+
+  const joined = joinVerdicts(LOOKUP, run, auditMismatch(run, 'payments-api'), { app: 'payments-api' })
+  assert.equal(joined.audit, null)
+  assert.deepEqual(joined.items.map((item: Record<string, any>) => item.verdict), [null, null])
+  assert.equal(joined.auditSkipped.reason, reason)
+  const markdown = renderSection(joined, repo)
+  assert.doesNotMatch(markdown, /Latest audit|`fail`/)
+  assert.match(markdown, /No verdicts from the latest audit, `\.nsolid\/checklist\/runs\/2026-11-02T09-00-00-000Z`: it recorded no app, and its commit `deadbee` isn't in this checkout to read its app from\./)
+
+  // An audit that recorded no commit, or one that isn't a commit id, can't name its app either.
+  await writeRun(repo, '2026-11-02T09-00-00-000Z', { status: 'complete', items: [] })
+  assert.equal(auditMismatch(latestCompleteRun(findRunsDir(repo)), 'payments-api'), 'it recorded no app, and no commit to read its app from')
+  await writeRun(repo, '2026-11-02T09-00-00-000Z', { status: 'complete', commit: '--output=x', items: [] })
+  assert.equal(auditMismatch(latestCompleteRun(findRunsDir(repo)), 'payments-api'), 'it recorded no app, and its commit `--outpu` isn\'t in this checkout to read its app from')
 })
 
 test('a name the repository\'s app overrides doesn\'t tie an audit to the incident', async () => {
   const repo = await gitRepo()
-  await writeRun(repo, '2026-11-02T09-00-00-000Z', { status: 'complete', items: [] })
-  const run = () => latestCompleteRun(findRunsDir(repo))
+  const audit = async () => {
+    await writeRun(repo, '2026-11-02T09-00-00-000Z', { status: 'complete', commit: commitAll(repo), items: [] })
+    return latestCompleteRun(findRunsDir(repo))
+  }
 
   // package.json's nsolid.app over its name.
   await fs.writeFile(path.join(repo, 'package.json'), JSON.stringify({ name: 'service-a', nsolid: { app: 'service-b' } }))
-  assert.equal(auditMismatch(run(), 'service-a'), 'its repository is `service-b`, not `service-a`')
-  assert.equal(auditMismatch(run(), 'service-b'), null)
+  let run = await audit()
+  assert.equal(auditMismatch(run, 'service-a'), `its repository at ${at(run!.commit)} was \`service-b\`, not \`service-a\``)
+  assert.equal(auditMismatch(run, 'service-b'), null)
 
   // VS Code's nsolid.mappedApp over package.json.
   await fs.writeFile(path.join(repo, 'package.json'), JSON.stringify({ name: 'service-a' }))
   await fs.mkdir(path.join(repo, '.vscode'), { recursive: true })
   await fs.writeFile(path.join(repo, '.vscode', 'settings.json'), JSON.stringify({ 'nsolid.mappedApp': 'service-b' }))
-  assert.equal(auditMismatch(run(), 'service-a'), 'its repository is `service-b`, not `service-a`')
-  assert.equal(auditMismatch(run(), 'service-b'), null)
+  run = await audit()
+  assert.equal(auditMismatch(run, 'service-a'), `its repository at ${at(run!.commit)} was \`service-b\`, not \`service-a\``)
+  assert.equal(auditMismatch(run, 'service-b'), null)
 })
 
 test('app names compare exactly: names that differ only in punctuation, case or accents are two apps', async () => {
   const repo = await gitRepo()
-  await writeRun(repo, '2026-11-02T09-00-00-000Z', { status: 'complete', items: [] })
-  const run = () => latestCompleteRun(findRunsDir(repo))
+  const audit = async () => {
+    await writeRun(repo, '2026-11-02T09-00-00-000Z', { status: 'complete', commit: commitAll(repo), items: [] })
+    return latestCompleteRun(findRunsDir(repo))
+  }
 
   await fs.writeFile(path.join(repo, 'package.json'), JSON.stringify({ name: 'api-prod' }))
-  assert.equal(auditMismatch(run(), 'api.prod'), 'its repository is `api-prod`, not `api.prod`')
-  assert.equal(auditMismatch(run(), 'API-PROD'), 'its repository is `api-prod`, not `API-PROD`')
-  assert.equal(auditMismatch(run(), 'api-prod'), null)
+  let run = await audit()
+  assert.equal(auditMismatch(run, 'api.prod'), `its repository at ${at(run!.commit)} was \`api-prod\`, not \`api.prod\``)
+  assert.equal(auditMismatch(run, 'API-PROD'), `its repository at ${at(run!.commit)} was \`api-prod\`, not \`API-PROD\``)
+  assert.equal(auditMismatch(run, 'api-prod'), null)
 
   await fs.mkdir(path.join(repo, '.vscode'), { recursive: true })
   await fs.writeFile(path.join(repo, '.vscode', 'settings.json'), JSON.stringify({ 'nsolid.mappedApp': 'pagos-añejo' }))
-  assert.equal(auditMismatch(run(), 'pagos-añejo'), null)
-  assert.equal(auditMismatch(run(), 'pagos-anejo'), 'its repository is `pagos-añejo`, not `pagos-anejo`')
-  assert.equal(auditMismatch(run(), '決済'), 'its repository is `pagos-añejo`, not `決済`')
+  run = await audit()
+  assert.equal(auditMismatch(run, 'pagos-añejo'), null)
+  assert.equal(auditMismatch(run, 'pagos-anejo'), `its repository at ${at(run!.commit)} was \`pagos-añejo\`, not \`pagos-anejo\``)
+  assert.equal(auditMismatch(run, '決済'), `its repository at ${at(run!.commit)} was \`pagos-añejo\`, not \`決済\``)
 
   await writeRun(repo, '2026-11-03T09-00-00-000Z', { status: 'complete', app: 'api.prod', items: [] })
-  assert.equal(auditMismatch(run(), 'api-prod'), 'it audited `api.prod`, not `api-prod`')
+  assert.equal(auditMismatch(latestCompleteRun(findRunsDir(repo)), 'api-prod'), 'it audited `api.prod`, not `api-prod`')
   await writeRun(repo, '2026-11-04T09-00-00-000Z', { status: 'complete', app: '決済', items: [] })
-  assert.equal(auditMismatch(run(), '決済'), null)
-  assert.equal(auditMismatch(run(), '支払'), 'it audited `決済`, not `支払`')
+  assert.equal(auditMismatch(latestCompleteRun(findRunsDir(repo)), '決済'), null)
+  assert.equal(auditMismatch(latestCompleteRun(findRunsDir(repo)), '支払'), 'it audited `決済`, not `支払`')
 })
 
 test('another app\'s audit shows no verdicts, and says whose it is', async () => {
@@ -362,9 +463,10 @@ test('another app\'s audit shows no verdicts, and says whose it is', async () =>
 test('the skill copy runs end to end, and fails with the reason for an unknown symptom', async () => {
   const repo = await gitRepo()
   await fs.writeFile(path.join(repo, 'package.json'), JSON.stringify({ name: 'payments-api' }))
+  const audited = commitAll(repo)
   const lookup = lookupSymptom('high-cpu-or-rising-event-loop-delay', modulePath)
   const failed = lookup.items[0].id
-  const runDir = await writeRun(repo, '2026-11-02T09-00-00-000Z', { status: 'complete', commit: 'abcdef1234', tenant: 'acme-staging', items: [{ id: failed, outcome: 'fail' }] })
+  const runDir = await writeRun(repo, '2026-11-02T09-00-00-000Z', { status: 'complete', commit: audited, tenant: 'acme-staging', items: [{ id: failed, outcome: 'fail' }] })
   await writeVerdicts(runDir, 'code', [{ id: failed, outcome: 'fail', live: { status: 'confirmed' } }])
 
   const ok = spawnSync(process.execPath, [skillScript, 'high-cpu-or-rising-event-loop-delay', '--app', 'payments-api', '--json'], { cwd: repo, encoding: 'utf8' })
@@ -395,7 +497,7 @@ test('the skill copy runs end to end, and fails with the reason for an unknown s
   assert.equal(other.status, 0, other.stderr)
   const unrelated = JSON.parse(other.stdout)
   assert.equal(unrelated.audit, null)
-  assert.equal(unrelated.auditSkipped.reason, 'its repository is `payments-api`, not `checkout-web`')
+  assert.equal(unrelated.auditSkipped.reason, `its repository at ${at(audited)} was \`payments-api\`, not \`checkout-web\``)
   assert.ok(unrelated.items.every((item: Record<string, any>) => item.verdict === null))
 
   const unknown = spawnSync(process.execPath, [skillScript, 'no-such-symptom'], { cwd: repo, encoding: 'utf8' })

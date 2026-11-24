@@ -291,9 +291,11 @@ function findWorkspaceRoot (startDir) {
   }
 }
 
-function discoverWorkspaceIdentity (workspaceRoot) {
-  const mappedApp = readMappedAppName(workspaceRoot)
-  const workspaceInfo = discoverWorkspaceAppInfo(workspaceRoot)
+// `files` reads the workspace's files. It reads them from disk unless the
+// caller passes another reader, such as one for a git revision.
+function discoverWorkspaceIdentity (workspaceRoot, files = diskFiles(workspaceRoot)) {
+  const mappedApp = readMappedAppName(files)
+  const workspaceInfo = discoverWorkspaceAppInfo(files)
 
   if (mappedApp) {
     return {
@@ -326,14 +328,35 @@ function discoverWorkspaceIdentity (workspaceRoot) {
   }
 }
 
-function readMappedAppName (workspaceRoot) {
-  const settingsPath = path.join(workspaceRoot, '.vscode', 'settings.json')
-  if (!fs.existsSync(settingsPath)) {
+// A reader for the files under `workspaceRoot` on disk. `list` gives the names
+// at its top level, and `read` a file's text by its relative path, or null when
+// it can't be read.
+function diskFiles (workspaceRoot) {
+  return {
+    list () {
+      try {
+        return fs.readdirSync(workspaceRoot)
+      } catch {
+        return []
+      }
+    },
+    read (relativePath) {
+      try {
+        return fs.readFileSync(path.join(workspaceRoot, relativePath), 'utf-8')
+      } catch {
+        return null
+      }
+    }
+  }
+}
+
+function readMappedAppName (files) {
+  const raw = files.read('.vscode/settings.json')
+  if (raw == null) {
     return null
   }
 
   try {
-    const raw = fs.readFileSync(settingsPath, 'utf-8')
     const cleaned = stripTrailingCommas(stripJsonComments(raw))
     const settings = JSON.parse(cleaned)
     return cleanString(settings['nsolid.mappedApp'])
@@ -342,7 +365,7 @@ function readMappedAppName (workspaceRoot) {
   }
 }
 
-function discoverWorkspaceAppInfo (workspaceRoot) {
+function discoverWorkspaceAppInfo (files) {
   let configuredAppName = null
   let workspacePackageName = null
   const candidates = []
@@ -354,10 +377,9 @@ function discoverWorkspaceAppInfo (workspaceRoot) {
     }
   }
 
-  const packageJsonPath = path.join(workspaceRoot, 'package.json')
-  if (fs.existsSync(packageJsonPath)) {
+  const packageJsonRaw = files.read('package.json')
+  if (packageJsonRaw != null) {
     try {
-      const packageJsonRaw = fs.readFileSync(packageJsonPath, 'utf-8')
       const packageJson = JSON.parse(packageJsonRaw)
 
       if (typeof packageJson?.nsolid?.app === 'string' && packageJson.nsolid.app.trim().length > 0) {
@@ -373,9 +395,10 @@ function discoverWorkspaceAppInfo (workspaceRoot) {
     } catch {}
   }
 
-  for (const filePath of listWorkspaceConfigFiles(workspaceRoot)) {
+  for (const fileName of listWorkspaceConfigFiles(files)) {
     try {
-      const content = fs.readFileSync(filePath, 'utf-8')
+      const content = files.read(fileName)
+      if (content == null) continue
       const discovered = findAllAppNamesInText(content)
       for (const name of discovered) {
         pushCandidate(name)
@@ -393,15 +416,8 @@ function discoverWorkspaceAppInfo (workspaceRoot) {
   }
 }
 
-function listWorkspaceConfigFiles (workspaceRoot) {
-  let names = []
-  try {
-    names = fs.readdirSync(workspaceRoot)
-  } catch {
-    return []
-  }
-
-  return names
+function listWorkspaceConfigFiles (files) {
+  return files.list()
     .filter(name =>
       name === '.env' ||
       name.startsWith('.env.') ||
@@ -409,7 +425,6 @@ function listWorkspaceConfigFiles (workspaceRoot) {
       /^compose(\.[^.]+)?\.ya?ml$/i.test(name) ||
       /^Dockerfile(\..+)?$/i.test(name)
     )
-    .map(name => path.join(workspaceRoot, name))
 }
 
 function findAllAppNamesInText (content) {
@@ -782,5 +797,6 @@ function normalizeCodeForComparison (value) {
 
 if (require.main === module) main()
 
-// checklist-prevention.cjs ties an audit to the app this repository names.
+// checklist-prevention.cjs ties an audit to the app its repository named at the
+// audited commit.
 module.exports = { discoverWorkspaceIdentity }
