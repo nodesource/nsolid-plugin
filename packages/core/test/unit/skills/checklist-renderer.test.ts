@@ -757,6 +757,22 @@ test('the report lists the services every check counted, and what it left out', 
   assert.match(result.markdown, /^Services audited \(2\): `api`, `profiling-ingress`\.$/m)
   assert.match(result.markdown, /^Not counted as services: `apps\/ctl` \(an operators' CLI, not a running service\)\.$/m)
   assert.doesNotMatch(result.summary, /Services audited/)
+  assert.doesNotMatch(result.markdown, /Inventory copied from/)
+})
+
+test('the report names the run a copied inventory came from, and how to rebuild it', async () => {
+  const { runDir } = await makeRunDir()
+  const run = await readJson(path.join(runDir, 'run.json'))
+  run.inventory_from = '2026-11-20T09-15-00-000Z'
+  await writeJson(path.join(runDir, 'run.json'), run)
+  await writeJson(path.join(runDir, 'inventory.json'), {
+    services: [{ name: 'api', path: 'apps/api', kind: 'server', language: 'typescript', entrypoints: ['apps/api/src/main.ts'] }],
+    excluded: []
+  })
+
+  const result = await renderChecklistReport(runDir)
+  assert.match(result.markdown, /^Services audited \(1\): `api`\.\nInventory copied from run `2026-11-20T09-15-00-000Z`; ask to list the inventory afresh to rebuild it\.$/m)
+  assert.doesNotMatch(result.summary, /Inventory copied from/)
 })
 
 test('a run without a service inventory renders no services line', async () => {

@@ -610,7 +610,7 @@ When the audited repository's deployment config lives in another repository, the
 
 ### Requirement: Every service means every service in one inventory
 
-Before judging, the skill SHALL list the services the repository builds and runs in `inventory.json`, and every check about every service SHALL walk that list.
+Before judging, the skill SHALL list the services the repository builds and runs in `inventory.json`, and every check about every service SHALL walk that list. It SHALL start from the last complete run's inventory and change only the services and `excluded` entries the changed paths touch, and the `deploy` mappings the next requirement adds or drops. It SHALL list them afresh when there's no earlier inventory, its commit isn't in the checkout, that run's dirty state is unknown, or the user asks.
 
 #### Scenario: The inventory is built before judging
 
@@ -618,6 +618,16 @@ Before judging, the skill SHALL list the services the repository builds and runs
 - **WHEN** the skill profiles the project
 - **THEN** `inventory.json` lists `api` and `profiling-ingress` with their entrypoints, and lists `apps/ctl` under `excluded` with its reason
 - **AND** each service's `deploy` lists the files that deploy it, such as `deploy/api.yaml` in this repository or `infra:clusters/prod/api.yaml` in a linked one
+
+#### Scenario: A run starts from the last inventory
+
+- **GIVEN** the newest complete run's inventory lists `api` with `deploy: ["deploy/api.yaml", "charts/api/values.yaml"]`, and since that run's commit only `apps/ingest` and its Dockerfile were added
+- **WHEN** a new run profiles the project
+- **THEN** its `inventory.json` adds `ingest` and keeps `api` exactly as it was, so the re-audit stops and asks for a full audit, naming `ingest` as the added service
+- **AND** `excluded` gets the same treatment, adding or dropping only the entries that the changed paths touch
+- **AND** on an unchanged commit, here and in each linked checkout, with no `dirty_paths` in either run and unchanged linked scopes, no path changed, so the inventory is the same as the last one and the re-audit carries what still holds
+- **AND** the inventory is listed afresh when there is no earlier inventory, its commit isn't in the checkout, that run's dirty state is unknown, or the user asks
+- **AND** before judging, in a fresh audit too, the skill says the inventory was copied from that run, and that asking to "list the inventory afresh" rebuilds it
 
 #### Scenario: A check about every service
 
@@ -631,6 +641,7 @@ Before judging, the skill SHALL list the services the repository builds and runs
 - **GIVEN** a run with an inventory
 - **WHEN** the renderer writes the report
 - **THEN** it lists the services audited, and what wasn't counted as a service, with the reason
+- **AND** when step 1 copied the inventory, it names the run it came from, `inventory_from` in `run.json`, and says that asking to list the inventory afresh rebuilds it
 
 #### Scenario: The services changed since the previous run
 
@@ -665,6 +676,73 @@ Before judging, the skill SHALL list the services the repository builds and runs
 - **GIVEN** a previous run with an inventory, and a resumed run without `inventory.json`
 - **WHEN** the re-audit starts
 - **THEN** it carries nothing, and says to write `inventory.json` as step 1 says and run the re-audit again
+
+### Requirement: A copied inventory is updated from every change since its run
+
+When a run copies the last inventory, the changed paths SHALL be, in each checkout, the changes since the commit that run recorded there, that run's `dirty_paths` there and the uncommitted changes now. Before judging, the skill SHALL drop each copied `deploy` path no linked `include` covers now, map from every included path a service step 1 added or changed and every path a new `include` lists, and rebuild a linked repository's mappings when its recorded commit isn't in its checkout.
+
+#### Scenario: A file dirty in the last run was restored since
+
+- **GIVEN** the newest complete run recorded commit `abc123` with `apps/ingest/Dockerfile` deleted and not committed, so its `dirty_paths` lists that file and its inventory has no `ingest`
+- **AND** the file was restored since, so neither `git diff` against `abc123` nor `git status` shows it
+- **WHEN** a new run profiles the project, in a fresh audit too
+- **THEN** `apps/ingest/Dockerfile` counts as changed, since that run's `dirty_paths` lists it, and the inventory adds `ingest`
+- **AND** a linked repository's recorded `dirty_paths` count the same way
+
+#### Scenario: The audit root is a package
+
+- **GIVEN** `.nsolid` is in `packages/api` of a monorepo, and since the last run's commit `packages/api/src/main.ts` and `packages/web/Dockerfile` changed
+- **WHEN** a new run lists the changed paths
+- **THEN** it runs `git diff --relative --name-status <commit> -- .` in `packages/api`, which prints only `src/main.ts`, relative to `packages/api` as the inventory's paths are
+- **AND** each linked checkout is diffed from its own top, within its `include` paths
+
+#### Scenario: A linked include path is narrowed
+
+- **GIVEN** the last run read `infra` with `clusters/*/api/**` and mapped `api` to `infra:clusters/prod/api/values.yaml` and `infra:clusters/staging/api/values.yaml`
+- **AND** the user now confirms `clusters/prod/api/**` alone, and neither checkout changed
+- **WHEN** step 2 confirms the linked repositories
+- **THEN** `api`'s `deploy` drops `infra:clusters/staging/api/values.yaml` before any judge runs, so the full audit the re-audit asks for judges the current mappings
+- **AND** for an `include` the last run didn't have, the skill reads every path it lists and maps what deploys a service, before judging
+
+#### Scenario: A service was added since the last run
+
+- **GIVEN** the last run's inventory has no `ingest`, and `infra` is linked with `clusters/*/**` and already holds `clusters/prod/ingest/deployment.yaml`
+- **AND** since that run only `apps/ingest` and its Dockerfile were added, so no linked path changed
+- **WHEN** step 1 adds `ingest` and step 2 confirms the linked repositories
+- **THEN** `ingest`'s `deploy` lists `infra:clusters/prod/ingest/deployment.yaml`, read from every included path, before any judge runs
+- **AND** so does a service whose name, `path` or `image` step 1 changed, which also loses the copied mappings that no longer deploy it, while every other service keeps its copied mappings
+- **AND** step 1 fills in every field of a service it adds or changes from the whole checkout, so a deploy file in this repository that didn't change maps it too
+
+#### Scenario: A linked repository's recorded commit is gone
+
+- **GIVEN** the last run recorded `infra` at `def456` and mapped `api` to `infra:clusters/prod/api/values.yaml` and `infra:clusters/prod/api/hpa.yaml`
+- **AND** `def456` isn't in the checkout now, after a force-push, and `clusters/prod/api/hpa.yaml` was deleted
+- **WHEN** step 2 confirms the linked repositories
+- **THEN** it drops every copied `infra:` mapping and maps all of `infra`'s included paths again, so `api` keeps `infra:clusters/prod/api/values.yaml` and loses `infra:clusters/prod/api/hpa.yaml`
+
+#### Scenario: The last run's dirty state is unknown
+
+- **GIVEN** the newest complete run's `run.json` has `"dirty": true`, or no `dirty`, and no `dirty_paths`
+- **WHEN** a new run profiles the project, in a fresh audit too
+- **THEN** it lists the inventory afresh, without `inventory_from`, since no diff can say which files that inventory was listed from
+- **AND** when that run's entry for a linked repository is the same, step 2 drops every copied mapping for it and maps all its included paths again
+
+### Requirement: A copied inventory looks inside each changed submodule
+
+When a changed path of a copied inventory is a submodule, which `git diff --raw` shows with mode `160000`, the skill SHALL add the changes inside it since its old commit, and SHALL list the services under it afresh when it was added since, its old commit isn't in it, it isn't checked out, or the last run's `dirty_paths` lists it. This SHALL hold in each linked checkout and in a fresh audit too.
+
+#### Scenario: A service was added inside a submodule
+
+- **GIVEN** `vendor/lib` is a submodule, and since the last run's commit its pointer moved to a commit that adds `apps/ingest/main.js` and `apps/ingest/Dockerfile`
+- **WHEN** a new run lists the changed paths
+- **THEN** `git diff --relative --name-status <commit> -- .` prints only `vendor/lib`, and `git diff --relative --raw --no-abbrev --ignore-submodules=none <commit> -- .` prints it as `:160000 160000 <old> <new> M`
+- **AND** `git -C vendor/lib diff --name-status <old> --` prints `apps/ingest/main.js` and `apps/ingest/Dockerfile`, which step 1 adds as `vendor/lib/apps/ingest/main.js` and `vendor/lib/apps/ingest/Dockerfile`, so the inventory adds `ingest`
+
+#### Scenario: A submodule's changes can't be listed
+
+- **GIVEN** `vendor/lib` was added since the last run's commit, so its old mode is `000000`, or its old commit isn't in its checkout, or that run's `dirty_paths` lists it
+- **WHEN** a new run lists the changed paths
+- **THEN** it lists the services under `vendor/lib` afresh, and keeps the copied entries for the rest
 
 ### Requirement: A critical gap gets a second look before it's reported
 

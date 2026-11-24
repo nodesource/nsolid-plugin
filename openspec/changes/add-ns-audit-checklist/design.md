@@ -241,6 +241,57 @@ each judge found the services on its own: on one commit, one model never looked
 at two JavaScript services among TypeScript ones and passed checks that another
 model failed on exactly those two.
 
+A run starts from the newest complete run's `inventory.json` when there is one,
+and changes only the services and `excluded` entries that the changed paths
+touch. As in the re-audit, those are the changes since the commit that run
+recorded, that run's `dirty_paths` and the uncommitted changes now. A file dirty
+then and restored since leaves no diff, but that inventory was listed from it.
+In the audited checkout they come from
+`git diff --relative --name-status <commit> -- .`, run where `.nsolid` is, so a
+package audit gets its own paths, relative to it, and not its siblings'. Each
+linked checkout is diffed from its own top, within its `include` paths, once
+step 2 has confirmed them. Before judging, step 2 also removes each copied
+`deploy` path that the linked repositories and their `include` paths no longer
+cover, and reads every path a new `include` lists. Narrowing a scope changes
+neither checkout, so no diff would drop the stale mapping, and the full audit
+the re-audit then asks for would judge it. A service step 1 adds, or whose
+name, `path` or `image` it changes, is read from the whole checkout and mapped
+again from every included path, as when the inventory is listed afresh. A new
+`apps/ingest` whose manifest already sat in `infra` changes no linked file, so
+the changed paths alone would leave it with no deploy file on every later run.
+The other services keep their copied mappings. When a linked repository's
+recorded commit isn't in its checkout, there is no diff to tell a deleted file
+from an unchanged one, so step 2 drops all that repository's copied mappings
+and maps its included paths again. Updating `excluded` the same way
+keeps the report's "Not counted as services" list
+current as libraries, CLIs or fixtures are added or dropped. Which files count
+as entrypoints and deployment config is the model's call, and the re-audit needs
+a full audit on any difference in a service's `path`, `entrypoints`, `kind`,
+`image` or `deploy`. An inventory listed afresh on an unchanged commit can
+differ in one file and force a full audit for nothing. Starting from the last
+one also lets two runs, or two models, on one commit compare their judges alone.
+The inventory is listed afresh when there is no earlier inventory, its commit
+isn't in the checkout, its dirty state is unknown, or the user asks; a fresh audit judges every item again
+but still starts from the last inventory. So a service missed once stays missed
+until its files change, and the skill says where the inventory came from: the
+run records `inventory_from`, the skill names that run before judging, and the
+report does too, with "list the inventory afresh" as the way to rebuild it.
+
+Two kinds of change leave no path a copied inventory can be updated from. A run
+that was dirty and recorded no `dirty_paths` was listed from files no diff can
+name, so its inventory isn't copied: the run lists the inventory afresh, and
+step 2 maps a linked repository with such an entry again from all its included
+paths. And `git diff --name-status` prints a submodule whose pointer moved as
+one path, its own, so a service added inside it would never be read.
+`git diff --relative --raw --no-abbrev --ignore-submodules=none <commit> -- .`
+shows each submodule as a line with mode `160000`, with its old and new
+commit. Step 1 adds what `git -C <submodule> diff --name-status <old> --` and
+its untracked files list, as the re-audit script does. When nothing can list
+those changes, because the submodule was added since, its old commit isn't in
+it, it isn't checked out, or it was dirty in that run, the services under it
+are listed afresh. Both rules hold in a fresh audit too, since it also starts
+from the last inventory.
+
 If the repository is only a distributed client (an Electron app or a published
 CLI, with no server), the skill says that v1 audits server-side services and stops,
 unless the user asks to go on. This follows the "client-only audits" decision.
@@ -923,6 +974,8 @@ if its reason is blank or malformed; use `reason not recorded` in that case.
 - The N|Solid tenant and app, when known.
 - `git rev-parse HEAD`, `dirty_paths`, and `dirty`, whether `dirty_paths` has
   any path.
+- `inventory_from`, the run whose `inventory.json` step 1 copied, when it
+  copied one.
 - `linked`, when the audit reads other repositories: each one's `name`, the
   `path` of its checkout, the `include` paths read in it, and its `commit`,
   `dirty_paths` and `dirty`, captured in that checkout as above. The report names

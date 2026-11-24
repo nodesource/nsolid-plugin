@@ -823,6 +823,11 @@ function renderServices (data) {
     .map(service => inlineCode(service.name))
   if (names.length === 0) return ''
   const lines = [`Services audited (${names.length}): ${names.join(', ')}.`]
+  // Step 1 copies the last run's inventory, so a fresh audit can still count a list made earlier.
+  const from = data.run.inventory_from
+  if (typeof from === 'string' && from.trim()) {
+    lines.push(`Inventory copied from run ${inlineCode(oneLine(from).trim())}; ask to list the inventory afresh to rebuild it.`)
+  }
   const left = (Array.isArray(inventory.excluded) ? inventory.excluded : [])
     .filter(entry => isRecord(entry) && typeof entry.path === 'string' && entry.path)
     .map(entry => {
