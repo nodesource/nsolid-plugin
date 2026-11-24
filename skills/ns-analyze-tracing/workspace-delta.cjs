@@ -9,6 +9,9 @@ const { createHash } = require('crypto')
 const DEFAULT_CONTEXT_LINES = 12
 const MAX_CONTEXT_LINES = 40
 const APP_ENV_KEYS = ['NSOLID_APPNAME', 'NSOLID_APP']
+// The files that name the workspace's app, by their path under its root.
+const MAPPED_APP_FILE = '.vscode/settings.json'
+const PACKAGE_FILE = 'package.json'
 const KNOWN_RUNTIME_PREFIXES = [
   'app/',
   'usr/src/app/',
@@ -351,7 +354,7 @@ function diskFiles (workspaceRoot) {
 }
 
 function readMappedAppName (files) {
-  const raw = files.read('.vscode/settings.json')
+  const raw = files.read(MAPPED_APP_FILE)
   if (raw == null) {
     return null
   }
@@ -377,7 +380,7 @@ function discoverWorkspaceAppInfo (files) {
     }
   }
 
-  const packageJsonRaw = files.read('package.json')
+  const packageJsonRaw = files.read(PACKAGE_FILE)
   if (packageJsonRaw != null) {
     try {
       const packageJson = JSON.parse(packageJsonRaw)
@@ -417,14 +420,25 @@ function discoverWorkspaceAppInfo (files) {
 }
 
 function listWorkspaceConfigFiles (files) {
-  return files.list()
-    .filter(name =>
-      name === '.env' ||
-      name.startsWith('.env.') ||
-      /^docker-compose(\.[^.]+)?\.ya?ml$/i.test(name) ||
-      /^compose(\.[^.]+)?\.ya?ml$/i.test(name) ||
-      /^Dockerfile(\..+)?$/i.test(name)
-    )
+  return files.list().filter(isWorkspaceConfigFileName)
+}
+
+// An env, compose or Docker file at the workspace's top level, where an
+// NSOLID_APP names the app.
+function isWorkspaceConfigFileName (name) {
+  return name === '.env' ||
+    name.startsWith('.env.') ||
+    /^docker-compose(\.[^.]+)?\.ya?ml$/i.test(name) ||
+    /^compose(\.[^.]+)?\.ya?ml$/i.test(name) ||
+    /^Dockerfile(\..+)?$/i.test(name)
+}
+
+// Whether discoverWorkspaceIdentity reads `relativePath`, a path under the
+// workspace root written with `/` as git prints it, to name the app. A change
+// to any of these files can change the app it names.
+function isWorkspaceIdentityFile (relativePath) {
+  if (relativePath === MAPPED_APP_FILE || relativePath === PACKAGE_FILE) return true
+  return !relativePath.includes('/') && isWorkspaceConfigFileName(relativePath)
 }
 
 function findAllAppNamesInText (content) {
@@ -799,4 +813,4 @@ if (require.main === module) main()
 
 // checklist-prevention.cjs ties an audit to the app its repository named at the
 // audited commit.
-module.exports = { discoverWorkspaceIdentity }
+module.exports = { discoverWorkspaceIdentity, isWorkspaceIdentityFile }

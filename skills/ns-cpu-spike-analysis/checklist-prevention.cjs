@@ -15,7 +15,8 @@
 // shown only when that audit is --app's: the app the audit recorded from
 // N|Solid, or else the app its repository named at the commit the audit
 // recorded, read as workspace-delta.cjs reads it. When that commit isn't in the
-// checkout, the audit's verdicts are left out. Another app's passes and fails
+// checkout, or the files that name the app had uncommitted changes when the
+// audit ran, the audit's verdicts are left out. Another app's passes and fails
 // say nothing about this incident.
 // Each verdict is the result that audit scored: a live result from N|Solid
 // decides an item over the source check, as it does in the audit report. Live
@@ -33,7 +34,7 @@
 const fs = require('fs')
 const path = require('path')
 const { spawnSync } = require('child_process')
-const { discoverWorkspaceIdentity } = require('./workspace-delta.cjs')
+const { discoverWorkspaceIdentity, isWorkspaceIdentityFile } = require('./workspace-delta.cjs')
 
 const MODULE_PATH = path.join(__dirname, 'vendor', 'checklist.mjs')
 const COMMIT_PATTERN = /^[0-9a-f]{7,64}$/i
@@ -195,6 +196,17 @@ function liveStatuses (runDir) {
   return statuses
 }
 
+// The paths the run had uncommitted changes in, relative to the directory that
+// holds .nsolid, as the audit records them, or null when it didn't record them.
+// As in a re-audit, a run that was dirty without saying where can't be trusted,
+// and one that recorded neither is not known to be clean.
+function dirtyPaths (run) {
+  if (Array.isArray(run.dirty_paths)) {
+    return run.dirty_paths.every(file => typeof file === 'string') ? run.dirty_paths : null
+  }
+  return run.dirty === false ? [] : null
+}
+
 // The newest run whose run.json is complete and lists its items. Run folders are
 // UTC stamps, so the name that sorts last is the newest. An unfinished or
 // unreadable run is skipped, never an error.
@@ -224,6 +236,7 @@ function latestCompleteRun (runsDir) {
       // The directory that holds .nsolid: what the audit covered.
       root: path.resolve(runsDir, '..', '..', '..'),
       commit: typeof run.commit === 'string' ? run.commit : null,
+      dirtyPaths: dirtyPaths(run),
       checklistVersion: typeof run.checklist_version === 'string' ? run.checklist_version : null,
       app: typeof run.app === 'string' && run.app.trim() ? run.app.trim() : null,
       tenant: typeof run.tenant === 'string' && run.tenant.trim() ? run.tenant.trim() : null,
@@ -244,8 +257,12 @@ function quoted (name) {
 // workspace-delta.cjs settles on: VS Code's `nsolid.mappedApp`, else
 // package.json's `nsolid.app` or NSOLID_APP in its env, compose or Dockerfile,
 // else package.json's `name`. A name those override is not the repository's
-// app. The checkout's own files are never read: after a branch switch or a
-// rename they name another app. Without that commit, the audit isn't shown.
+// app. The directory is the one that holds .nsolid, so a package's audit reads
+// the package's own files, as workspace-delta.cjs does from inside it. The
+// checkout's own files are never read: after a branch switch or a rename they
+// name another app. Without that commit, the audit isn't shown, nor when any of
+// those files had uncommitted changes when the audit ran, or it didn't record
+// which files had: the commit then may not hold the app the audit saw.
 //
 // Names compare exactly. N|Solid reports an app under the name NSOLID_APP or
 // package.json gives it, so `api.prod` and `api-prod` are two apps.
@@ -255,6 +272,11 @@ function auditMismatch (run, app) {
   if (run.app) return run.app === app ? null : `it audited ${quoted(run.app)}, not ${quoted(app)}`
   if (!run.commit) return 'it recorded no app, and no commit to read its app from'
   const commit = `commit ${quoted(run.commit.slice(0, 7))}`
+  if (!run.dirtyPaths) return `it recorded no app, and not which files had uncommitted changes, so its ${commit} may not name the app it saw`
+  const dirty = run.dirtyPaths.filter(isWorkspaceIdentityFile)
+  if (dirty.length > 0) {
+    return `it recorded no app, and ${dirty.map(quoted).join(', ')} had uncommitted changes, so its ${commit} may not name the app it saw`
+  }
   const files = revisionFiles(run.root, run.commit)
   if (!files) return `it recorded no app, and its ${commit} isn't in this checkout to read its app from`
   const { name } = discoverWorkspaceIdentity(run.root, files)

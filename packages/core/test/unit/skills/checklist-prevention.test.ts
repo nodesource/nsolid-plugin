@@ -39,6 +39,10 @@ const {
   lookupSymptom: (symptomId: string, modulePath?: string) => Record<string, any>
   renderSection: (joined: Record<string, any>, repo?: string) => string
 }
+const { discoverWorkspaceIdentity, isWorkspaceIdentityFile } = require(path.join(repoRoot, 'skill-assets', 'workspace-delta.cjs')) as {
+  discoverWorkspaceIdentity: (root: string, files?: { list: () => string[], read: (file: string) => string | null }) => { name: string | null }
+  isWorkspaceIdentityFile: (relativePath: string) => boolean
+}
 
 // The symptoms each incident skill names in its SKILL.md.
 const SKILL_SYMPTOMS: Record<string, string[]> = {
@@ -296,7 +300,7 @@ test('an audit counts as the app\'s by the app it recorded, else by the app its 
   const repo = await gitRepo()
   // An audit of the repository as it is committed now, with no app recorded.
   const audit = async () => {
-    await writeRun(repo, '2026-11-02T09-00-00-000Z', { status: 'complete', commit: commitAll(repo), items: [] })
+    await writeRun(repo, '2026-11-02T09-00-00-000Z', { status: 'complete', commit: commitAll(repo), dirty_paths: [], items: [] })
     return latestCompleteRun(findRunsDir(repo))
   }
 
@@ -332,7 +336,7 @@ test('an audit that recorded no app gets the app its commit named, not the one t
   const repo = await gitRepo()
   await fs.writeFile(path.join(repo, 'package.json'), JSON.stringify({ name: 'payments-api' }))
   const audited = commitAll(repo)
-  await writeRun(repo, '2026-11-02T09-00-00-000Z', { status: 'complete', commit: audited, items: [{ id: 'b.caching', outcome: 'fail' }] })
+  await writeRun(repo, '2026-11-02T09-00-00-000Z', { status: 'complete', commit: audited, dirty_paths: [], items: [{ id: 'b.caching', outcome: 'fail' }] })
 
   // The app is renamed after the audit, and the rename is committed.
   await fs.writeFile(path.join(repo, 'package.json'), JSON.stringify({ name: 'payments-gateway' }))
@@ -362,7 +366,7 @@ test('an audit in a package inside a repository gets the app its package named a
   await fs.mkdir(path.join(pkg, 'Dockerfile.d'))
   await fs.writeFile(path.join(pkg, 'Dockerfile.d', 'base'), 'ENV NSOLID_APP=not-the-app\n')
   const audited = commitAll(repo)
-  await writeRun(pkg, '2026-11-02T09-00-00-000Z', { status: 'complete', commit: audited, items: [] })
+  await writeRun(pkg, '2026-11-02T09-00-00-000Z', { status: 'complete', commit: audited, dirty_paths: [], items: [] })
   await fs.writeFile(path.join(pkg, 'package.json'), JSON.stringify({ name: 'orders-service' }))
   commitAll(repo)
 
@@ -371,13 +375,98 @@ test('an audit in a package inside a repository gets the app its package named a
   assert.equal(auditMismatch(run, 'monorepo'), `its repository at ${at(audited)} was \`orders-api\`, not \`monorepo\``)
 })
 
+test('an audit that recorded no app shows no verdicts when the files that name its app had uncommitted changes', async () => {
+  const repo = await gitRepo()
+  await fs.writeFile(path.join(repo, 'package.json'), JSON.stringify({ name: 'payments-api' }))
+  const audited = commitAll(repo)
+  const audit = async (run: Record<string, unknown>) => {
+    await writeRun(repo, '2026-11-02T09-00-00-000Z', { status: 'complete', commit: audited, items: [{ id: 'b.caching', outcome: 'fail' }], ...run })
+    return latestCompleteRun(findRunsDir(repo))
+  }
+  const withheld = (files: string) => `it recorded no app, and ${files} had uncommitted changes, so its ${at(audited)} may not name the app it saw`
+
+  // The commit names payments-api, but the audit saw whatever the dirty files said.
+  for (const file of ['package.json', '.vscode/settings.json', '.env', '.env.production', 'docker-compose.yml', 'compose.yaml', 'Dockerfile', 'Dockerfile.prod']) {
+    assert.equal(auditMismatch(await audit({ dirty_paths: ['src/index.js', file] }), 'payments-api'), withheld(`\`${file}\``), file)
+  }
+  assert.equal(auditMismatch(await audit({ dirty_paths: ['package.json', '.env'] }), 'payments-api'), withheld('`package.json`, `.env`'))
+
+  // Other files don't name the app: the commit's app holds.
+  assert.equal(auditMismatch(await audit({ dirty_paths: ['src/index.js', 'config/.env', 'packages/web/package.json', 'docker/Dockerfile'] }), 'payments-api'), null)
+  assert.equal(auditMismatch(await audit({ dirty_paths: [], dirty: false }), 'payments-api'), null)
+  assert.equal(auditMismatch(await audit({ dirty: false }), 'payments-api'), null)
+
+  // Without the dirty paths, the commit can't be trusted to hold the app the audit saw.
+  const unknown = `it recorded no app, and not which files had uncommitted changes, so its ${at(audited)} may not name the app it saw`
+  assert.equal(auditMismatch(await audit({ dirty: true }), 'payments-api'), unknown)
+  assert.equal(auditMismatch(await audit({}), 'payments-api'), unknown)
+  assert.equal(auditMismatch(await audit({ dirty_paths: [42] }), 'payments-api'), unknown)
+
+  // An app recorded from N|Solid decides, whatever was dirty.
+  assert.equal(auditMismatch(await audit({ app: 'payments-api', dirty_paths: ['package.json'] }), 'payments-api'), null)
+
+  const run = await audit({ dirty_paths: ['.vscode/settings.json'] })
+  const joined = joinVerdicts(LOOKUP, run, auditMismatch(run, 'payments-api'), { app: 'payments-api' })
+  assert.equal(joined.audit, null)
+  assert.deepEqual(joined.items.map((item: Record<string, any>) => item.verdict), [null, null])
+  const markdown = renderSection(joined, repo)
+  assert.doesNotMatch(markdown, /Latest audit|`fail`/)
+  assert.match(markdown, /No verdicts from the latest audit, `\.nsolid\/checklist\/runs\/2026-11-02T09-00-00-000Z`: it recorded no app, and `\.vscode\/settings\.json` had uncommitted changes, so its commit `[0-9a-f]{7}` may not name the app it saw\./)
+})
+
+test('a package\'s audit reads the package\'s own app files and dirty paths, as the identity check does from inside it', async () => {
+  const repo = await gitRepo()
+  const pkg = path.join(repo, 'packages', 'api')
+  await fs.mkdir(path.join(repo, '.vscode'), { recursive: true })
+  await fs.mkdir(pkg, { recursive: true })
+  // The repository maps its root to one app, and the package names its own.
+  await fs.writeFile(path.join(repo, '.vscode', 'settings.json'), JSON.stringify({ 'nsolid.mappedApp': 'monorepo-app' }))
+  await fs.writeFile(path.join(repo, 'package.json'), JSON.stringify({ name: 'monorepo' }))
+  await fs.writeFile(path.join(pkg, 'package.json'), JSON.stringify({ name: '@acme/api', nsolid: { app: 'orders-api' } }))
+  const audited = commitAll(repo)
+
+  // The same name workspace-delta.cjs gives the package from inside it.
+  assert.equal(discoverWorkspaceIdentity(pkg).name, 'orders-api')
+  assert.equal(discoverWorkspaceIdentity(repo).name, 'monorepo-app')
+
+  // The audit records dirty paths relative to the directory that holds .nsolid.
+  await writeRun(pkg, '2026-11-02T09-00-00-000Z', { status: 'complete', commit: audited, dirty_paths: ['src/server.js'], items: [] })
+  let run = latestCompleteRun(findRunsDir(pkg))
+  assert.equal(auditMismatch(run, 'orders-api'), null)
+  assert.equal(auditMismatch(run, '@acme/api'), `its repository at ${at(audited)} was \`orders-api\`, not \`@acme/api\``)
+  assert.equal(auditMismatch(run, 'monorepo-app'), `its repository at ${at(audited)} was \`orders-api\`, not \`monorepo-app\``)
+
+  // The package's package.json had uncommitted changes: its commit may not hold the app it saw.
+  await writeRun(pkg, '2026-11-02T09-00-00-000Z', { status: 'complete', commit: audited, dirty_paths: ['package.json'], items: [] })
+  run = latestCompleteRun(findRunsDir(pkg))
+  assert.equal(auditMismatch(run, 'orders-api'), `it recorded no app, and \`package.json\` had uncommitted changes, so its ${at(audited)} may not name the app it saw`)
+
+  // At the root, the package's files don't name the root's app.
+  await writeRun(repo, '2026-11-02T09-00-00-000Z', { status: 'complete', commit: audited, dirty_paths: ['packages/api/package.json', 'packages/api/.env'], items: [] })
+  run = latestCompleteRun(findRunsDir(repo))
+  assert.equal(auditMismatch(run, 'monorepo-app'), null)
+})
+
+test('the files a dirty path withholds an audit for are the ones the identity check reads', () => {
+  const read: string[] = []
+  const names = ['package.json', '.env', '.env.local', 'docker-compose.yml', 'docker-compose.prod.yaml', 'compose.yml', 'Dockerfile', 'Dockerfile.dev', 'README.md', 'index.js', 'environment.ts', 'composer.json']
+  discoverWorkspaceIdentity('/nowhere', { list: () => names, read: (file: string) => { read.push(file); return null } })
+  for (const file of read) assert.ok(isWorkspaceIdentityFile(file), `${file} is read, so it names the app`)
+  for (const name of names) assert.equal(isWorkspaceIdentityFile(name), read.includes(name), name)
+  assert.ok(read.includes('.vscode/settings.json'))
+  // Only the top level's env, compose and Docker files are read.
+  for (const file of ['config/.env', 'docker/Dockerfile', 'packages/api/package.json', '.vscode/extensions.json']) {
+    assert.equal(isWorkspaceIdentityFile(file), false, file)
+  }
+})
+
 test('an audit that recorded no app, and whose commit isn\'t in the checkout, shows no verdicts and says why', async () => {
   const repo = await gitRepo()
   // The checkout names the incident's app, but the audit's commit isn't here to say which app it judged.
   await fs.writeFile(path.join(repo, 'package.json'), JSON.stringify({ name: 'payments-api' }))
   commitAll(repo)
   const missing = 'deadbeef'.repeat(5)
-  await writeRun(repo, '2026-11-02T09-00-00-000Z', { status: 'complete', commit: missing, items: [{ id: 'b.caching', outcome: 'fail' }] })
+  await writeRun(repo, '2026-11-02T09-00-00-000Z', { status: 'complete', commit: missing, dirty_paths: [], items: [{ id: 'b.caching', outcome: 'fail' }] })
   const run = latestCompleteRun(findRunsDir(repo))
   const reason = 'it recorded no app, and its commit `deadbee` isn\'t in this checkout to read its app from'
   assert.equal(auditMismatch(run, 'payments-api'), reason)
@@ -393,14 +482,14 @@ test('an audit that recorded no app, and whose commit isn\'t in the checkout, sh
   // An audit that recorded no commit, or one that isn't a commit id, can't name its app either.
   await writeRun(repo, '2026-11-02T09-00-00-000Z', { status: 'complete', items: [] })
   assert.equal(auditMismatch(latestCompleteRun(findRunsDir(repo)), 'payments-api'), 'it recorded no app, and no commit to read its app from')
-  await writeRun(repo, '2026-11-02T09-00-00-000Z', { status: 'complete', commit: '--output=x', items: [] })
+  await writeRun(repo, '2026-11-02T09-00-00-000Z', { status: 'complete', commit: '--output=x', dirty_paths: [], items: [] })
   assert.equal(auditMismatch(latestCompleteRun(findRunsDir(repo)), 'payments-api'), 'it recorded no app, and its commit `--outpu` isn\'t in this checkout to read its app from')
 })
 
 test('a name the repository\'s app overrides doesn\'t tie an audit to the incident', async () => {
   const repo = await gitRepo()
   const audit = async () => {
-    await writeRun(repo, '2026-11-02T09-00-00-000Z', { status: 'complete', commit: commitAll(repo), items: [] })
+    await writeRun(repo, '2026-11-02T09-00-00-000Z', { status: 'complete', commit: commitAll(repo), dirty_paths: [], items: [] })
     return latestCompleteRun(findRunsDir(repo))
   }
 
@@ -422,7 +511,7 @@ test('a name the repository\'s app overrides doesn\'t tie an audit to the incide
 test('app names compare exactly: names that differ only in punctuation, case or accents are two apps', async () => {
   const repo = await gitRepo()
   const audit = async () => {
-    await writeRun(repo, '2026-11-02T09-00-00-000Z', { status: 'complete', commit: commitAll(repo), items: [] })
+    await writeRun(repo, '2026-11-02T09-00-00-000Z', { status: 'complete', commit: commitAll(repo), dirty_paths: [], items: [] })
     return latestCompleteRun(findRunsDir(repo))
   }
 
@@ -466,7 +555,7 @@ test('the skill copy runs end to end, and fails with the reason for an unknown s
   const audited = commitAll(repo)
   const lookup = lookupSymptom('high-cpu-or-rising-event-loop-delay', modulePath)
   const failed = lookup.items[0].id
-  const runDir = await writeRun(repo, '2026-11-02T09-00-00-000Z', { status: 'complete', commit: audited, tenant: 'acme-staging', items: [{ id: failed, outcome: 'fail' }] })
+  const runDir = await writeRun(repo, '2026-11-02T09-00-00-000Z', { status: 'complete', commit: audited, dirty_paths: [], tenant: 'acme-staging', items: [{ id: failed, outcome: 'fail' }] })
   await writeVerdicts(runDir, 'code', [{ id: failed, outcome: 'fail', live: { status: 'confirmed' } }])
 
   const ok = spawnSync(process.execPath, [skillScript, 'high-cpu-or-rising-event-loop-delay', '--app', 'payments-api', '--json'], { cwd: repo, encoding: 'utf8' })
