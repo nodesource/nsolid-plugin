@@ -27,13 +27,15 @@ const {
   findRunsDir,
   joinVerdicts,
   latestCompleteRun,
+  liveMismatch,
   lookupSymptom,
   renderSection
 } = require(scriptPath) as {
   auditMismatch: (run: Record<string, any> | null, app: string) => string | null
   findRunsDir: (start: string) => string | null
-  joinVerdicts: (lookup: Record<string, any>, run: Record<string, any> | null, skipped?: string | null) => Record<string, any>
+  joinVerdicts: (lookup: Record<string, any>, run: Record<string, any> | null, skipped?: string | null, incident?: { app?: string, tenant?: string }) => Record<string, any>
   latestCompleteRun: (runsDir: string | null) => Record<string, any> | null
+  liveMismatch: (run: Record<string, any> | null, tenant: string | null) => string | null
   lookupSymptom: (symptomId: string, modulePath?: string) => Record<string, any>
   renderSection: (joined: Record<string, any>, repo?: string) => string
 }
@@ -168,6 +170,8 @@ test('a live result decides the verdict over the source check, as the audit scor
   // run.json keeps the source check's outcomes; the live results are only in verdicts/.
   const dir = await writeRun(repo, '2026-11-02T09-00-00-000Z', {
     status: 'complete',
+    tenant: 'acme-prod',
+    app: 'checkout',
     items: [{ id: 'a.timers-closed', outcome: 'pass' }, { id: 'b.caching', outcome: 'fail' }]
   })
   await writeVerdicts(dir, 'code', [
@@ -175,7 +179,7 @@ test('a live result decides the verdict over the source check, as the audit scor
     { id: 'b.caching', outcome: 'fail', live: { status: 'confirmed' } }
   ])
 
-  const joined = joinVerdicts(LOOKUP, latestCompleteRun(findRunsDir(repo)))
+  const joined = joinVerdicts(LOOKUP, latestCompleteRun(findRunsDir(repo)), null, { app: 'checkout', tenant: 'acme-prod' })
   assert.deepEqual(joined.items.map((item: Record<string, any>) => [item.verdict, item.source, item.live]), [
     ['fail', 'pass', 'no-signal'],
     ['pass', 'fail', 'confirmed']
@@ -183,12 +187,63 @@ test('a live result decides the verdict over the source check, as the audit scor
   const markdown = renderSection(joined, repo)
   assert.match(markdown, /\(`a\.timers-closed`\) \| important \| `fail` \(no live signal; the source check said `pass`\) \|/)
   assert.match(markdown, /\(`b\.caching`\) \| critical \| `pass` \(confirmed live; the source check said `fail`\) \|/)
+  assert.match(markdown, /Verdicts from the latest audit of app `checkout` on N\|Solid tenant `acme-prod`, `\.nsolid\/checklist\/runs\/2026-11-02T09-00-00-000Z`\./)
+  assert.doesNotMatch(markdown, /Each verdict is the source check's/)
+})
+
+test('another tenant\'s live results don\'t count: the source checks show, which hold for any tenant', async () => {
+  const repo = await gitRepo()
+  // A staging audit of checkout whose live tier found a staging alert rule, and no signal for another item.
+  const dir = await writeRun(repo, '2026-11-02T09-00-00-000Z', {
+    status: 'complete',
+    tenant: 'acme-staging',
+    app: 'checkout',
+    items: [{ id: 'a.timers-closed', outcome: 'pass' }, { id: 'b.caching', outcome: 'fail' }]
+  })
+  await writeVerdicts(dir, 'code', [
+    { id: 'a.timers-closed', outcome: 'pass', live: { status: 'no-signal' } },
+    { id: 'b.caching', outcome: 'fail', live: { status: 'confirmed' } }
+  ])
+  const run = latestCompleteRun(findRunsDir(repo))
+  assert.ok(run)
+  assert.equal(run.tenant, 'acme-staging')
+
+  // A production incident for checkout.
+  const joined = joinVerdicts(LOOKUP, run, auditMismatch(run, 'checkout'), { app: 'checkout', tenant: 'acme-prod' })
+  assert.deepEqual(joined.items.map((item: Record<string, any>) => [item.verdict, item.source, item.live]), [
+    ['pass', 'pass', null],
+    ['fail', 'fail', null]
+  ])
+  assert.equal(joined.audit.tenant, 'acme-staging')
+  assert.equal(joined.audit.liveSkipped, 'its live results are from tenant `acme-staging`, not `acme-prod`')
+  const markdown = renderSection(joined, repo)
+  assert.doesNotMatch(markdown, /confirmed live|no live signal/)
+  assert.match(markdown, /\(`a\.timers-closed`\) \| important \| `pass` \|/)
+  assert.match(markdown, /\(`b\.caching`\) \| critical \| `fail` \|/)
+  assert.match(markdown, /Verdicts from the latest audit of app `checkout` on N\|Solid tenant `acme-staging`, `\.nsolid\/checklist\/runs\/2026-11-02T09-00-00-000Z`\./)
+  assert.match(markdown, /Each verdict is the source check's, which judges the code and so holds for any tenant: its live results are from tenant `acme-staging`, not `acme-prod`\./)
+
+  // The same audit for a staging incident keeps its live results.
+  const staging = joinVerdicts(LOOKUP, run, null, { app: 'checkout', tenant: 'acme-staging' })
+  assert.deepEqual(staging.items.map((item: Record<string, any>) => item.verdict), ['fail', 'pass'])
+  assert.equal(staging.audit.liveSkipped, null)
+})
+
+test('live results count only for the exact tenant the audit recorded', () => {
+  const run = { tenant: 'acme-prod' }
+  assert.equal(liveMismatch(null, 'acme-prod'), null)
+  assert.equal(liveMismatch(run, 'acme-prod'), null)
+  assert.equal(liveMismatch(run, 'ACME-PROD'), 'its live results are from tenant `acme-prod`, not `ACME-PROD`')
+  assert.equal(liveMismatch(run, null), 'its live results are from tenant `acme-prod`, and no tenant was named for this incident')
+  // An audit that recorded no tenant ran no live tier, so it has no live results to count.
+  assert.equal(liveMismatch({ tenant: null }, 'acme-prod'), 'the audit recorded no N|Solid tenant')
 })
 
 test('a live result that agrees is noted, and one that decides nothing leaves the source outcome', async () => {
   const repo = await gitRepo()
   const dir = await writeRun(repo, '2026-11-02T09-00-00-000Z', {
     status: 'complete',
+    tenant: 'acme-prod',
     items: [{ id: 'a.timers-closed', outcome: 'pass' }, { id: 'b.caching', outcome: 'fail' }]
   })
   await writeVerdicts(dir, 'code', [
@@ -199,7 +254,7 @@ test('a live result that agrees is noted, and one that decides nothing leaves th
   await writeVerdicts(dir, 'zz-later', [{ id: 'b.caching', outcome: 'fail', live: { status: 'confirmed' } }])
   await fs.writeFile(path.join(dir, 'verdicts', 'broken.json'), '{ not json')
 
-  const joined = joinVerdicts(LOOKUP, latestCompleteRun(findRunsDir(repo)))
+  const joined = joinVerdicts(LOOKUP, latestCompleteRun(findRunsDir(repo)), null, { tenant: 'acme-prod' })
   assert.deepEqual(joined.items.map((item: Record<string, any>) => [item.verdict, item.source, item.live]), [
     ['pass', 'pass', 'confirmed'],
     ['fail', 'fail', null]
@@ -309,7 +364,8 @@ test('the skill copy runs end to end, and fails with the reason for an unknown s
   await fs.writeFile(path.join(repo, 'package.json'), JSON.stringify({ name: 'payments-api' }))
   const lookup = lookupSymptom('high-cpu-or-rising-event-loop-delay', modulePath)
   const failed = lookup.items[0].id
-  await writeRun(repo, '2026-11-02T09-00-00-000Z', { status: 'complete', commit: 'abcdef1234', items: [{ id: failed, outcome: 'fail' }] })
+  const runDir = await writeRun(repo, '2026-11-02T09-00-00-000Z', { status: 'complete', commit: 'abcdef1234', tenant: 'acme-staging', items: [{ id: failed, outcome: 'fail' }] })
+  await writeVerdicts(runDir, 'code', [{ id: failed, outcome: 'fail', live: { status: 'confirmed' } }])
 
   const ok = spawnSync(process.execPath, [skillScript, 'high-cpu-or-rising-event-loop-delay', '--app', 'payments-api', '--json'], { cwd: repo, encoding: 'utf8' })
   assert.equal(ok.status, 0, ok.stderr)
@@ -317,11 +373,22 @@ test('the skill copy runs end to end, and fails with the reason for an unknown s
   assert.equal(output.symptom.id, 'high-cpu-or-rising-event-loop-delay')
   assert.equal(output.audit.run, '2026-11-02T09-00-00-000Z')
   assert.equal(output.items.find((item: Record<string, any>) => item.id === failed).verdict, 'fail')
+  assert.equal(output.audit.liveSkipped, 'its live results are from tenant `acme-staging`, and no tenant was named for this incident')
 
-  const markdown = spawnSync(process.execPath, [skillScript, 'high-cpu-or-rising-event-loop-delay', '--app', 'payments-api', '--repo', repo], { encoding: 'utf8' })
+  // The audit's tenant: its live result decides.
+  const sameTenant = spawnSync(process.execPath, [skillScript, 'high-cpu-or-rising-event-loop-delay', '--app', 'payments-api', '--tenant', 'acme-staging', '--json'], { cwd: repo, encoding: 'utf8' })
+  assert.equal(sameTenant.status, 0, sameTenant.stderr)
+  assert.equal(JSON.parse(sameTenant.stdout).items.find((item: Record<string, any>) => item.id === failed).verdict, 'pass')
+
+  // Another tenant: the source check decides.
+  const markdown = spawnSync(process.execPath, [skillScript, 'high-cpu-or-rising-event-loop-delay', '--app', 'payments-api', '--tenant', 'acme-prod', '--repo', repo], { encoding: 'utf8' })
   assert.equal(markdown.status, 0, markdown.stderr)
   assert.match(markdown.stdout, /^## What would have prevented this/)
+  assert.match(markdown.stdout, /NodeSource's production-readiness checklist names for/)
   assert.match(markdown.stdout, /Latest audit/)
+  assert.match(markdown.stdout, new RegExp(`\\(\`${failed.replace(/\./g, '\\.')}\`\\) \\| \\w+ \\| \`fail\` \\|`))
+  assert.match(markdown.stdout, /Verdicts from the latest audit of app `payments-api` on N\|Solid tenant `acme-staging`/)
+  assert.match(markdown.stdout, /its live results are from tenant `acme-staging`, not `acme-prod`\./)
 
   // The workspace is another app's: its audit's verdicts stay out of this incident.
   const other = spawnSync(process.execPath, [skillScript, 'high-cpu-or-rising-event-loop-delay', '--app', 'checkout-web', '--json'], { cwd: repo, encoding: 'utf8' })

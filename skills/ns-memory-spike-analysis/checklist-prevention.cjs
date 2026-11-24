@@ -1,12 +1,12 @@
 #!/usr/bin/env node
 
 // checklist-prevention.cjs — The "What would have prevented this" section of an
-// incident report: the checklist items sourcerer's troubleshooting guide names
-// for a symptom, each with its verdict from the incident app's latest audit when
-// there is one.
+// incident report: the checklist items NodeSource's production-readiness
+// checklist names for a symptom, each with its verdict from the incident app's
+// latest audit when there is one.
 //
 // Usage:
-//   node checklist-prevention.cjs <symptom-id> --app <name> [--repo <dir>] [--json]
+//   node checklist-prevention.cjs <symptom-id> --app <name> [--tenant <id>] [--repo <dir>] [--json]
 //
 // Runs the vendored checklist module (vendor/checklist.mjs, beside this script)
 // as `symptom <id>` under Node's permission model, so it works offline. Then it
@@ -16,9 +16,12 @@
 // N|Solid, or else the app this repository names, read as workspace-delta.cjs
 // reads it. Another app's passes and fails say nothing about this incident.
 // Each verdict is the result that audit scored: a live result from N|Solid
-// decides an item over the source check, as it does in the audit report. With
-// no saved audit, or another app's, the section has no verdicts and points to
-// ns-audit-checklist.
+// decides an item over the source check, as it does in the audit report. Live
+// results count only when the audit ran them against --tenant, the incident's
+// tenant: staging's alert rules say nothing about production. Otherwise each
+// verdict is the source check's, which judges the code and so holds for any
+// tenant. With no saved audit, or another app's, the section has no verdicts
+// and points to ns-audit-checklist.
 //
 // Prints the Markdown section, or JSON with --json. Exits 1 with the reason on
 // stderr when the module can't run or the symptom isn't in the guide.
@@ -31,15 +34,16 @@ const { spawnSync } = require('child_process')
 const { discoverWorkspaceIdentity } = require('./workspace-delta.cjs')
 
 const MODULE_PATH = path.join(__dirname, 'vendor', 'checklist.mjs')
-const USAGE = 'usage: node checklist-prevention.cjs <symptom-id> --app <name> [--repo <dir>] [--json]'
+const USAGE = 'usage: node checklist-prevention.cjs <symptom-id> --app <name> [--tenant <id>] [--repo <dir>] [--json]'
 
 function parseArgs (argv) {
-  const args = { symptom: '', app: '', repo: process.cwd(), json: false }
+  const args = { symptom: '', app: '', tenant: '', repo: process.cwd(), json: false }
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i]
     if (a === '--json') args.json = true
     else if (a === '--repo') args.repo = argv[++i] ?? ''
     else if (a === '--app') args.app = (argv[++i] ?? '').trim()
+    else if (a === '--tenant') args.tenant = (argv[++i] ?? '').trim()
     else if (!args.symptom) args.symptom = a
     else throw new Error(`unexpected argument: ${a}`)
   }
@@ -188,6 +192,7 @@ function latestCompleteRun (runsDir) {
       commit: typeof run.commit === 'string' ? run.commit : null,
       checklistVersion: typeof run.checklist_version === 'string' ? run.checklist_version : null,
       app: typeof run.app === 'string' && run.app.trim() ? run.app.trim() : null,
+      tenant: typeof run.tenant === 'string' && run.tenant.trim() ? run.tenant.trim() : null,
       outcomes,
       live: liveStatuses(path.join(runsDir, name))
     }
@@ -217,13 +222,25 @@ function auditMismatch (run, app) {
   return name === app ? null : `its repository is ${quoted(name)}, not ${quoted(app)}`
 }
 
+// Why `run`'s live results can't count for an incident in `tenant`, or null
+// when they can. The audit's live tier ran against the one tenant it recorded,
+// and production and staging are usually separate tenants, so a live result
+// counts only for that exact tenant. An audit that recorded none ran no live
+// tier.
+function liveMismatch (run, tenant) {
+  if (!run) return null
+  if (!run.tenant) return 'the audit recorded no N|Solid tenant'
+  if (!tenant) return `its live results are from tenant ${quoted(run.tenant)}, and no tenant was named for this incident`
+  return run.tenant === tenant ? null : `its live results are from tenant ${quoted(run.tenant)}, not ${quoted(tenant)}`
+}
+
 // The result a run scored for one item: `verdict` is what the audit report
 // shows, `source` the source check's outcome, and `live` the live status that
 // decided it over the source check, if any. All three are null when the run
-// didn't judge the item.
-function auditResult (run, id) {
+// didn't judge the item. Without `useLive`, the source check decides.
+function auditResult (run, id, useLive) {
   const source = run ? (run.outcomes.get(id) ?? null) : null
-  const live = source && run.live ? (run.live.get(id) ?? null) : null
+  const live = source && useLive && run.live ? (run.live.get(id) ?? null) : null
   const verdict = live === 'confirmed' ? 'pass' : live === 'no-signal' ? 'fail' : source
   return { verdict, source, live }
 }
@@ -231,16 +248,28 @@ function auditResult (run, id) {
 // Each item with the latest run's result for it, or null when that run didn't
 // judge it (out of scope, or renamed since a run on another checklist version).
 // With `skipped`, the reason that run isn't the incident app's, no verdicts.
-function joinVerdicts (lookup, run, skipped = null) {
+// `incident` is the incident's app and tenant: its live results count only
+// for the tenant the audit recorded.
+function joinVerdicts (lookup, run, skipped = null, incident = {}) {
   const shown = skipped ? null : run
+  const liveSkipped = liveMismatch(shown, incident.tenant || null)
   return {
     checklistVersion: lookup.checklistVersion,
     symptom: lookup.symptom,
     audit: shown
-      ? { run: shown.stamp, dir: shown.dir, commit: shown.commit, checklistVersion: shown.checklistVersion, app: shown.app }
+      ? {
+          run: shown.stamp,
+          dir: shown.dir,
+          commit: shown.commit,
+          checklistVersion: shown.checklistVersion,
+          // The audit is the incident app's, so with no app recorded it is that one.
+          app: shown.app || incident.app || null,
+          tenant: shown.tenant,
+          liveSkipped
+        }
       : null,
     auditSkipped: run && skipped ? { run: run.stamp, dir: run.dir, reason: skipped } : null,
-    items: lookup.items.map(item => ({ ...item, ...auditResult(shown, item.id) }))
+    items: lookup.items.map(item => ({ ...item, ...auditResult(shown, item.id, !liveSkipped) }))
   }
 }
 
@@ -261,7 +290,7 @@ function auditCell (item) {
 
 function renderSection (joined, repo = process.cwd()) {
   const lines = ['## What would have prevented this', '']
-  lines.push(`The checklist items that sourcerer's troubleshooting guide names for "${cell(joined.symptom.title)}":`, '')
+  lines.push(`The checklist items that NodeSource's production-readiness checklist names for "${cell(joined.symptom.title)}":`, '')
   if (joined.audit) {
     lines.push('| Item | Priority | Latest audit |', '|---|---|---|')
     for (const item of joined.items) {
@@ -275,7 +304,12 @@ function renderSection (joined, repo = process.cwd()) {
   if (joined.audit) {
     const where = path.relative(repo, joined.audit.dir).split(path.sep).join('/') || '.'
     const commit = joined.audit.commit ? ` on commit \`${joined.audit.commit.slice(0, 7)}\`` : ''
-    lines.push(`Verdicts from the latest audit, \`${where}\`${commit}.`)
+    const app = joined.audit.app ? ` of app ${quoted(joined.audit.app)}` : ''
+    const tenant = joined.audit.tenant ? ` on N|Solid tenant ${quoted(joined.audit.tenant)}` : ''
+    lines.push(`Verdicts from the latest audit${app}${tenant}, \`${where}\`${commit}.`)
+    if (joined.audit.liveSkipped) {
+      lines.push(`Each verdict is the source check's, which judges the code and so holds for any tenant: ${joined.audit.liveSkipped}.`)
+    }
     if (joined.audit.checklistVersion && joined.checklistVersion && joined.audit.checklistVersion !== joined.checklistVersion) {
       lines.push(`That audit used checklist ${joined.audit.checklistVersion}, and this guide is ${joined.checklistVersion}: an item renamed since shows as not judged.`)
     }
@@ -293,7 +327,7 @@ function main () {
   const args = parseArgs(process.argv.slice(2))
   const lookup = lookupSymptom(args.symptom)
   const run = latestCompleteRun(findRunsDir(args.repo))
-  const joined = joinVerdicts(lookup, run, auditMismatch(run, args.app))
+  const joined = joinVerdicts(lookup, run, auditMismatch(run, args.app), { app: args.app, tenant: args.tenant })
   if (args.json) process.stdout.write(JSON.stringify(joined, null, 2) + '\n')
   else process.stdout.write(renderSection(joined, path.resolve(args.repo)))
 }
@@ -312,6 +346,7 @@ module.exports = {
   findRunsDir,
   joinVerdicts,
   latestCompleteRun,
+  liveMismatch,
   lookupSymptom,
   parseArgs,
   renderSection

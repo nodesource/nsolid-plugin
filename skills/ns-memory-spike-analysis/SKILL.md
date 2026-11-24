@@ -71,13 +71,13 @@ This skill reads N|Solid data through the N|Solid MCP server (`nsolid`) and bund
   5. Full asset reference if downloaded.
   6. What would have prevented this: run the bundled script with the symptom that fits the diagnosis, and include its output as it is:
      ```
-     node "<skill-dir>/checklist-prevention.cjs" <symptom> --app "<appName>"
+     node "<skill-dir>/checklist-prevention.cjs" <symptom> --app "<appName>" --tenant "<tenant>"
      ```
      - `high-or-climbing-memory-usage`: memory that grows, a leak or a plateau.
      - `process-oom-killed-unexpectedly`: an `OOMKilled` status or a kernel out-of-memory message shows the out-of-memory killer ended the process. A `lost` process whose memory climbed to the end, or a `SIGKILL`, only suggests it, since host loss, an operator's `kill -9`, an orchestrator or a forced shutdown fits too: then name the out-of-memory killer as a hypothesis, and use `high-or-climbing-memory-usage`.
      - `javascript-heap-out-of-memory-crash`: the process aborted with "JavaScript heap out of memory" (`SIGABRT`, the heap at its limit).
 
-     `--app` is the app you diagnosed. The script shows the latest audit's verdicts only when that audit is the app's: the app it recorded from N|Solid, or else the one app the repository names (its `nsolid.mappedApp` VS Code setting, else `package.json`'s `nsolid.app` or `NSOLID_APP` in its env or compose files, else `package.json`'s `name`). Names compare exactly, so pass the app as N|Solid names it. When the app's repository is checked out somewhere other than this workspace, point `--repo` at it. Otherwise it lists the items without verdicts and says why. If it fails, leave the section out.
+     `--app` is the app you diagnosed. The script shows the latest audit's verdicts only when that audit is the app's: the app it recorded from N|Solid, or else the one app the repository names (its `nsolid.mappedApp` VS Code setting, else `package.json`'s `nsolid.app` or `NSOLID_APP` in its env or compose files, else `package.json`'s `name`). Names compare exactly, so pass the app as N|Solid names it. `--tenant` is the tenant you passed to N|Solid's tools, by id (when you used the default, `list_tenants` gives its id). The audit's live results count only when it ran them against that tenant: otherwise each verdict is the source check's, which judges the code and so holds for any tenant. When the app's repository is checked out somewhere other than this workspace, point `--repo` at it. Otherwise it lists the items without verdicts and says why. If it fails, leave the section out.
 
 ### 10. Write the Report to Disk
 - Ask the user if they want to save the report to disk.
