@@ -82,6 +82,8 @@ New in this repository (built by #15 to #20):
   - `SKILL.md`;
   - `references/applicability.md` (the signal ladder and per-pattern heuristics);
   - `render-checklist-report.cjs` (render and save; dependency-free);
+  - `checklist-correlate.cjs` (deployed findings against the lockfile, #17;
+    dependency-free, synced from `skill-assets/`);
   - `vendor/checklist.mjs` and `vendor/README.md` (the synced module, #20).
 - `skill-assets/report-output.cjs`: the timestamp and atomic save, shared with
   `ns-audit-dependencies`, whose `audit-report-output.cjs` moves onto it.
@@ -90,8 +92,8 @@ New in this repository (built by #15 to #20):
 - `packages/core/package.json`: the checklist package as an exact-pinned dependency.
   Before GA, its tarball is committed in `packages/core/vendor/`.
 - `.gitattributes`: `vendor/checklist.mjs` marked `linguist-generated=true`.
-- `packages/core/test/unit/skills/checklist-renderer.test.ts` and contract tests for
-  the subcommand.
+- `packages/core/test/unit/skills/checklist-renderer.test.ts`,
+  `checklist-correlate.test.ts` and contract tests for the subcommand.
 - `bundle.json` (a new skill entry, with no `requiresMcp`) and the README's "What it includes" list (mention the skill; the count becomes 27).
 - `packages/core/scripts/sync-shared-skill-assets.mjs` and
   `skill-assets.manifest.json`: files synced from the pinned package (#20).

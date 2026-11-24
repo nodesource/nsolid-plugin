@@ -123,9 +123,30 @@ proposal (scope, success criteria), design (flow, contracts, requests), specs
       listing is never reported as clean, even with an unusable reason.
 - [x] (#37) `no-signal` only from a complete query against the confirmed tenant and app; anything
       less is `not-checked`, with the reason in `note`.
+- [x] (#17) Move the correlation from the agent into `checklist-correlate.cjs`,
+      synced into the skill. The agent saves the `list_vulnerabilities` call; the
+      script runs under `--permission`, reads the nearest npm, pnpm or yarn
+      lockfile up to the git root, and writes `correlation.json`. It adds the
+      `no-lockfile` and `runtime` matches, skips findings the app doesn't run, and
+      marks a listing that fills its limit as partial. Tested on the recorded
+      findings; the renderer shows the new groups, why no lockfile was checked,
+      and the skipped count.
+- [x] (#17) The correlation script's read grant is `<repo>/<cdup>`, from
+      `git rev-parse --show-cdup`, so it matches the script's paths through a link
+      or with another drive letter case; a test runs it through a symlink. A
+      script that fails twice writes `error` with `failed_step:
+      checklist-correlate` and the audit goes on; the renderer has its own
+      sentence for it. The saved call keeps the tenant and only the finding
+      fields the script reads, and each row keeps `evidence`, a column in the
+      report.
+- [x] (#17) The script reads the nearest lockfile git tracks, from the list the
+      agent saves with `git ls-files` and passes as `--tracked`, and names the
+      untracked ones it skipped. A tracked lockfile that can't be parsed, or has
+      conflict markers, fails with an error naming it. An npm workspace link
+      takes its name from the link's key.
 - [ ] Tests against a recorded `nsolid` server: a confirmed hook, no signal, one
-      tool failing, a non-read-only hook, a tool not offered, shared calls, and the
-      three correlation matches.
+      tool failing, a non-read-only hook, a tool not offered, and shared calls.
+      The correlation's matches are tested on the recorded findings (#17).
 - [ ] Settle `dependency-provenance-pinning`, whose hook names `ncm`, with sourcerer
       in nodesource/sourcerer#3 (design open question 2).
 

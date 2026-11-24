@@ -17,7 +17,14 @@ const TIMESTAMP_PATTERN = /^\d{4}-\d{2}-\d{2}T\d{2}-\d{2}-\d{2}-\d{3}Z$/
 const LIVE_RESULT_STATUSES = new Set(['confirmed', 'no-signal'])
 const GROUP_ORDER = ['code', 'security', 'delivery', 'runtime', 'operations', 'governance']
 const ACTION_KIND_ORDER = ['scanner', 'tests', 'compiler', 'live-request', 'drill', 'ci']
-const CORRELATION_MATCHES = ['same-version', 'other-version', 'not-in-lockfile']
+const CORRELATION_MATCHES = ['same-version', 'other-version', 'not-in-lockfile', 'no-lockfile', 'runtime']
+// The Lockfile column for a package with no lockfile versions, by match.
+const CORRELATION_LOCKFILE_TEXT = { 'no-lockfile': 'not checked', runtime: 'the Node.js runtime' }
+const SKIPPED_REASON_TEXT = {
+  resolved: 'resolved',
+  'other-app': 'for another app',
+  'no-package': 'naming no installed package'
+}
 const MAX_SCOPE_LABELS = 3
 const FOOTER = "`.nsolid/checklist/applicability.yaml` can be committed so the team's answers carry over to the next run. Run files, this report included, are ignored by `runs/.gitignore`."
 
@@ -632,15 +639,51 @@ function renderSelfAttested (data) {
 function renderCorrelationGroup (match, findings) {
   if (findings.length === 0) return ''
   const lines = [`### ${match}`, '']
-  lines.push('| Advisory | Severity | Package | Deployed | Lockfile |')
-  lines.push('| --- | --- | --- | --- | --- |')
+  lines.push('| Advisory | Severity | Evidence | Package | Deployed | Lockfile |')
+  lines.push('| --- | --- | --- | --- | --- | --- |')
   for (const finding of findings) {
     const versions = Array.isArray(finding.lockfile_versions) && finding.lockfile_versions.length > 0
       ? finding.lockfile_versions.join(', ')
-      : 'not in the lockfile'
-    lines.push(`| ${escapeMarkdown(finding.advisory)} | ${escapeMarkdown(finding.severity)} | ${escapeMarkdown(finding.package)} | ${escapeMarkdown(finding.deployed_version)} | ${escapeMarkdown(versions)} |`)
+      : CORRELATION_LOCKFILE_TEXT[match] || 'not in the lockfile'
+    // A correlation.json written before the script carried evidence has none.
+    const evidence = finding.evidence == null ? 'unknown' : finding.evidence
+    lines.push(`| ${escapeMarkdown(finding.advisory)} | ${escapeMarkdown(finding.severity)} | ${escapeMarkdown(evidence)} | ${escapeMarkdown(finding.package)} | ${escapeMarkdown(finding.deployed_version)} | ${escapeMarkdown(versions)} |`)
   }
   return lines.join('\n')
+}
+
+// Why no package was checked against a lockfile, when none could be read, and which
+// lockfiles were skipped because git doesn't track them.
+function renderLockfileNote (correlation, findings) {
+  const untracked = Array.isArray(correlation.untracked_lockfiles)
+    ? correlation.untracked_lockfiles.filter(entry => typeof entry === 'string' && entry !== '')
+    : []
+  const skipped = untracked.length > 0
+    ? ` Skipped ${untracked.map(entry => inlineCode(entry)).join(', ')}: git doesn't track ${untracked.length === 1 ? 'it' : 'them'}.`
+    : ''
+  if (typeof correlation.lockfile_error === 'string' && correlation.lockfile_error.trim() !== '') {
+    const name = typeof correlation.lockfile === 'string' && correlation.lockfile ? inlineCode(correlation.lockfile) : 'The lockfile'
+    return `${name} ${escapeMarkdown(oneLine(correlation.lockfile_error))}, so no deployed package was checked against a lockfile.${skipped}`
+  }
+  if (!correlation.lockfile && untracked.length > 0) {
+    return `No lockfile that git tracks was found from the audited directory up to the git root, so no deployed package was checked against one.${skipped}`
+  }
+  if (!correlation.lockfile && findings.some(finding => finding.match === 'no-lockfile')) {
+    return 'No lockfile was found from the audited directory up to the git root, so no deployed package was checked against one.'
+  }
+  return skipped.trim()
+}
+
+function renderSkippedFindings (correlation) {
+  const skipped = Array.isArray(correlation.skipped) ? correlation.skipped.filter(isRecord) : []
+  if (skipped.length === 0) return ''
+  const counts = new Map()
+  for (const entry of skipped) {
+    const reason = SKIPPED_REASON_TEXT[entry.reason] || escapeMarkdown(oneLine(entry.reason) || 'no reason recorded')
+    counts.set(reason, (counts.get(reason) || 0) + 1)
+  }
+  const parts = [...counts].map(([reason, count]) => `${count} ${reason}`)
+  return `The listing also had ${skipped.length} ${skipped.length === 1 ? 'finding' : 'findings'} the correlation skipped: ${parts.join(', ')}.`
 }
 
 function renderCorrelation (data) {
@@ -653,11 +696,16 @@ function renderCorrelation (data) {
   if (correlation.app) context.push(`app ${inlineCode(correlation.app)}`)
   if (correlation.observed_at) context.push(`observed ${inlineCode(correlation.observed_at)}`)
   if (correlation.lockfile) context.push(`lockfile ${inlineCode(correlation.lockfile)}`)
-  // A failed list_vulnerabilities call still writes correlation.json, with the error: N|Solid was
-  // connected, so the report must say neither "not connected" nor "no findings".
+  // A failed list_vulnerabilities call, or a failed correlation script, still writes
+  // correlation.json, with the error: N|Solid was connected, so the report must say neither "not
+  // connected" nor "no findings". failed_step says which step failed; without it, the listing did.
   if (typeof correlation.error === 'string' && correlation.error) {
     const where = context.length > 0 ? ` for ${context.join(', ')}` : ''
-    lines.push(`N|Solid couldn't list deployed vulnerabilities${where}: ${escapeMarkdown(correlation.error)}`, '')
+    if (correlation.failed_step === 'checklist-correlate') {
+      lines.push(`N|Solid listed deployed vulnerabilities${where}, but the correlation script couldn't check them against the lockfile: ${escapeMarkdown(correlation.error)}`, '')
+    } else {
+      lines.push(`N|Solid couldn't list deployed vulnerabilities${where}: ${escapeMarkdown(correlation.error)}`, '')
+    }
     lines.push('The `ns-audit-dependencies` skill audits the lockfile without N|Solid.')
     return lines.join('\n')
   }
@@ -672,6 +720,8 @@ function renderCorrelation (data) {
       : 'reason not recorded'
     lines.push(`The listing was partial (${reason}): other deployed findings may exist, so this is not a complete or clean result.`, '')
   }
+  const lockfileNote = renderLockfileNote(correlation, findings)
+  if (lockfileNote) lines.push(lockfileNote, '')
 
   let rendered = 0
   for (const match of CORRELATION_MATCHES) {
@@ -687,6 +737,8 @@ function renderCorrelation (data) {
   }
   if (rendered === 0 && !partial) lines.push('No deployed vulnerability findings were returned.', '')
   if (rendered === 0 && partial) lines.push('No findings were observed in the partial listing.', '')
+  const skippedNote = renderSkippedFindings(correlation)
+  if (skippedNote) lines.push(skippedNote, '')
   lines.push("Lockfile packages the app doesn't load weren't checked; the `ns-audit-dependencies` skill audits them.")
   return lines.join('\n')
 }

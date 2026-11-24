@@ -318,22 +318,29 @@ data in this run.
 #### Scenario: Deployed findings meet the lockfile
 
 - **GIVEN** `list_vulnerabilities` reports a finding for a package the app has installed
-- **WHEN** the skill writes `correlation.json`
-- **THEN** the finding is marked `same-version`, `other-version` or `not-in-lockfile` against the lockfile
+- **WHEN** the skill saves the call and runs `checklist-correlate.cjs`
+- **THEN** each installed copy the finding names is marked `same-version`, `other-version` or `not-in-lockfile` against the lockfile
 - **AND** the report says that lockfile packages the app doesn't load weren't checked, and points to `ns-audit-dependencies`
 
 #### Scenario: The vulnerability listing fails
 
 - **GIVEN** N|Solid is connected, and `list_vulnerabilities` returns an error
 - **WHEN** the skill writes `correlation.json`
-- **THEN** the file has `error` in place of `findings`
+- **THEN** the file has `error` in place of `findings`, and `failed_step` is `list_vulnerabilities`
 - **AND** the report says the listing failed and why, and says neither that N|Solid wasn't connected nor that no findings were returned
+
+#### Scenario: The correlation script fails
+
+- **GIVEN** `checklist-correlate.cjs` exits 1 twice, before and after the skill fixes what its error names
+- **WHEN** the skill writes `correlation.json` with `error` (the script's error) and `failed_step: checklist-correlate`
+- **THEN** the audit goes on to score and render, instead of stopping without a report
+- **AND** the report says the correlation script couldn't check the listed findings against the lockfile, and why, in a sentence distinct from a failed listing's
 
 #### Scenario: The vulnerability listing is partial
 
 - **GIVEN** the app-scoped `list_vulnerabilities`, called with an explicit `limit` of at most 200, fills its limit or carries a cut notice
-- **WHEN** the skill writes `correlation.json`
-- **THEN** the file keeps every observed finding and records the reason in `partial`
+- **WHEN** the skill saves the call, with every complete finding and any cut notice's reason as `partial`, and runs `checklist-correlate.cjs`
+- **THEN** `correlation.json` keeps every observed finding and records the reason in `partial`, and the script adds `filled its limit of <limit>` itself
 - **AND** the report shows the observed findings and the reason, and never says that no deployed findings were returned, even when the partial list is empty
 
 #### Scenario: A partial marker has no usable reason
@@ -341,6 +348,121 @@ data in this run.
 - **GIVEN** `correlation.json` has a `partial` property other than `false`, with a blank or non-string reason
 - **WHEN** the report is rendered
 - **THEN** the listing remains partial, with `reason not recorded`, and an empty finding list is never presented as clean
+
+### Requirement: A script correlates deployed findings with the lockfile
+
+The skill SHALL check deployed findings against the lockfile by running
+`checklist-correlate.cjs` on the saved `list_vulnerabilities` call, never by hand.
+It SHALL read the nearest npm, pnpm or yarn lockfile that git tracks, from the
+audited directory up to the git root, and SHALL fail, naming it, when it can't
+be parsed. It SHALL correlate only the findings the app runs, and each row SHALL
+keep the finding's `evidence`.
+
+#### Scenario: Installed-only findings
+
+- **GIVEN** a finding's `evidence` is `installed`: N|Solid saw the package installed, not loaded
+- **WHEN** the script correlates the saved call
+- **THEN** the finding keeps its rows, each with `evidence`
+- **AND** the report shows `evidence` as a column of the correlation table
+
+#### Scenario: The repository has no lockfile
+
+- **GIVEN** no lockfile is found from the audited directory up to the git root
+- **WHEN** the script correlates the saved call
+- **THEN** `lockfile` is `null`, and each installed package is `no-lockfile`
+- **AND** the report says no lockfile was found, so no deployed package was checked against one
+
+#### Scenario: The lockfile can't be parsed
+
+- **GIVEN** the nearest tracked lockfile can't be read or parsed, or holds git conflict markers (`<<<<<<<`, `=======`, `>>>>>>>`)
+- **WHEN** the script correlates the saved call
+- **THEN** it exits 1 with an error naming the lockfile, and writes no `correlation.json`
+- **AND** the agent doesn't edit the lockfile: it writes `correlation.json` with the error and `"failed_step": "checklist-correlate"`
+
+#### Scenario: The lockfile isn't one the script reads
+
+- **GIVEN** the nearest tracked lockfile lists no package, or is in a format the script doesn't read, such as `bun.lockb`
+- **WHEN** the script correlates the saved call
+- **THEN** `lockfile` names it, `lockfile_error` says why it wasn't read, and each installed package is `no-lockfile`
+- **AND** the script doesn't fail, and the report names the lockfile with the reason
+
+#### Scenario: An npm workspace link
+
+- **GIVEN** a `package-lock.json` entry `node_modules/<name>` has `link: true` and `resolved` pointing at a workspace folder with another name, whose entry doesn't repeat `<name>`
+- **WHEN** the script reads the lockfile
+- **THEN** it lists `<name>` at the version in the folder's entry
+
+#### Scenario: A Node.js runtime advisory
+
+- **GIVEN** a finding is a Node.js core advisory or the line's end of life, for the package `node`
+- **WHEN** the script correlates the saved call
+- **THEN** its row is `runtime`, not checked against the lockfile, and the report shows it in a group of its own
+
+#### Scenario: A finding the app doesn't run
+
+- **GIVEN** the saved listing holds a resolved finding, a finding for another app, or one naming no installed package
+- **WHEN** the script correlates the saved call
+- **THEN** that finding gets no row, and `skipped` lists it with its reason
+- **AND** the report counts the skipped findings by reason
+
+#### Scenario: A package of a monorepo
+
+- **GIVEN** the audit covers one package, and the workspace's lockfile is at the git root
+- **WHEN** the script correlates the saved call
+- **THEN** it checks the findings against the root's lockfile, and `lockfile` is its path from the package, such as `../../pnpm-lock.yaml`
+
+#### Scenario: A lockfile above the git root
+
+- **GIVEN** the audited repository has no lockfile, and a directory above its git root has one
+- **WHEN** the script correlates the saved call
+- **THEN** it reads no lockfile, and each installed package is `no-lockfile`
+
+#### Scenario: A stray untracked lockfile
+
+- **GIVEN** the audit covers one package, which holds an untracked `package-lock.json`, and the workspace's tracked `pnpm-lock.yaml` is at the git root
+- **WHEN** the skill saves what `git ls-files` prints in `<repo>` for the lockfile names as `tracked-lockfiles.txt`, and passes it to the script as `--tracked`
+- **THEN** the script skips the package's lockfile and reads the root's, and `untracked_lockfiles` names the skipped one
+- **AND** when no lockfile is tracked, it reads none, each installed package is `no-lockfile`, and the report names the untracked lockfiles it skipped
+
+#### Scenario: Two tracked lockfiles in one directory
+
+- **GIVEN** the nearest directory with a tracked lockfile holds two, such as `package-lock.json` and `yarn.lock`
+- **WHEN** the script correlates the saved call
+- **THEN** it reads the one `packageManager` in that directory's `package.json` names, or else the first of `npm-shrinkwrap.json`, `package-lock.json`, `pnpm-lock.yaml` and `yarn.lock`
+
+### Requirement: The correlation script's read grant is written like its paths
+
+The script SHALL run under Node's permission model, with read access to the
+repository and write access to the run folder only. The read grant SHALL be
+written as `<repo>/<cdup>`, where `<cdup>` is what `git rev-parse --show-cdup`
+prints in `<repo>`, so it matches the script's paths as written.
+
+#### Scenario: The script runs under the permission model
+
+- **GIVEN** the skill runs `checklist-correlate.cjs` with `--permission`, read access to `<repo>/<cdup>` and write access to the run folder
+- **WHEN** the script correlates the saved call
+- **THEN** it writes `correlation.json` in the run folder and prints a one-line summary
+- **AND** it starts no process and writes nothing outside the run folder
+
+#### Scenario: The repository is reached through a link
+
+- **GIVEN** `<repo>` is written through a symlink or junction, so git's resolved top level is written another way
+- **WHEN** the skill grants read access to `<repo>/<cdup>` and runs the script
+- **THEN** every path the script reads is inside the grant, and the lockfile search stops at that same root
+- **AND** a grant of the resolved top level would deny the script's reads
+
+### Requirement: The saved vulnerability call keeps what the script reads
+
+The skill SHALL save the `list_vulnerabilities` call with the tenant in its
+`input`, and SHALL keep for each finding only the fields the script reads:
+`advisory`, `app`, `evidence`, `kind`, `packages`, `severity` and `state`.
+
+#### Scenario: Saving the call
+
+- **GIVEN** `list_vulnerabilities` returns the app's findings
+- **WHEN** the skill saves the call as `vulnerabilities.json`
+- **THEN** `input` holds the tenant and the app, and each finding holds only the fields the script reads
+- **AND** the script's `correlation.json`, and so the report, names the tenant
 
 ### Requirement: The live tier calls only listed read-only tools
 

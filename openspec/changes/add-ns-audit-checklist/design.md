@@ -99,7 +99,8 @@ sequenceDiagram
     A->>C: applicable --facts --nsolid-verifiable (hooks, pitches)
     opt nsolid server connected, tenant and app known
         A->>N: tools on the skill's read-only list, one call per distinct tool and arguments
-        A->>A: add live results to the verdicts, write correlation.json
+        A->>A: add live results to the verdicts, save the list_vulnerabilities call
+        A->>A: checklist-correlate.cjs: the saved call and the tracked lockfile give correlation.json
     end
     A->>C: score --facts --results verdicts/
     C-->>A: score.json (or validation errors)
@@ -526,24 +527,100 @@ decided, and on a critical item it is a critical gap.
 
 **The correlation covers deployed findings.** `list_vulnerabilities` matches
 advisories against the packages each app has installed, and no `nsolid` tool
-reports advisories for a lockfile package that isn't deployed. So the skill takes
-the app's findings and checks each one against the lockfile, and writes
-`correlation.json`:
+reports advisories for a lockfile package that isn't deployed. So the skill saves
+the app's findings, and a script checks them against the lockfile.
+
+**A script does the check, not the agent.** The agent saves the call as
+`vulnerabilities.json`: `{ "input", "response" }`, the arguments it sent, the
+tenant among them, and the findings it got back, plus `partial` when the answer
+carried a cut notice. For each finding it keeps only the fields the script
+reads: `advisory`, `app`, `evidence`, `kind`, `packages`, `severity` and
+`state`. That halves what the agent writes, about 31 KB for 61 findings in full.
+A cut notice leaves the last finding broken, so the agent saves every complete
+finding and leaves that one out. It saves the lockfiles git tracks, then runs
+`checklist-correlate.cjs`, a dependency-free script synced into the skill like
+the renderer:
+
+```bash
+git -c core.quotePath=false ls-files -- ':(top,glob)**/package-lock.json' ':(top,glob)**/npm-shrinkwrap.json' ':(top,glob)**/pnpm-lock.yaml' ':(top,glob)**/yarn.lock' ':(top,glob)**/bun.lock' ':(top,glob)**/bun.lockb' > "<run-dir>/tracked-lockfiles.txt"
+node --permission --allow-fs-read="<skill-dir>/checklist-correlate.cjs" --allow-fs-read="<repo>/<cdup>" --allow-fs-write="<run-dir>" "<skill-dir>/checklist-correlate.cjs" --vulnerabilities "<run-dir>/vulnerabilities.json" --repo "<repo>" --tracked "<run-dir>/tracked-lockfiles.txt" --out "<run-dir>/correlation.json"
+```
+
+- **It runs under Node's permission model,** like the CLI. It can read the
+  repository and write only the run folder, and it can't start a process.
+- **The read grant is written the way the script's paths are.** `<cdup>` is what
+  `git rev-parse --show-cdup` prints in `<repo>`: empty at the top, `../../` for
+  a package two levels down. Node compares a grant with each path as written: it
+  is case-sensitive and doesn't follow links. So git's resolved top level
+  (`--show-toplevel`) denies every read when the agent has `<repo>` through a
+  symlink or junction, or with a lowercase drive letter, as VS Code often passes
+  it. `<repo>/<cdup>` shares the agent's spelling of `<repo>`.
+- **It reads the nearest lockfile git tracks** from the audited directory up to
+  the git root, so a package of a monorepo is checked against the workspace's
+  lockfile. It reads `package-lock.json` and `npm-shrinkwrap.json` (versions 1
+  to 3), `pnpm-lock.yaml` (versions 5 to 9) and `yarn.lock` (version 1 and
+  Berry). It walks up `<repo>` as written and stops at the first directory
+  holding `.git`, the same one `<repo>/<cdup>` names, so another repository's
+  lockfile is never read. A stray untracked `package-lock.json`, left in a
+  package by an `npm install` in a pnpm workspace, must not beat the tracked
+  `pnpm-lock.yaml` at the root. The script can't run git, so the agent first
+  saves what `git ls-files` prints in `<repo>` for the lockfile names as
+  `tracked-lockfiles.txt`, and passes it as `--tracked`. The search skips any
+  lockfile that file doesn't list, and names it in `untracked_lockfiles`. When
+  none is tracked, it reads none. When one directory holds two tracked
+  lockfiles, `packageManager` in its `package.json` picks one, or else a fixed
+  order. Linked repositories hold deployment config, not this app's
+  dependencies, so it doesn't read them.
+- **A tracked lockfile it can't parse is an error.** The script exits 1 with an
+  error naming the file, instead of correlating against partial data. A
+  lockfile with git conflict markers counts as one: each side of a conflict
+  parses on its own, so it would read as half of each.
+- **It reads npm workspace links by their key.** A `node_modules/<name>` entry
+  with `link: true` points at the workspace folder, whose entry holds the
+  version. The folder can have another name, and its entry needn't repeat the
+  package's, so the name comes from the link.
+- **It checks each installed copy a finding names.** A finding such as
+  `minimatch@3.1.2 … via standard@17.1.2` and `minimatch@9.0.5 … via
+  @fastify/static@7.0.4` becomes one row per copy.
+- **It skips what the app doesn't run.** A resolved finding, or one for another
+  app, goes under `skipped`, and so does one naming no installed package. The
+  report counts them, so nothing drops out unseen.
+- **It marks a listing that fills its limit as partial** itself, and keeps the
+  agent's reason for a cut notice.
+- **It keeps each finding's `evidence`:** `installed`, `loaded` or `running`.
+  A package N|Solid saw only installed still gets its rows, and the report shows
+  `evidence` as a column, so a reader can rank them without a separate group.
+
+Each row gets a `match`:
 
 - `same-version`: the lockfile pins the deployed version, so the fix belongs in
   this repository;
 - `other-version`: the lockfile pins another version, so the deployed build and the
   repository have drifted;
-- `not-in-lockfile`: the deployed package doesn't come from this lockfile.
+- `not-in-lockfile`: the deployed package doesn't come from this lockfile;
+- `no-lockfile`: no tracked lockfile was found, or the one found lists no
+  package or is in a format the script doesn't read yet (`bun.lockb`), so the
+  package wasn't checked. `lockfile_error` says why;
+- `runtime`: a Node.js advisory (`NODE-CORE-…`, or the line's end of life), about
+  the runtime the processes run, which no lockfile pins.
 
 The report says that lockfile packages the app doesn't load weren't checked, and
 points to `ns-audit-dependencies` for them. No dependency list leaves the machine.
 
 When `list_vulnerabilities` fails, the skill still writes `correlation.json`, with
-`error` in place of `findings`. The renderer takes the file as proof that N|Solid
-was connected, so without it the report would say N|Solid wasn't connected, next
-to live results from the same run; with an empty `findings`, it would say none
-were returned. With `error`, it says the listing failed and why.
+`error` in place of `findings` and `failed_step: list_vulnerabilities`. The
+renderer takes the file as proof that N|Solid was connected, so without it the
+report would say N|Solid wasn't connected, next to live results from the same
+run; with an empty `findings`, it would say none were returned. With `error`, it
+says the listing failed and why.
+
+When the script fails twice, once more after the agent fixes what its error
+names, the agent writes `correlation.json` the same way, with the script's error
+and `failed_step: checklist-correlate`, and the audit goes on. By then every item
+is judged, so stopping would throw that work away over one section. The report
+says N|Solid listed the findings but the correlation script couldn't check them,
+and why, a sentence distinct from a failed listing's. A file without
+`failed_step` reads as a failed listing, as before.
 
 When the server isn't connected, the step ends after the CLI call, and the
 summary says the live tier didn't run.
@@ -880,7 +957,7 @@ anything.
 
 ### Correlation file: what the renderer reads
 
-`correlation.json`, written by the live tier:
+`correlation.json`, written by `checklist-correlate.cjs` in the live tier:
 
 ```json
 {
@@ -892,6 +969,7 @@ anything.
     {
       "advisory": "GHSA-…",
       "severity": "high",
+      "evidence": "running",
       "package": "undici",
       "deployed_version": "6.21.0",
       "lockfile_versions": ["6.21.0"],
@@ -900,17 +978,48 @@ anything.
     {
       "advisory": "GHSA-…",
       "severity": "moderate",
+      "evidence": "loaded",
       "package": "cookie",
       "deployed_version": "0.6.0",
       "lockfile_versions": ["0.7.2"],
       "match": "other-version"
+    },
+    {
+      "advisory": "NODE-CORE-…",
+      "severity": "high",
+      "evidence": "loaded",
+      "package": "node",
+      "deployed_version": "24.19.0",
+      "lockfile_versions": [],
+      "match": "runtime"
     }
-  ]
+  ],
+  "skipped": [{ "advisory": "GHSA-…", "reason": "resolved" }]
 }
 ```
 
-`match` is `same-version`, `other-version` or `not-in-lockfile`. The file covers
-deployed findings only, and the report says so.
+`match` is `same-version`, `other-version`, `not-in-lockfile`, `no-lockfile` or
+`runtime`. Each row is one installed copy a finding names, so one finding can
+give two rows. `evidence` is the finding's own: `installed`, `loaded` or
+`running`, or `unknown` when the finding had none; the report shows it as a
+column. `lockfile` is the lockfile's path, relative to the audited
+directory and with `/`, or `null` when there is none. `lockfile_error`, when
+present, says why the lockfile found wasn't read. It reads after the file's name,
+as in "isn't a lockfile format the correlation reads yet".
+`untracked_lockfiles`, when present, lists the lockfiles the search skipped
+because git doesn't track them, in the same form. `skipped` lists the
+findings the app doesn't run, by `reason`: `resolved`, `other-app` (with the
+`app`) or `no-package`. The file covers deployed findings only, and the report
+says so. The renderer groups the rows by `match`, says why no package was
+checked when there is no lockfile, names the untracked lockfiles it skipped,
+and counts the skipped findings by reason.
+
+When `list_vulnerabilities` fails, or the app can't be confirmed, the agent
+writes the file itself, with `error` in place of `findings`. When the correlation
+script fails twice, it writes `error` too, with `"failed_step":
+"checklist-correlate"`; a failed listing has `"failed_step":
+"list_vulnerabilities"`. The renderer gives each its own sentence, and reads a
+file without `failed_step` as a failed listing.
 
 `list_vulnerabilities` returns a bare list with no truncation or coverage field.
 For an app-scoped listing that fills its explicit limit or carries a cut notice,
@@ -944,6 +1053,8 @@ if its reason is blank or malformed; use `reason not recorded` in that case.
         changed.json            re-audit only: the module's changed output against the previous run
         report-items.json
         live-items.json
+        vulnerabilities.json    the saved list_vulnerabilities call, which the correlation reads
+        tracked-lockfiles.txt   the lockfiles git tracks, from git ls-files, which the correlation reads
         correlation.json        only when the live tier ran
         score.json
         checklist-audit-<stamp>.md  the report
@@ -1196,6 +1307,10 @@ rule is enforced by code instead of a prompt.
 | A hook needs a tool that isn't on the skill's read-only list | `live.status: not-checked`, saying what would check it. The tool is never called |
 | A tool the session doesn't offer | `live.status: not-checked`, naming the permission it needs |
 | One MCP tool fails | Its items get `live.status: not-checked` with the error. The other tools go on |
+| `checklist-correlate.cjs` exits 1 | Fixes what the error names in `vulnerabilities.json`, the command or `tracked-lockfiles.txt`, and runs it once more. If it fails again, writes `correlation.json` with the error and `failed_step: checklist-correlate`, and goes on: the report says the correlation script failed |
+| The tracked lockfile can't be read or parsed, or has git conflict markers | The script exits 1, naming the file. The agent never edits the lockfile: it writes `correlation.json` with the error and `failed_step: checklist-correlate` |
+| The tracked lockfile lists no package, or its format isn't one the script reads | Not an error: each package is `no-lockfile`, and `lockfile_error` says why |
+| No lockfile git tracks, only untracked ones | Not an error: each package is `no-lockfile`, and the report names the untracked lockfiles it skipped |
 | The report can't be saved | Says the audit is incomplete, and never pastes a reconstructed report |
 
 ## Security and privacy
@@ -1218,6 +1333,12 @@ rule is enforced by code instead of a prompt.
   server the user's tenant and app, and reads from it. No dependency list or
   verdict leaves the machine. This matches `AUDIT-SKILL-SPEC.md`'s resolved
   telemetry model.
+- **The correlation script reads only what it needs.** `checklist-correlate.cjs`
+  runs under Node's permission model, with read access to the repository and
+  write access to the run folder. It can't start a process, and it reads only the
+  saved call, the list of tracked lockfiles, the lockfile and `package.json`'s
+  `packageManager`. The saved call
+  keeps only the finding fields the script reads.
 - **The live tier never acts on production.** It calls only the 30 tools on the
   skill's list, and a test keeps every one of them read-only on the server.
 - **Evidence paths stay inside the repository.** They come from `git ls-files`.
@@ -1246,6 +1367,19 @@ Which scenarios in `specs/audit-checklist/spec.md` each kind of test covers:
   `skills:check` fails on drift.
 - **Tool list test (#17)**: every tool on `SKILL.md`'s list has
   `readOnlyHint: true` in a recorded server's `tools/list`.
+- **Correlation script tests (#17)**: the recorded `list_vulnerabilities`
+  findings against small npm (versions 2 and 3), pnpm and yarn (version 1 and
+  Berry) lockfiles. They cover each `match`, a repository without a lockfile, one
+  that can't be parsed or has conflict markers, an npm workspace link whose
+  folder has another name, a skipped finding, a partial listing, a package of a
+  monorepo, a lockfile above the git root, a stray untracked lockfile in a
+  package that loses to the tracked one at the root (listed with the skill's
+  `git ls-files` command), no tracked lockfile, a call saved with only the
+  fields the script reads, and a run under the skill's permission flags. One run reaches the repository through a link, with the read
+  grant written as `<repo>/<cdup>`, and shows that the resolved top level would
+  deny it. One renders the script's output, so its shape and the renderer's stay
+  in step. Renderer tests cover the `evidence` column and both failure
+  sentences.
 - **Fixture repositories (#16, #17)**, with a scripted run: the CLI can't run,
   Node.js missing or too old, not a git repository, a resumed run, the ignore file
   before the first run file, `INVALID_FACTS`, new content adds a section, a kept answer

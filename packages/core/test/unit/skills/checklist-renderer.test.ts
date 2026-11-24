@@ -349,6 +349,72 @@ test('correlation findings are grouped by match with the lockfile caveat', async
   assert.match(result.markdown, /`ns-audit-dependencies`/)
 })
 
+test('each correlated package shows how far N|Solid saw it get, installed-only ones too', async () => {
+  const { runDir } = await makeRunDir()
+  const result = await renderChecklistReport(runDir)
+  const section = result.markdown.split('## Deployed vulnerabilities and the lockfile')[1].split('\n## ')[0]
+  assert.equal(section.match(/^\| Advisory \| Severity \| Evidence \| Package \| Deployed \| Lockfile \|$/gm)?.length, 3)
+  assert.match(section, /^\| GHSA-9c4x-5h2m-7v3q \| high \| running \| undici \| 6\.21\.0 \| 6\.21\.0 \|$/m)
+  assert.match(section, /^\| GHSA-2f8r-1k6w-4p9z \| moderate \| loaded \| cookie \| 0\.6\.0 \| 0\.7\.2 \|$/m)
+  assert.match(section, /^\| GHSA-7m3d-8q5t-2n6v \| low \| installed \| left-pad \| 1\.3\.0 \| not in the lockfile \|$/m)
+})
+
+test('runtime advisories and packages with no lockfile get groups of their own', async () => {
+  const { runDir } = await makeRunDir()
+  await writeJson(path.join(runDir, 'correlation.json'), {
+    tenant: 'dev',
+    app: 'demo-loadbalancer',
+    observed_at: '2026-11-03T16:47:00Z',
+    lockfile: null,
+    findings: [
+      { advisory: 'GHSA-jqcg-44mw-7w3h', severity: 'critical', package: 'proxy-addr', deployed_version: '2.0.7', lockfile_versions: [], match: 'no-lockfile' },
+      { advisory: 'NODE-CORE-196', severity: 'high', package: 'node', deployed_version: '24.19.0', lockfile_versions: [], match: 'runtime' }
+    ]
+  })
+
+  const result = await renderChecklistReport(runDir)
+  const section = result.markdown.split('## Deployed vulnerabilities and the lockfile')[1].split('\n## ')[0]
+  assert.deepEqual(section.match(/^### .+$/gm), ['### no-lockfile', '### runtime'])
+  assert.match(section, /^No lockfile was found from the audited directory up to the git root, so no deployed package was checked against one\.$/m)
+  // A correlation.json written without evidence shows it as unknown.
+  assert.match(section, /^\| GHSA-jqcg-44mw-7w3h \| critical \| unknown \| proxy-addr \| 2\.0\.7 \| not checked \|$/m)
+  assert.match(section, /^\| NODE-CORE-196 \| high \| unknown \| node \| 24\.19\.0 \| the Node\.js runtime \|$/m)
+  assert.doesNotMatch(section, /^### other$/m)
+})
+
+test("a lockfile that couldn't be read is named, with the reason", async () => {
+  const { runDir } = await makeRunDir()
+  await writeJson(path.join(runDir, 'correlation.json'), {
+    app: 'demo-loadbalancer',
+    lockfile: 'package-lock.json',
+    lockfile_error: "couldn't be parsed (Unexpected token '<' | `x`)",
+    findings: [
+      { advisory: 'GHSA-jqcg-44mw-7w3h', severity: 'critical', package: 'proxy-addr', deployed_version: '2.0.7', lockfile_versions: [], match: 'no-lockfile' }
+    ]
+  })
+
+  const result = await renderChecklistReport(runDir)
+  const line = result.markdown.split('\n').find(text => text.startsWith('`package-lock.json`'))
+  assert.equal(line, "`package-lock.json` couldn't be parsed (Unexpected token '&lt;' \\| \\`x\\`), so no deployed package was checked against a lockfile.")
+  assert.doesNotMatch(result.markdown, /No lockfile was found/)
+})
+
+test('findings the correlation skipped are counted by reason', async () => {
+  const { runDir } = await makeRunDir()
+  const correlation = await readJson(path.join(runDir, 'correlation.json'))
+  correlation.skipped = [
+    { advisory: 'GHSA-a', reason: 'resolved' },
+    { advisory: 'GHSA-b', reason: 'resolved' },
+    { advisory: 'GHSA-c', reason: 'other-app', app: 'demo-uiserver' },
+    { advisory: 'GHSA-d', reason: 'no-package' }
+  ]
+  await writeJson(path.join(runDir, 'correlation.json'), correlation)
+
+  const result = await renderChecklistReport(runDir)
+  assert.match(result.markdown, /^The listing also had 4 findings the correlation skipped: 2 resolved, 1 for another app, 1 naming no installed package\.$/m)
+  assert.match(result.markdown, /### same-version/)
+})
+
 test('run.json records every in-scope item, the report path and complete status', async () => {
   const { runDir, stamp } = await makeRunDir()
   const result = await renderChecklistReport(runDir)
@@ -562,6 +628,35 @@ test('a failed vulnerability listing is reported as an error, not as no findings
   const result = await renderChecklistReport(runDir)
   assert.match(result.markdown, /^N\|Solid couldn't list deployed vulnerabilities for tenant `acme-prod`, app `orders-api`, observed `2026-10-27T15:00:00Z`: list_vulnerabilities timed out$/m)
   assert.doesNotMatch(result.markdown, /No deployed vulnerability findings were returned/)
+  assert.doesNotMatch(result.markdown, /N\|Solid wasn't connected this run/)
+
+  // failed_step names the listing explicitly: the same sentence.
+  await writeJson(path.join(runDir, 'correlation.json'), {
+    tenant: 'acme-prod',
+    app: 'orders-api',
+    failed_step: 'list_vulnerabilities',
+    error: 'list_vulnerabilities timed out',
+  })
+  const named = await renderChecklistReport(runDir)
+  assert.match(named.markdown, /^N\|Solid couldn't list deployed vulnerabilities for tenant `acme-prod`, app `orders-api`: list_vulnerabilities timed out$/m)
+  assert.doesNotMatch(named.markdown, /correlation script/)
+})
+
+test('a failed correlation script is reported as its own error, not as a failed listing', async () => {
+  const { runDir } = await makeRunDir()
+  await writeJson(path.join(runDir, 'correlation.json'), {
+    tenant: 'acme-prod',
+    app: 'orders-api',
+    failed_step: 'checklist-correlate',
+    error: 'could not read /work/orders/.nsolid/checklist/runs/x/vulnerabilities.json: ERR_ACCESS_DENIED',
+  })
+
+  const result = await renderChecklistReport(runDir)
+  const section = result.markdown.split('## Deployed vulnerabilities and the lockfile')[1].split('\n## ')[0]
+  assert.match(section, /^N\|Solid listed deployed vulnerabilities for tenant `acme-prod`, app `orders-api`, but the correlation script couldn't check them against the lockfile: could not read \/work\/orders\/\.nsolid\/checklist\/runs\/x\/vulnerabilities\.json: ERR_ACCESS_DENIED$/m)
+  assert.match(section, /^The `ns-audit-dependencies` skill audits the lockfile without N\|Solid\.$/m)
+  assert.doesNotMatch(section, /couldn't list/)
+  assert.doesNotMatch(section, /No deployed vulnerability findings were returned/)
   assert.doesNotMatch(result.markdown, /N\|Solid wasn't connected this run/)
 })
 
