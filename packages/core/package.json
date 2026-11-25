@@ -1,6 +1,7 @@
 {
   "name": "nsolid-plugin",
   "version": "1.0.3",
+  "license": "MIT AND CC-BY-ND-4.0",
   "type": "module",
   "main": "dist/src/index.js",
   "types": "dist/src/index.d.ts",

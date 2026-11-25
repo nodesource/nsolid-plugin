@@ -1,15 +1,26 @@
 # Vendored checklist module
 
-`nodesource-checklist-0.1.0-dev.6.tgz` is a development build of sourcerer's checklist
-module (built from `nodesource/sourcerer@5a69eb0`, the `nsolid-7-adr` branch, which adds `get` and `symptom`). It is **not published** to npm. The
-package name, `@nodesource/checklist`, is a placeholder until
-[sourcerer#2](https://github.com/nodesource/sourcerer/issues/2) settles the final name.
+`nodesource-checklist-0.1.0-dev.6.tgz` is a development build of NodeSource's checklist
+module, the first with `get` and `symptom`. It is **not published** to npm. Its package
+name is `@nodesource/checklist`.
 
 The plugin pins this exact tarball so that the `checklist` subcommand and the contract
 tests in `test/unit/checklist-contract.test.ts` run the same artifact. It is a
 **devDependency**, `file:vendor/nodesource-checklist-0.1.0-dev.6.tgz`, and the lockfile records
 the tarball's sha512 integrity
 (`YAz8xULZ8fSy4H/J6LpEvsja013sM/e5/liRjeh2aXtwAjnU/sNqUJkK2QfDCV4kINvtGouqOkjWhn2eYzN+hA==`).
+
+## License
+
+The checklist module is © NodeSource. Its code is licensed under the
+[MIT License](https://opensource.org/license/mit). The checklist content
+embedded in it (the checklist items and the troubleshooting guide) is licensed
+under [CC BY-ND 4.0](https://creativecommons.org/licenses/by-nd/4.0/legalcode.en).
+Anyone may use that content, commercially too, and share it unchanged with
+credit to NodeSource. Nobody may publish a modified version. Adapting it for
+internal use is fine. The links above have the full license texts. The skills
+that ship a copy of `checklist.mjs`, or its decision pack, carry the same notice
+in their `vendor/README.md`.
 
 ## Replaced at GA
 

@@ -62,7 +62,8 @@ Commands:
   switch-org Force re-authentication to switch NodeSource organizations (opens a browser; affects all harnesses)
   doctor     Check installation health for a harness
   restore    Restore a harness MCP config from the latest backup
-  checklist  Run the pinned @nodesource/checklist CLI (development build; arguments and output pass through)
+  checklist  Run the pinned @nodesource/checklist CLI (development build; arguments and output pass through):
+             version, applicability-questions, applicable, score, changed, get, symptom
 
 Options:
   --harness <harness>    Target harness (required in non-interactive mode): ${HARNESS_VALUES.join(', ')}

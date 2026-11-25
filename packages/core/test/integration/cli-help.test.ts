@@ -32,6 +32,19 @@ describe('CLI help', () => {
     assert.match(result.stdout, /switch-org\s+Force re-authentication to switch NodeSource organizations/, 'help must list switch-org command')
   })
 
+  it('lists the checklist commands, get and symptom among them', () => {
+    const result = spawnSync(process.execPath, ['--import', 'tsx/esm', CLI_PATH, '--help'], {
+      encoding: 'utf-8',
+    })
+
+    assert.strictEqual(result.status, 0, `CLI --help failed: ${result.stderr}`)
+    assert.match(
+      result.stdout,
+      /checklist\s+Run the pinned @nodesource\/checklist CLI .*:\n\s+version, applicability-questions, applicable, score, changed, get, symptom\n/,
+      'help must list the checklist commands, including get and symptom'
+    )
+  })
+
   it('documents that switch-org refreshes the selected direct-config harness and notes other direct configs need setup/install', () => {
     const result = spawnSync(process.execPath, ['--import', 'tsx/esm', CLI_PATH, '--help'], {
       encoding: 'utf-8',
