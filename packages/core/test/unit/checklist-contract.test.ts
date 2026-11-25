@@ -87,7 +87,48 @@ interface VerdictSchema {
   }
 }
 
+interface ChecklistItem {
+  id: string
+  title: string
+  priority: string
+  [field: string]: unknown
+}
+
+interface GetOutput {
+  checklist_version: string
+  items: ChecklistItem[]
+  renamed: Record<string, string>
+}
+
+interface SymptomOutput {
+  checklist_version: string
+  query: string
+  symptoms: Array<{
+    id: string
+    title: string
+    aliases: string[]
+    how_to_know: string[]
+    likely_causes: string[]
+    next_steps: string[]
+    nodesource: unknown
+    checklist_items: Array<{ id: string, title: string, priority: string }>
+  }>
+}
+
 const schema = JSON.parse(readFileSync(SCHEMA_PATH, 'utf8')) as VerdictSchema
+
+// Every field an item has, as `applicable --fields` accepts them; `get` returns them all.
+const ITEM_FIELDS = [
+  'id', 'section', 'hash', 'nsolid_live_verifiable', 'priority', 'title', 'rule', 'applies_if',
+  'description', 'verify_once', 'checks', 'observe', 'verify_hook', 'compliance', 'owasp_top_10',
+  'regulatory_frameworks', 'nodesource', 'facets', 'decision_record',
+]
+// One entry of the module's id renames (id-renames.yaml). A rename is kept for good, so the old
+// id keeps resolving.
+const RENAMED_FROM = 'deployment-release-engineering.ci-gate-lint-unit-tests-integration-tests-all-pass-before-me'
+const RENAMED_TO = 'deployment-release-engineering.ci-gate-lint-and-tests-pass-before-merge'
+// A symptom the incident skills look up with `symptom <id>`.
+const SYMPTOM_ID = 'process-oom-killed-unexpectedly'
 
 let tmpDir: string
 let version: VersionOutput
@@ -135,11 +176,25 @@ function runModule (args: string[]): RunResult {
   return runNode([CHECKLIST_PATH, ...args])
 }
 
-function runApplicable (factsFile: string, name: string): ScopeOutput {
+function runApplicable (factsFile: string, name: string, fields = 'id,checks'): ScopeOutput {
   const outputFile = join(tmpDir, `${name}.json`)
-  const result = runModule(['applicable', '--facts', factsFile, '--fields', 'id,checks', '--out', outputFile])
+  const result = runModule(['applicable', '--facts', factsFile, '--fields', fields, '--out', outputFile])
   assert.strictEqual(result.status, 0, result.stderr)
   return readJson<ScopeOutput>(outputFile)
+}
+
+function getItems (ids: string[]): GetOutput {
+  const result = runModule(['get', ...ids])
+  assert.strictEqual(result.status, 0, result.stderr)
+  assert.strictEqual(result.stderr, '')
+  return parseJson<GetOutput>(result.stdout)
+}
+
+function findSymptom (query: string): SymptomOutput {
+  const result = runModule(['symptom', query])
+  assert.strictEqual(result.status, 0, result.stderr)
+  assert.strictEqual(result.stderr, '')
+  return parseJson<SymptomOutput>(result.stdout)
 }
 
 function validVerdict (item: ScopeItem): Verdict {
@@ -196,20 +251,33 @@ function successfulScore (name: string, factsFile: string, verdicts: Verdict[]):
   return output
 }
 
-function assertError (result: RunResult, code: string, field?: string): ChecklistError {
-  assert.strictEqual(result.status, 1, `expected exit code 1, got ${result.status}: ${result.stderr}`)
+function assertFailure (result: RunResult, exitCode: number, code: string): ChecklistError {
+  assert.strictEqual(result.status, exitCode, `expected exit code ${exitCode}, got ${result.status}: ${result.stderr}`)
   assert.strictEqual(result.stdout, '', 'an invalid run must not write to stdout')
   assert.notStrictEqual(result.stderr.trim(), '', 'an invalid run must write a JSON error to stderr')
   const envelope = parseJson<{ error: ChecklistError }>(result.stderr)
   assert.ok(envelope.error, 'stderr must be one JSON error object')
   assert.strictEqual(envelope.error.code, code)
+  return envelope.error
+}
+
+/** Rejected input: exit code 1. */
+function assertError (result: RunResult, code: string, field?: string): ChecklistError {
+  const error = assertFailure(result, 1, code)
   if (field !== undefined) {
     assert.ok(
-      envelope.error.errors?.some((entry) => entry.field === field),
-      `expected an error for field "${field}"; got ${JSON.stringify(envelope.error.errors)}`
+      error.errors?.some((entry) => entry.field === field),
+      `expected an error for field "${field}"; got ${JSON.stringify(error.errors)}`
     )
   }
-  return envelope.error
+  return error
+}
+
+/** A usage error: exit code 2 and code USAGE. */
+function assertUsageError (result: RunResult, message: RegExp): ChecklistError {
+  const error = assertFailure(result, 2, 'USAGE')
+  assert.match(error.message, message)
+  return error
 }
 
 describe('checklist contract (pinned @nodesource/checklist)', () => {
@@ -377,6 +445,77 @@ describe('checklist contract (pinned @nodesource/checklist)', () => {
     assert.strictEqual(output.counts.pass, scoped.items.length)
   })
 
+  it('gets an item in full by its id', () => {
+    const output = getItems([RENAMED_TO])
+
+    assert.strictEqual(output.checklist_version, version.checklist_version)
+    assert.deepStrictEqual(output.renamed, {})
+    assert.strictEqual(output.items.length, 1)
+    const [item] = output.items
+    assert.strictEqual(item.id, RENAMED_TO)
+    for (const field of ITEM_FIELDS) {
+      assert.ok(Object.hasOwn(item, field), `get must return the item's "${field}"`)
+    }
+    // The same item, field for field, that applicable gives when asked for every field get returns.
+    const scoped = runApplicable(baseFactsFile, 'get-fields', Object.keys(item).join(','))
+    assert.deepStrictEqual(scoped.items.find((entry) => entry.id === item.id), item)
+  })
+
+  it('gets the current item for a renamed id and reports the rename', () => {
+    const current = getItems([RENAMED_TO])
+
+    const output = getItems([RENAMED_FROM])
+    assert.deepStrictEqual(output.renamed, { [RENAMED_FROM]: RENAMED_TO })
+    assert.deepStrictEqual(output.items, current.items)
+
+    const both = getItems([RENAMED_FROM, RENAMED_TO])
+    assert.deepStrictEqual(both.items, current.items, 'an old and a current id for one item must return it once')
+    assert.deepStrictEqual(both.renamed, { [RENAMED_FROM]: RENAMED_TO })
+  })
+
+  it('rejects an unknown item id as a usage error that names every unknown id', () => {
+    assertUsageError(runModule(['get', 'no-such-section.no-such-item']), /^Unknown item id: "no-such-section\.no-such-item"\.$/)
+
+    // A known id in the same call doesn't rescue it: nothing is returned.
+    const mixed = runModule(['get', 'no-such.a', RENAMED_TO, 'no-such.b'])
+    assertUsageError(mixed, /^Unknown item ids: "no-such\.a", "no-such\.b"\.$/)
+
+    assertUsageError(runModule(['get']), /requires at least one item id/)
+  })
+
+  it('looks up a symptom by id, with its diagnosis and its checklist items', () => {
+    const output = findSymptom(SYMPTOM_ID)
+
+    assert.strictEqual(output.checklist_version, version.checklist_version)
+    assert.strictEqual(output.query, SYMPTOM_ID)
+    assert.strictEqual(output.symptoms.length, 1, 'an exact symptom id must return only that symptom')
+    const [symptom] = output.symptoms
+    assert.strictEqual(symptom.id, SYMPTOM_ID)
+    for (const key of ['title', 'aliases', 'how_to_know', 'likely_causes', 'next_steps', 'nodesource', 'checklist_items']) {
+      assert.ok(Object.hasOwn(symptom, key), `symptom "${symptom.id}" is missing "${key}"`)
+    }
+    assert.ok(symptom.checklist_items.length > 0, `symptom "${symptom.id}" must name checklist items`)
+    for (const entry of symptom.checklist_items) {
+      assert.deepStrictEqual(Object.keys(entry).sort(), ['id', 'priority', 'title'])
+    }
+
+    // Each is a current item id, with the title and priority get gives.
+    const items = getItems(symptom.checklist_items.map((entry) => entry.id))
+    assert.deepStrictEqual(items.renamed, {})
+    assert.deepStrictEqual(
+      symptom.checklist_items,
+      items.items.map(({ id, title, priority }) => ({ id, title, priority }))
+    )
+  })
+
+  it('answers an unknown symptom with an empty list, not an error', () => {
+    assert.deepStrictEqual(findSymptom('no-such-symptom'), {
+      checklist_version: version.checklist_version,
+      query: 'no-such-symptom',
+      symptoms: [],
+    })
+  })
+
   it('passes the module stdout and exit code through the CLI', () => {
     const result = runNode(['--import', 'tsx/esm', CLI_PATH, 'checklist', 'version'], REPO_ROOT)
 
@@ -393,6 +532,16 @@ describe('checklist contract (pinned @nodesource/checklist)', () => {
     const envelope = parseJson<{ error: ChecklistError }>(result.stderr)
     assert.strictEqual(envelope.error.code, 'USAGE')
     assert.match(envelope.error.message, /Unknown command "nope"/)
+  })
+
+  it('passes get and symptom through the CLI', () => {
+    for (const args of [['get', RENAMED_FROM], ['symptom', SYMPTOM_ID]]) {
+      const result = runNode(['--import', 'tsx/esm', CLI_PATH, 'checklist', ...args], REPO_ROOT)
+
+      assert.strictEqual(result.status, 0, result.stderr)
+      assert.strictEqual(result.stderr, '')
+      assert.strictEqual(result.stdout, runModule(args).stdout)
+    }
   })
 
   it('runs under the permission model with only the module and one temp dir granted', (t) => {

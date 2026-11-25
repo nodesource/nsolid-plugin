@@ -1,15 +1,26 @@
 # Vendored checklist module
 
-`nodesource-checklist-0.1.0-dev.5.tgz` is a development build of sourcerer's checklist
-module (built from `nodesource/sourcerer@c7d3785`). It is **not published** to npm. The
-package name, `@nodesource/checklist`, is a placeholder until
-[sourcerer#2](https://github.com/nodesource/sourcerer/issues/2) settles the final name.
+`nodesource-checklist-0.1.0-dev.6.tgz` is a development build of NodeSource's checklist
+module, the first with `get` and `symptom`. It is **not published** to npm. Its package
+name is `@nodesource/checklist`.
 
 The plugin pins this exact tarball so that the `checklist` subcommand and the contract
 tests in `test/unit/checklist-contract.test.ts` run the same artifact. It is a
-**devDependency**, `file:vendor/nodesource-checklist-0.1.0-dev.5.tgz`, and the lockfile records
+**devDependency**, `file:vendor/nodesource-checklist-0.1.0-dev.6.tgz`, and the lockfile records
 the tarball's sha512 integrity
-(`DygPfYD64BlYYMJZqOpf8drpBAH7WnGJ2Vwh4PJ77DItVqgZPYYSNEqiwM3ZROzgfHErymUNBd1qOzhXbOOC1w==`).
+(`YAz8xULZ8fSy4H/J6LpEvsja013sM/e5/liRjeh2aXtwAjnU/sNqUJkK2QfDCV4kINvtGouqOkjWhn2eYzN+hA==`).
+
+## License
+
+The checklist module is © NodeSource. Its code is licensed under the
+[MIT License](https://opensource.org/license/mit). The checklist content
+embedded in it (the checklist items and the troubleshooting guide) is licensed
+under [CC BY-ND 4.0](https://creativecommons.org/licenses/by-nd/4.0/legalcode.en).
+Anyone may use that content, commercially too, and share it unchanged with
+credit to NodeSource. Nobody may publish a modified version. Adapting it for
+internal use is fine. The links above have the full license texts. The skills
+that ship a copy of `checklist.mjs`, or its decision pack, carry the same notice
+in their `vendor/README.md`.
 
 ## Replaced at GA
 
@@ -23,8 +34,19 @@ and gets a module that may not run. Nothing else in the plugin should need to ch
 
 ## Refreshing the tarball
 
-1. Build the checklist module in sourcerer.
-2. Run `npm pack` in its package directory.
+1. Build the checklist module in sourcerer. Sourcerer has no package directory yet, so
+   assemble one in an empty `package/` folder, from a sourcerer checkout at the commit to
+   ship (no sourcerer commit is needed):
+   - set `version` in sourcerer's `package.json` to the new version, for the build only:
+     the build embeds it as `PACKAGE_VERSION`, which `version` prints;
+   - `node scripts/build-checklist-module.js <package>/checklist.mjs`, then
+     `chmod 755` it;
+   - `npm run build:adr-pack`, then copy `adr-pack/pack.json` and
+     `schema/verdict-file.schema.json` (into `<package>/schema/`);
+   - copy `package.json` from the current tarball, with the new `version` and the
+     sourcerer commit in `description`;
+   - restore sourcerer's `package.json`.
+2. Run `npm pack` in that folder.
 3. Replace this directory's tarball with the new one.
 4. Bump the version in the file name **and** in `packages/core/package.json`.
 5. Run `pnpm install` from the repo root and commit the updated lockfile. Confirm the

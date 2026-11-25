@@ -51,6 +51,15 @@ This skill reads traces through the N|Solid MCP server (`nsolid`). Most N|Solid 
   - `## Findings`
   - `## Recommendations`
   - `## Validation Plan` when a fix is proposed
+  - `## What would have prevented this`, when the finding is slow or hanging requests: the output of the bundled script, as it is (use the absolute path of the directory where you read this SKILL.md), with the symptom that fits:
+    ```
+    node "<skill-dir>/checklist-prevention.cjs" <symptom> --app "<app>" --tenant "<tenant>"
+    ```
+    - `slow-response-times-under-load`: latency that degrades under real concurrent load.
+    - `high-p99-latency-with-low-average-cpu`: the slowest requests are slow while the process's average CPU stays low.
+    - `requests-hanging-or-timing-out`: requests hang or time out with no clear error.
+
+    `--app` is the app where the time went, the slow span's `service`. The script shows the latest audit's verdicts only when that audit is the app's: the app it recorded from N|Solid, or else the one app the repository named at the commit the audit recorded (its `nsolid.mappedApp` VS Code setting, else `package.json`'s `nsolid.app` or `NSOLID_APP` in its env or compose files, else `package.json`'s `name`), never the app the checkout names now. When those files had uncommitted changes as the audit ran, or it didn't record which files had, that commit may not name the app it saw, so no verdicts show. Names compare exactly, so pass the app as N|Solid names it. `--tenant` is the tenant you passed to N|Solid's tools, by id (when you used the default, `list_tenants` gives its id). The audit's live results count only when it ran them against that tenant: otherwise each verdict is the source check's, which judges the code and so holds for any tenant. When the app's repository is checked out somewhere other than this workspace, point `--repo` at it. Otherwise it lists the items without verdicts and says why. Leave the section out for an error-only finding, or if the script fails.
 - Ground every claim in supplied trace data or N|Solid's spans and traces. State when the span tree covered only part of the trace.
 
 ### 9. Write the Report to Disk

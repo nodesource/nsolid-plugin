@@ -674,6 +674,8 @@ What the plugin asks of sourcerer's module: the commands, then the files.
 | `applicable` | `--facts <file>`, `--fields <list>`, `--section <id>` (repeatable), `--nsolid-verifiable` | `{ checklist_version, items: [...], excluded: [...] }`; see `scope.json` below |
 | `score` | `--facts <file>`, `--results <dir or file>` (repeatable) | the score output below |
 | `changed` | `--hashes <run.json>` | `{ added, removed, changed, renamed: { old: new } }` |
+| `get` | one or more item ids; an old id resolves through the renames | `{ checklist_version, items: [...], renamed: { old: new } }`, each item with every field |
+| `symptom` | a symptom id (only that symptom), or text to find in ids, titles and aliases; or none | `{ checklist_version, query, symptoms: [{ id, title, aliases, how_to_know, likely_causes, next_steps, nodesource, checklist_items: [{ id, title, priority }] }] }`; with no query, `{ checklist_version, symptoms: [{ id, title }] }` |
 
 - **`--out <file>`** writes to a temp file next to it, then renames it into
   place. Files are `0o600`, and missing directories are created `0o700`. A failed
@@ -681,7 +683,9 @@ What the plugin asks of sourcerer's module: the commands, then the files.
   people.
 - **Exit codes.** 0: success. 1: the input was rejected (`INVALID_RESULTS`,
   `INVALID_FACTS`, `VERSION_MISMATCH`). 2: a usage error (`UNKNOWN_FILTER_VALUE`,
-  an unknown command or flag, a missing file).
+  an unknown command or flag, a missing file, an unknown item id for `get`). A
+  `symptom` query that matches nothing is not an error: it exits 0 with an empty
+  `symptoms` list.
 - **Errors** go to stderr as one JSON object, whatever `--out` says:
 
   ```json
