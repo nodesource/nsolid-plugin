@@ -44,7 +44,7 @@ claim public/private parity is already restored.
 The checklist module comes from sourcerer. Its final package name is
 [sourcerer#2](https://github.com/nodesource/sourcerer/issues/2), and publishing it is
 [sourcerer#1](https://github.com/nodesource/sourcerer/issues/1). Today `packages/core`
-depends on the unpublished `0.1.0-dev.5` tarball in `packages/core/vendor/` as a
+depends on the unpublished `0.1.0-dev.6` tarball in `packages/core/vendor/` as a
 devDependency, on purpose.
 
 Once sourcerer has published the module under its final name, and only then:

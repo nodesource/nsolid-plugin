@@ -127,6 +127,11 @@ the token can use several tenants).
   7. **Recommendation** — concrete fix advice with code-level specifics when possible. When a dependency is the main cost source, recommend changes in the user's call pattern, batching, caching, input size, or library choice. Do not recommend rewriting dependency source.
   8. **Flame Graph Report** — the HTML report's path from step 6, and the artifact link if one was published (or a note if skipped: the evidence came from continuous profiles, so there was no single profile to render).
   9. **Profile Reference** — the saved `.cpuprofile` path from step 7, and the N|Solid asset ID (or a note if skipped: the evidence came from continuous profiles, so there was no single profile to save).
+  10. **What would have prevented this** — the output of the bundled script, as it is (use the absolute path of the directory where you read this SKILL.md):
+      ```
+      node "<skill-dir>/checklist-prevention.cjs" high-cpu-or-rising-event-loop-delay --app "<appName>" --tenant "<tenant>"
+      ```
+      It lists the checklist items that would have caught `high-cpu-or-rising-event-loop-delay`. `--app` is the profiled app: the script shows the latest audit's verdicts only when that audit is the app's, the app it recorded from N|Solid or else the one app the repository named at the commit the audit recorded (its `nsolid.mappedApp` VS Code setting, else `package.json`'s `nsolid.app` or `NSOLID_APP` in its env or compose files, else `package.json`'s `name`), never the app the checkout names now. When those files had uncommitted changes as the audit ran, or it didn't record which files had, that commit may not name the app it saw, so no verdicts show. Names compare exactly, so pass the app as N|Solid names it. `--tenant` is the tenant you passed to N|Solid's tools, by id (when you used the default, `list_tenants` gives its id). The audit's live results count only when it ran them against that tenant: otherwise each verdict is the source check's, which judges the code and so holds for any tenant. When the app's repository is checked out somewhere other than this workspace, point `--repo` at it. Otherwise it lists the items without verdicts and says why. If it fails, leave the section out.
 - End the report with a structured metadata comment on its own line so the host extension can drive the followup flow. Use workspace-relative forward-slash paths and 1-indexed inclusive line numbers:
   ```
   <!-- nsolid-ide-hotfn: {"file":"src/foo.ts","startLine":42,"endLine":80,"name":"parseToken"} -->
@@ -145,7 +150,7 @@ the token can use several tenants).
 - NEVER ask for capture approval on a telemetry alert unless the user explicitly requested read-only/offline behavior.
 - NEVER call discovery tools only to restate the same app and spike value the user already provided; continue to the target-agent selection and profile.
 - NEVER read `.cpuprofile` files or the HTML reports into context. The bundled scripts write them; their printed summaries are what you use.
-- Download assets only with the bundled `fetch-nsolid-asset.cjs` and a link from `download_asset`, and write reports only with `render-cpu-report.cjs` (no direct HTTP calls or curl). Don't write the link into files or reports. The only other shell helper allowed by this skill is the bundled same-directory `workspace-delta.cjs`.
+- Download assets only with the bundled `fetch-nsolid-asset.cjs` and a link from `download_asset`, and write reports only with `render-cpu-report.cjs` (no direct HTTP calls or curl). Don't write the link into files or reports. The only other shell helpers allowed by this skill are the bundled same-directory `workspace-delta.cjs` and `checklist-prevention.cjs`.
 - NEVER publish a report as an artifact without asking: it uploads the profile's data.
 - Read code from the workspace whenever it has the frame's file. `get_source_code` reads code out of a production process: use it only as the fallback in step 9.
 - NEVER paste a whole file or the entire `get_source_code` response when only part of it is relevant. Keep the report focused on the code that explains the problem and proposed fix.
