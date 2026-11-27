@@ -1,14 +1,15 @@
 # Vendored checklist module
 
-`nodesource-checklist-0.1.0-dev.6.tgz` is a development build of NodeSource's checklist
-module, the first with `get` and `symptom`. It is **not published** to npm. Its package
+`nodesource-checklist-0.1.0-dev.8.tgz` is a development build of NodeSource's checklist
+module, whose decision pack names its entries `urn:nodesource:…` and is licensed
+CC BY 4.0. It is **not published** to npm. Its package
 name is `@nodesource/checklist`.
 
 The plugin pins this exact tarball so that the `checklist` subcommand and the contract
 tests in `test/unit/checklist-contract.test.ts` run the same artifact. It is a
-**devDependency**, `file:vendor/nodesource-checklist-0.1.0-dev.6.tgz`, and the lockfile records
+**devDependency**, `file:vendor/nodesource-checklist-0.1.0-dev.8.tgz`, and the lockfile records
 the tarball's sha512 integrity
-(`YAz8xULZ8fSy4H/J6LpEvsja013sM/e5/liRjeh2aXtwAjnU/sNqUJkK2QfDCV4kINvtGouqOkjWhn2eYzN+hA==`).
+(`xg9PNKNUi1gstYzaPlhrywfM1uGgvEe64kM4bY6ArNXi/8QbNIJIz45e1rGrghRG7ulVYBEBa7xr7F/D1sUuRQ==`).
 
 ## License
 
@@ -19,12 +20,19 @@ under [CC BY-ND 4.0](https://creativecommons.org/licenses/by-nd/4.0/legalcode.en
 Anyone may use that content, commercially too, and share it unchanged with
 credit to NodeSource. Nobody may publish a modified version. Adapting it for
 internal use is fine. The links above have the full license texts. The skills
-that ship a copy of `checklist.mjs`, or its decision pack, carry the same notice
-in their `vendor/README.md`.
+that ship a copy of `checklist.mjs` carry the same notice in their
+`vendor/README.md`.
+
+The module's decision pack, `pack.json`, is © NodeSource too, licensed under
+[CC BY 4.0](https://creativecommons.org/licenses/by/4.0/legalcode.en): anyone
+may use, share and adapt it, commercially too, with credit to NodeSource.
+`ns-decision-records` ships it as `vendor/checklist-decision-pack.json`, with
+that notice in its `vendor/README.md`. So the plugin's license is
+`MIT AND CC-BY-ND-4.0 AND CC-BY-4.0`.
 
 ## Replaced at GA
 
-When sourcerer publishes the checklist module, remove this tarball and move the package
+When NodeSource publishes the checklist module, remove this tarball and move the package
 from `devDependencies` to `dependencies`, pinned to the published exact version, then run
 `pnpm install`. The module declares `engines: node >=22.13` (the lockfile records it), while
 `packages/core` says `>=22.3`: in the same change, raise `packages/core`'s floor to 22.13,
@@ -34,23 +42,16 @@ and gets a module that may not run. Nothing else in the plugin should need to ch
 
 ## Refreshing the tarball
 
-1. Build the checklist module in sourcerer. Sourcerer has no package directory yet, so
-   assemble one in an empty `package/` folder, from a sourcerer checkout at the commit to
-   ship (no sourcerer commit is needed):
-   - set `version` in sourcerer's `package.json` to the new version, for the build only:
-     the build embeds it as `PACKAGE_VERSION`, which `version` prints;
-   - `node scripts/build-checklist-module.js <package>/checklist.mjs`, then
-     `chmod 755` it;
-   - `npm run build:adr-pack`, then copy `adr-pack/pack.json` and
-     `schema/verdict-file.schema.json` (into `<package>/schema/`);
-   - copy `package.json` from the current tarball, with the new `version` and the
-     sourcerer commit in `description`;
-   - restore sourcerer's `package.json`.
-2. Run `npm pack` in that folder.
-3. Replace this directory's tarball with the new one.
-4. Bump the version in the file name **and** in `packages/core/package.json`.
-5. Run `pnpm install` from the repo root and commit the updated lockfile. Confirm the
+1. Build the package in the checklist's source repository, from a clean checkout at the commit to ship:
+   `pnpm --dir web install --frozen-lockfile`, then
+   `npm run build:package -- --version <new version>`. It writes
+   `dist/nodesource-checklist-<new version>.tgz`, with the commit in `description`.
+2. Replace this directory's tarball with the new one.
+3. Bump the version in the file name **and** in `packages/core/package.json`.
+4. Run `pnpm install` from the repo root and commit the updated lockfile. Confirm the
    lockfile records the new sha512 integrity.
+5. Run `pnpm --dir packages/core run skills:sync` and commit the vendored copies it
+   updates with the rest.
 
 ## Why a devDependency
 

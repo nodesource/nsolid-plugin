@@ -8,7 +8,7 @@
   },
   "homepage": "https://nodesource.com",
   "repository": "https://github.com/NodeSource/nsolid-plugin",
-  "license": "MIT",
+  "license": "MIT AND CC-BY-ND-4.0 AND CC-BY-4.0",
   "keywords": [
     "nodesource",
     "nsolid",

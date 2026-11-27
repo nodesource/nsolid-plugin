@@ -74,11 +74,11 @@
       "ns-memory-spike-analysis/vendor/checklist.mjs"
     ]
   },
-  "sourcerer-decision-pack.json": {
+  "checklist-decision-pack.json": {
     "package": "@nodesource/checklist",
     "file": "pack.json",
     "to": [
-      "ns-decision-records/vendor/sourcerer-decision-pack.json"
+      "ns-decision-records/vendor/checklist-decision-pack.json"
     ]
   }
 }

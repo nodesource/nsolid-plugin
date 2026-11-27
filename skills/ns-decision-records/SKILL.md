@@ -1,7 +1,7 @@
 ---
 name: ns-decision-records
 description: >-
-  Sets up and maintains a repository's architecture decision records (ADRs). Use when the user asks to record, set up, track or check architecture decisions or ADRs, asks which production-readiness decisions the team still has to make (package manager, monorepo, TypeScript execution, tenant isolation, mTLS, MFA roles, money representation, runtime support), asks to record which laws and compliance frameworks apply to a service (regulatory scope: GDPR, PCI DSS, SOC 2 and the like), pastes decisions copied from the Sourcerer site, or when an audit finds a decision-record item with no ADR. Detects the ADR tooling a repository already uses, asks whether decisions are shared across repositories or kept in this one when there is none, and seeds proposals from the bundled production-readiness decision pack.
+  Sets up and maintains a repository's architecture decision records (ADRs). Use when the user asks to record, set up, track or check architecture decisions or ADRs, asks which production-readiness decisions the team still has to make (package manager, monorepo, TypeScript execution, tenant isolation, mTLS, MFA roles, money representation, runtime support), asks to record which laws and compliance frameworks apply to a service (regulatory scope: GDPR, PCI DSS, SOC 2 and the like), pastes decisions copied from the checklist's web console, or when an audit finds a decision-record item with no ADR. Detects the ADR tooling a repository already uses, asks whether decisions are shared across repositories or kept in this one when there is none, and seeds proposals from the bundled production-readiness decision pack.
 ---
 
 Run the bundled helpers with the absolute path of the directory where you read this
@@ -10,12 +10,19 @@ SKILL.md (`<skill-dir>` below):
 - `node "<skill-dir>/vendor/adrctl.mjs"`, called `adrctl` below: a dependency-free ADR
   CLI (Node 20+, git). It reads and writes MADR files, the format Backstage,
   Structurizr and adrs also read.
-- `<skill-dir>/vendor/sourcerer-decision-pack.json`, called the pack below: the
+- `<skill-dir>/vendor/checklist-decision-pack.json`, called the pack below: the
   decisions every production Node.js team should record, from NodeSource's
   production-readiness checklist. Each entry is an open question with its options and
   checkable confirmation rules.
 
 `vendor/README.md` records where both came from.
+
+ADRs seeded by pre-release builds have a `source` with an older `urn:` prefix that still
+ends in `:checklist-item:<id>` or `:profile:<id>`, instead of `urn:nodesource:…`. Treat
+such an ADR as the pack entry with the same kind and `<id>` everywhere below: it is already adopted, and it counts when you index or check decisions.
+`adrctl import --list` and `--check` match only the `source` the pack has now, so they
+show these entries as not adopted; read the ADRs' `source` yourself before offering to
+import one again. Leave their `source` as it is unless the user asks to update it.
 
 ### 1. Detect what the repository already uses
 
@@ -54,7 +61,7 @@ Make the choice with the user. Write nothing until they have chosen.
 
 ### 3. Seed decisions from the pack
 
-1. `adrctl import "<skill-dir>/vendor/sourcerer-decision-pack.json" --list` shows the
+1. `adrctl import "<skill-dir>/vendor/checklist-decision-pack.json" --list` shows the
    entries and which are already adopted, either as an ADR or as a proposal pending on
    someone's unmerged branch.
 2. Present the entries that are not adopted. The first, `regulatory-scope`, is a scope
@@ -64,7 +71,7 @@ Make the choice with the user. Write nothing until they have chosen.
    you would skip and why. Let the user pick.
 3. Import the picked entries:
    - **adrctl, plain MADR or adrs:**
-     `adrctl import "<skill-dir>/vendor/sourcerer-decision-pack.json" --select <entries> --json`,
+     `adrctl import "<skill-dir>/vendor/checklist-decision-pack.json" --select <entries> --json`,
      where an entry is its number or its id (the last part of its `source`, such as
      `regulatory-scope` or `architecture-codebase.single-package-manager-enforced`).
      adrctl writes into the directory the repository already uses (it reads `.adr-dir`
@@ -72,7 +79,7 @@ Make the choice with the user. Write nothing until they have chosen.
      which keeps only each entry's context.
    - **adr-tools or log4brains:** create each ADR with that tool (`adr new "<title>"`,
      `log4brains adr new`), then fill it from
-     `adrctl import "<skill-dir>/vendor/sourcerer-decision-pack.json" --select <number> --dry-run`.
+     `adrctl import "<skill-dir>/vendor/checklist-decision-pack.json" --select <number> --dry-run`.
 4. With a shared decision repository, the import lands in a proposal worktree. After
    the files are filled in and the user agrees, `adrctl -C "<worktree>" submit` opens the
    pull request.
@@ -90,8 +97,8 @@ since the production-readiness audit reads them back. Summarize the rows in Deci
 Outcome, and record a review date. Whether a law applies is the user's call (and
 counsel's), not yours: ask, and leave a row `undetermined` rather than guess.
 
-The user may paste decisions copied from the Sourcerer site (its "Copy for your agent"
-button). They name the pack entry and the answers: import that entry unchanged, then fill
+The user may paste decisions copied from the checklist's web console (its "Copy for your
+agent" button). They name the pack entry and the answers: import that entry unchanged, then fill
 it in, so `--check` can still compare it with the pack.
 
 The status becomes `accepted` only when the user says the decision makers agreed.
@@ -110,7 +117,7 @@ from `outcome`:
 - minus the ids in that run's `score.json` `ignored`, whose verdicts the facts excluded.
 
 For each, find the pack entry whose `source_uri` is
-`urn:sourcerer:checklist-item:<id>`, where `<id>` is the verdict's `id`. If the repository
+`urn:nodesource:checklist-item:<id>`, where `<id>` is the verdict's `id`. If the repository
 has no ADR for that entry yet (step 3's `--list` shows it as not adopted), offer to import
 that pack entry as a proposed ADR, listing the audit's summary as the reason. Import only
 the entries the user accepts, with the command in step 3; they arrive as proposals. Never
@@ -125,7 +132,7 @@ cover.
 - **Audit index:** if the repository has a `.nsolid/` directory, or the user wants
   NodeSource's production-readiness audit to find these decisions, keep
   `.nsolid/decisions.yaml` as an index from checklist item to ADR. Imported ADRs carry
-  `source: urn:sourcerer:checklist-item:<id>`; record one entry per ADR:
+  `source: urn:nodesource:checklist-item:<id>`; record one entry per ADR:
 
   ```yaml
   sync:
@@ -139,12 +146,12 @@ cover.
 
   The ADR holds the decision itself. The index only says where to find it. The
   regulatory-scope record has no checklist item: index it as `profile: regulatory-scope`
-  (its `source` is `urn:sourcerer:profile:regulatory-scope`).
+  (its `source` is `urn:nodesource:profile:regulatory-scope`).
 
 ### 6. Later: pack updates
 
 After a plugin update, run
-`adrctl import "<skill-dir>/vendor/sourcerer-decision-pack.json" --check`. It lists
+`adrctl import "<skill-dir>/vendor/checklist-decision-pack.json" --check`. It lists
 adopted ADRs whose pack entry has changed. Update a proposal that is still undecided.
 For an accepted decision, ask whether the change warrants a superseding ADR. Never
 rewrite an accepted ADR.

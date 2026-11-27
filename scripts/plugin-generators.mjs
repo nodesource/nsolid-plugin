@@ -41,6 +41,14 @@ export const MCP_REMOTE_RUNTIME_PARENT_SEGMENTS = ['.agents', 'nsolid-plugin', '
  */
 export const PLUGIN_VERSION = defaultBundle.version
 
+/**
+ * The plugin manifests' license: the same expression as every package.json that
+ * ships the plugin, since the skills carry the checklist module (MIT code,
+ * CC BY-ND 4.0 content) and its decision pack (CC BY 4.0). Guarded by
+ * packages/core/test/unit/checklist-license.test.ts.
+ */
+export const PLUGIN_LICENSE = 'MIT AND CC-BY-ND-4.0 AND CC-BY-4.0'
+
 // Keep in sync with packages/core/src/types.ts (guarded by a unit test).
 export const HARNESS_VALUES = ['claude', 'codex', 'opencode', 'antigravity', 'pi']
 
@@ -77,7 +85,7 @@ export function generateClaudePluginJson (pluginPkgVersion, bundle) {
     author: { name: 'NodeSource' },
     homepage: 'https://nodesource.com',
     repository: 'https://github.com/NodeSource/nsolid-plugin',
-    license: 'MIT',
+    license: PLUGIN_LICENSE,
     skills: b.skills.map((skill) => `./skills/${skill.name}`),
     mcpServers: './.mcp.json',
   }
@@ -119,7 +127,7 @@ export function generateCodexPluginJson (pluginPkgVersion, bundle) {
     author: { name: 'NodeSource', url: 'https://nodesource.com' },
     homepage: 'https://nodesource.com',
     repository: 'https://github.com/NodeSource/nsolid-plugin',
-    license: 'MIT',
+    license: PLUGIN_LICENSE,
     keywords: ['nodesource', 'nsolid', 'nodejs', 'performance', 'security'],
     skills: './skills/',
     mcpServers: './.mcp.json',

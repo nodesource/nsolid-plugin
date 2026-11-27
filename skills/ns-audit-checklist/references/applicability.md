@@ -79,7 +79,9 @@ as "assumed applicable, unconfirmed".
 ## Regulatory scope comes from the ADR
 
 Don't ask for regulatory scope. Read it from the project's regulatory-scope ADR, found through
-`.nsolid/decisions.yaml` or by its `source`, `urn:sourcerer:profile:regulatory-scope`. It
+`.nsolid/decisions.yaml` or by its `source`, `urn:nodesource:profile:regulatory-scope`
+(or, in an ADR seeded by a pre-release build, a `source` ending in
+`:profile:regulatory-scope`). It
 goes into `profile.json`, not into the facts: in v1 it only changes how regulatory tags are
 shown. Without the ADR, every regulatory tag is undetermined, and the report offers
 `ns-decision-records` to record the scope.

@@ -1,13 +1,13 @@
 # Vendored files
 
 Vendored unmodified so the skill works offline in every harness. `adrctl.mjs` is copied
-by hand; `sourcerer-decision-pack.json` is synced from the pinned `@nodesource/checklist`
+by hand; `checklist-decision-pack.json` is synced from the pinned `@nodesource/checklist`
 package.
 
 | File | Source | Version |
 | --- | --- | --- |
 | `adrctl.mjs` | `plugins/adr/scripts/adrctl.mjs` in `nodesource/ai-adr` (built from its TypeScript sources by `npm run build`) | 0.3.0, commit `30c9d9f`, branch `main` |
-| `sourcerer-decision-pack.json` | `pack.json` in the pinned `@nodesource/checklist` package, a development build of the checklist module | the version `packages/core/package.json` pins |
+| `checklist-decision-pack.json` | `pack.json` in the pinned `@nodesource/checklist` package, a development build of the checklist module | the version `packages/core/package.json` pins |
 
 The pack is JSON-ADR v1, the interchange format of the adrs tool.
 `pnpm --dir packages/core run skills:sync` copies it from the pinned package into this
@@ -18,12 +18,13 @@ package: update the tarball as described in `packages/core/vendor/README.md`, ru
 
 ## License
 
-`sourcerer-decision-pack.json` is checklist content from the checklist module,
+`checklist-decision-pack.json` is the checklist module's decision pack,
 © NodeSource, licensed under
-[CC BY-ND 4.0](https://creativecommons.org/licenses/by-nd/4.0/legalcode.en).
-Anyone may use it, commercially too, and share it unchanged with credit to
-NodeSource. Nobody may publish a modified version. Adapting it for internal use
-is fine. The link above has the full license text.
+[CC BY 4.0](https://creativecommons.org/licenses/by/4.0/legalcode.en)
+(`CC-BY-4.0`). Anyone may use, share and adapt it, commercially too, with credit
+to NodeSource, so the ADRs imported from it may be edited freely. The rest of the
+checklist content, which `checklist.mjs` carries in the other skills, stays under
+CC BY-ND 4.0. The link above has the full license text.
 
 ## Refreshing adrctl.mjs
 

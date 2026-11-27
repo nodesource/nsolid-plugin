@@ -14,7 +14,7 @@
       "./skills"
     ]
   },
-  "license": "MIT AND CC-BY-ND-4.0",
+  "license": "MIT AND CC-BY-ND-4.0 AND CC-BY-4.0",
   "dependencies": {
     "nsolid-plugin": "workspace:*"
   },
