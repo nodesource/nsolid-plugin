@@ -17,12 +17,15 @@ This skill reads SBOMs through the N|Solid MCP server (`nsolid`) and a bundled s
 - An app's SBOM covers its connected processes together. For one process instead, find its `agentId` with `find_agents` (`app`).
 
 ### 3. Know What It Contains
-- N|Solid builds the SBOM from each process's own package inventory: CycloneDX 1.6, with every installed copy (`nsolid:path`), whether it was loaded (`nsolid:loaded`), the dependency graph, and the advisories each copy matches.
-- It has no license fields. If the user needs licenses, say so; `ns-audit-dependencies` covers the project's declared dependencies.
+- N|Solid builds the SBOM from each process's own package inventory: CycloneDX 1.6, with every installed copy (`nsolid:path`), whether it was loaded (`nsolid:loaded`), the dependency graph, the advisories each copy matches, and the VEX statement in force on an advisory (`analysis`) where the team made one.
+- Components carry `licenses` where NCM knows the package's license.
 
 ### 4. Summarize
-- Call `get_sbom` with the `app` (or `agentId`): how many packages and how many were loaded, the app's own dependencies, packages installed at several versions, and the advisories they match (malicious first, then by severity) with the fix.
-- For one package, `get_sbom` with `package` gives each installed copy, whether it was loaded, and why it is there.
+- Call `get_sbom` with the `app` (or `agentId`): how many packages and how many were loaded, the app's own dependencies, packages installed at several versions, and in `advisories` the open advisories they match (malicious first, then by severity) with the fix.
+- `notAffected` lists the advisories a VEX statement marks not affected, a false positive or fixed in place, each with its reason instead of the fix. Report them apart from the open ones, with their reason. They are not open: don't count them with the open ones or tell the user to upgrade for them.
+- An open advisory can carry a statement too: an accepted risk, or under investigation or needs review. Give it with the fix.
+- A statement on an advisory over several packages is labeled advisory-wide: the SBOM doesn't say which package's it is. `get_vulnerability` has each package's.
+- For one package, `get_sbom` with `package` gives each installed copy, whether it was loaded, its advisories (those marked not affected apart, the same way), and why it is there.
 
 ### 5. Save It
 - If the user asked to download or save the SBOM, run the bundled script (use the absolute path of the directory where you read this SKILL.md):
@@ -30,14 +33,15 @@ This skill reads SBOMs through the N|Solid MCP server (`nsolid`) and a bundled s
   node "<skill-dir>/fetch-nsolid-sbom.cjs" <appName> --html
   ```
   Add `--agent <agentId>` for one process.
-- It writes `.nsolid/sbom/<appName>_sbom.cdx.json` (the CycloneDX document) and, with `--html`, `.nsolid/sbom/<appName>_sbom.html`, a page that lists the advisories and every package. It prints a JSON summary with both paths: package, loaded and advisory counts, and advisories by severity.
+- It writes `.nsolid/sbom/<appName>_sbom.cdx.json` (the CycloneDX document) and, with `--html`, `.nsolid/sbom/<appName>_sbom.html`, a page that lists the open advisories with their fix, those marked not affected apart with their reason, and every package. It prints a JSON summary with both paths: the package and loaded counts, `openAdvisories` and `openBySeverity` (the open ones), and `notAffected` (those a VEX statement marks not affected, a false positive or fixed in place).
 - Default to `--html` (a human-readable compliance report alongside the document). Leave it out when the user only wants the machine-readable file.
 - **Never read the saved files into context**: the printed summary is all you need.
 
 ### 6. Provide Output
-- Give the user a high-level summary (total packages, how many were loaded, notable dependencies, advisories by severity) and the saved paths.
+- Give the user a high-level summary (total packages, how many were loaded, notable dependencies, open advisories by severity, and those marked not affected with their reason) and the saved paths.
 
 ## Guardrails
 - DO NOT hallucinate dependencies. Only report what is in N|Solid's SBOM or summary.
+- DO NOT report an advisory marked not affected, a false positive or fixed in place as open, or tell the user to fix it.
 - DO NOT stage the output in a temporary file or `/tmp`: the script writes straight to `.nsolid/sbom/`.
 - Save SBOMs only with the bundled `fetch-nsolid-sbom.cjs`, never by copying `get_sbom` output into a file.
