@@ -360,7 +360,7 @@ describe('MCP wrapper stable runtime', () => {
       // The previous release stored the alias-derived (dead) endpoint. It must
       // be replaced by the org-UUID route even though a value is present.
       writeFileSync(join(fixture.home, '.agents', '.nodesource-auth.json'), JSON.stringify({
-        serviceToken: token, organizationId: 'org-123', consoleUrl: 'https://homedepot-nucleus-stage-1.saas.nodesource.io', mcpUrl: 'https://homedepot-nucleus-stage-1.mcp.saas.nodesource.io/', expiresAt: '2099-01-01T00:00:00.000Z',
+        serviceToken: token, organizationId: 'org-123', consoleUrl: 'https://acme-stage.saas.nodesource.io', mcpUrl: 'https://acme-stage.mcp.saas.nodesource.io/', expiresAt: '2099-01-01T00:00:00.000Z',
       }))
 
       const result = spawnSync(process.execPath, [fixture.wrapperPath, 'nsolid-console', 'claude'], { env: wrapperEnvironment(fixture), encoding: 'utf8' })
@@ -373,7 +373,7 @@ describe('MCP wrapper stable runtime', () => {
       const fixture = createWrapperFixture(wrapper)
       seedRuntime(fixture.home)
       writeFileSync(join(fixture.home, '.agents', '.nodesource-auth.json'), JSON.stringify({
-        serviceToken: token, organizationId: 'org-123', consoleUrl: 'https://homedepot-nucleus-stage-1.saas.nodesource.io', mcpUrl: 'https://relay.example.com/mcp', expiresAt: '2099-01-01T00:00:00.000Z',
+        serviceToken: token, organizationId: 'org-123', consoleUrl: 'https://acme-stage.saas.nodesource.io', mcpUrl: 'https://relay.example.com/mcp', expiresAt: '2099-01-01T00:00:00.000Z',
       }))
 
       const result = spawnSync(process.execPath, [fixture.wrapperPath, 'nsolid-console', 'claude'], { env: wrapperEnvironment(fixture), encoding: 'utf8' })

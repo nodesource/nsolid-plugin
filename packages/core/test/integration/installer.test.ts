@@ -731,9 +731,9 @@ describe('install()', () => {
     const bundlePath = writeBundle(bundle)
     const skillsSource = createSkillSource('ns-test-skill')
     seedCredentials({
-      organizationId: '602b4703-8a7c-405a-ac1e-70bc98c3a915',
-      consoleUrl: 'https://homedepot-nucleus-stage-1.saas.nodesource.io',
-      mcpUrl: 'https://homedepot-nucleus-stage-1.mcp.saas.nodesource.io/',
+      organizationId: '3f2a9c1e-7b4d-4e8a-9c2f-5d6e7f8a9b0c',
+      consoleUrl: 'https://acme-stage.saas.nodesource.io',
+      mcpUrl: 'https://acme-stage.mcp.saas.nodesource.io/',
     })
 
     const result = await install({ harness: 'claude', bundlePath, skillsSource })
@@ -743,7 +743,7 @@ describe('install()', () => {
     assert.ok(claudeConfig?.mcpServers && typeof claudeConfig.mcpServers === 'object')
     const servers = claudeConfig.mcpServers as Record<string, { type?: string; url?: string }>
     assert.strictEqual(servers['nsolid-console'].type, 'http')
-    assert.strictEqual(servers['nsolid-console'].url, 'https://602b4703-8a7c-405a-ac1e-70bc98c3a915.mcp.saas.nodesource.io/')
+    assert.strictEqual(servers['nsolid-console'].url, 'https://3f2a9c1e-7b4d-4e8a-9c2f-5d6e7f8a9b0c.mcp.saas.nodesource.io/')
   })
 
   it('writes MCP config for Pi', async () => {
