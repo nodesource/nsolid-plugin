@@ -386,6 +386,7 @@ export async function install (options: InstallOptions): Promise<InstallResult> 
         logger,
       })
       result.mcpServersConfigured = mcpServers.map((s) => s.name)
+      if (options.harness === 'pi') await warnPiOAuthHeaders(adapter, mcpServers, progress, logger)
       const targetConfigPath = mcpConfigPath ?? adapter.getMcpConfigPath() ?? 'MCP config'
       progress.step('Merging MCP servers', `${result.mcpServersConfigured.join(', ')} into ${targetConfigPath}\n(backup saved)`)
       logger.info('install.mcp.done', { harness: options.harness, servers: result.mcpServersConfigured })
@@ -430,6 +431,40 @@ export async function install (options: InstallOptions): Promise<InstallResult> 
   }
   logger.info('install.finish', { success: result.success, errors: result.errors.length })
   return result
+}
+
+/**
+ * pi-mcp-adapter detects OAuth only for an entry without headers: headers of
+ * the person's own, kept on an OAuth entry, turn that detection off. They are
+ * not removed (they may be needed); the person is told how to choose. Header
+ * names only, never values.
+ */
+async function warnPiOAuthHeaders (
+  adapter: ReturnType<typeof getAdapter>,
+  servers: McpServerRef[],
+  progress: ProgressReporter,
+  logger: Logger
+): Promise<void> {
+  const oauthNames = servers.filter((s) => s.oauth).map((s) => s.name)
+  if (oauthNames.length === 0) return
+  let written: Awaited<ReturnType<typeof adapter.readMcpConfig>>
+  try {
+    written = await adapter.readMcpConfig()
+  } catch (err) {
+    logger.warn('install.pi.oauthHeaders.unreadable', { message: (err as Error).message })
+    return
+  }
+  for (const name of oauthNames) {
+    const headers = written.mcpServers[name]?.headers
+    const names = headers && typeof headers === 'object' ? Object.keys(headers) : []
+    if (names.length === 0) continue
+    progress.warn(
+      `Pi will not sign in to ${name} with OAuth`,
+      `its entry in ${adapter.getMcpConfigPath() ?? 'the Pi MCP config'} keeps headers of your own (${names.join(', ')}), which turn pi-mcp-adapter's OAuth detection off. ` +
+      `Remove them, or add "${name}": { "auth": "oauth" } under "mcpServers" in ~/.pi/agent/mcp-adapter.json; then run /mcp-auth ${name} in Pi.`
+    )
+    logger.warn('install.pi.oauthHeaders', { server: name, headers: names })
+  }
 }
 
 /**

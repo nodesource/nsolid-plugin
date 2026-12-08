@@ -168,42 +168,81 @@ describe('direct install of the N|Solid MCP server: MCP auth mode', () => {
     })
   }
 
-  it('Pi: OAuth keeps the adapter\'s OAuth detection on and drops a stale "auth": false', async () => {
+  // ~/.pi/agent/mcp.json is Pi's own format on Pi 0.99+: pi-mcp-adapter skips
+  // an entry whose "auth" is not a provider object, so none is written.
+  const capture = () => {
+    const warnings: string[] = []
+    const progress: ProgressReporter = { header: () => {}, step: () => {}, done: () => {}, warn: (label, detail) => { warnings.push(`${label}: ${detail ?? ''}`) } }
+    return { warnings, progress }
+  }
+
+  it('Pi: OAuth writes no "auth" and no headers, so pi-mcp-adapter detects OAuth; no warning', async () => {
+    writeSettings({ mcpUrl: 'https://nsolid.example.test/mcp', token: 'synthetic-token', mcpAuth: 'oauth' })
+    const { warnings, progress } = capture()
+    const result = await runInstall('pi', { progress })
+    assert.strictEqual(result.success, true, result.errors.join('\n'))
+    const entries = servers(piConfig())
+    assert.deepStrictEqual(entries.nsolid, { url: 'https://nsolid.example.test/mcp', headers: {} })
+    assert.deepStrictEqual(entries.other, { url: 'https://other.example.test/mcp', headers: { 'X-Other': 'literal' } })
+    assert.deepStrictEqual(warnings, [])
+  })
+
+  it('Pi: OAuth drops a legacy "auth": false and the stale token, keeps a custom header, and says it turns OAuth detection off', async () => {
     mkdirSync(join(tmpDir, '.pi', 'agent'), { recursive: true })
     writeFileSync(piConfig(), JSON.stringify({
       mcpServers: { nsolid: { url: 'https://nsolid.example.test/mcp', auth: false, headers: { Authorization: 'Bearer stale-token', 'X-Custom': 'keep-me' } } },
     }))
     writeSettings({ mcpUrl: 'https://nsolid.example.test/mcp', token: 'synthetic-token', mcpAuth: 'oauth' })
-    const result = await runInstall('pi')
+    const { warnings, progress } = capture()
+    const result = await runInstall('pi', { progress })
     assert.strictEqual(result.success, true, result.errors.join('\n'))
     const entries = servers(piConfig())
-    assert.ok(!('auth' in entries.nsolid), JSON.stringify(entries.nsolid))
-    assert.deepStrictEqual(entries.nsolid.headers, { 'X-Custom': 'keep-me' })
-    // Token-header servers keep the detection off, as before.
-    assert.strictEqual(entries.other.auth, false)
+    assert.deepStrictEqual(entries.nsolid, { url: 'https://nsolid.example.test/mcp', headers: { 'X-Custom': 'keep-me' } })
+    assert.strictEqual(warnings.length, 1, warnings.join('\n'))
+    assert.match(warnings[0]!, /Pi will not sign in to nsolid with OAuth: .*keeps headers of your own \(X-Custom\).*"nsolid": \{ "auth": "oauth" \}.*mcp-adapter\.json.*\/mcp-auth nsolid/)
+    assert.ok(!warnings[0]!.includes('keep-me') && !warnings[0]!.includes('synthetic-token'), 'header values are never shown')
 
-    // Removing another server does not put "auth": false back on the OAuth entry.
+    // Removing another server leaves the entry as it is.
     const { removeMcpConfig } = await import('../../src/mcp/mcp-config-writer.js')
     await removeMcpConfig('pi', ['other'])
     const after = servers(piConfig())
     assert.strictEqual(after.other, undefined)
-    assert.ok(!('auth' in after.nsolid), JSON.stringify(after.nsolid))
+    assert.deepStrictEqual(after.nsolid, { url: 'https://nsolid.example.test/mcp', headers: { 'X-Custom': 'keep-me' } })
   })
 
-  it('Pi: token mode keeps "auth": false and sends the token', async () => {
+  it('Pi: token mode sends the token in a header and writes no "auth"', async () => {
     writeSettings({ mcpUrl: 'https://nsolid.example.test/mcp', token: 'synthetic-token', mcpAuth: 'token' })
-    assert.strictEqual((await runInstall('pi')).success, true)
-    const nsolid = servers(piConfig()).nsolid
-    assert.strictEqual(nsolid.auth, false)
-    assert.deepStrictEqual(nsolid.headers, { Authorization: 'Bearer synthetic-token' })
+    const { warnings, progress } = capture()
+    assert.strictEqual((await runInstall('pi', { progress })).success, true)
+    assert.deepStrictEqual(servers(piConfig()).nsolid, { url: 'https://nsolid.example.test/mcp', headers: { Authorization: 'Bearer synthetic-token' } })
+    assert.deepStrictEqual(warnings, [])
   })
 
-  it('Pi: a user\'s own "auth" value on an OAuth entry is kept', async () => {
+  it('Pi: a config written by earlier versions ("auth": false on token servers) is repaired on reinstall; other entries untouched', async () => {
     mkdirSync(join(tmpDir, '.pi', 'agent'), { recursive: true })
-    writeFileSync(piConfig(), JSON.stringify({ mcpServers: { nsolid: { url: 'https://nsolid.example.test/mcp', auth: 'oauth', headers: {} } } }))
+    const mine = { url: 'https://mine.example.test/mcp', auth: false, headers: { 'X-Mine': 'mine' } }
+    writeFileSync(piConfig(), JSON.stringify({
+      mcpServers: {
+        nsolid: { url: 'https://nsolid.example.test/mcp', auth: false, headers: { Authorization: 'Bearer old-token' } },
+        other: { url: 'https://other.example.test/mcp', auth: false, headers: { 'X-Other': 'literal' } },
+        mine,
+      },
+    }))
+    // Legacy settings: a token and no mcpAuth.
+    writeSettings({ mcpUrl: 'https://nsolid.example.test/mcp', token: 'synthetic-token' })
+    assert.strictEqual((await runInstall('pi')).success, true)
+    const entries = servers(piConfig())
+    assert.deepStrictEqual(entries.nsolid, { url: 'https://nsolid.example.test/mcp', headers: { Authorization: 'Bearer synthetic-token' } })
+    assert.deepStrictEqual(entries.other, { url: 'https://other.example.test/mcp', headers: { 'X-Other': 'literal' } })
+    assert.deepStrictEqual(entries.mine, mine, 'not this plugin\'s entry')
+  })
+
+  it('Pi: a person\'s own non-false "auth" on the entry is left as it is', async () => {
+    mkdirSync(join(tmpDir, '.pi', 'agent'), { recursive: true })
+    writeFileSync(piConfig(), JSON.stringify({ mcpServers: { nsolid: { url: 'https://nsolid.example.test/mcp', auth: { provider: 'synthetic' }, headers: {} } } }))
     writeSettings({ mcpUrl: 'https://nsolid.example.test/mcp', mcpAuth: 'oauth' })
     assert.strictEqual((await runInstall('pi')).success, true)
-    assert.strictEqual(servers(piConfig()).nsolid.auth, 'oauth')
+    assert.deepStrictEqual(servers(piConfig()).nsolid.auth, { provider: 'synthetic' })
   })
 
   it('Codex (TOML): OAuth removes a stale Authorization and keeps custom headers', async () => {
@@ -232,7 +271,7 @@ describe('direct install of the N|Solid MCP server: reinstalls, tracking and hin
   const trackingFile = () => join(tmpDir, '.agents', '.nodesource-installed.json')
   const tracked = () => (JSON.parse(readFileSync(trackingFile(), 'utf8')) as { mcpServers: Array<{ name: string, harness: string }> }).mcpServers.map((m) => `${m.harness}:${m.name}`)
 
-  it('Pi: a reinstall that leaves N|Solid out does not put "auth": false on its OAuth entry, nor on entries it does not manage', async () => {
+  it('Pi: a reinstall that leaves N|Solid out leaves its OAuth entry, and entries it does not manage, as they were', async () => {
     mkdirSync(join(tmpDir, '.pi', 'agent'), { recursive: true })
     writeFileSync(piConfig(), JSON.stringify({ mcpServers: { mine: { url: 'https://mine.example.test/mcp', headers: {} } } }))
     writeSettings({ mcpUrl: 'https://nsolid.example.test/mcp', token: 'synthetic-token', mcpAuth: 'oauth' })
@@ -246,8 +285,8 @@ describe('direct install of the N|Solid MCP server: reinstalls, tracking and hin
     assert.deepStrictEqual(skipped.mcpServersConfigured, ['other'])
     let entries = servers(piConfig())
     assert.ok(!('auth' in entries.nsolid), JSON.stringify(entries.nsolid))
-    assert.strictEqual(entries.other.auth, false)
-    assert.ok(!('auth' in entries.mine), 'a server the install does not manage is left as it was')
+    assert.ok(!('auth' in entries.other), JSON.stringify(entries.other))
+    assert.deepStrictEqual(entries.mine, { url: 'https://mine.example.test/mcp', headers: {} }, 'a server the install does not manage is left as it was')
 
     // Settings invalid: same, and the error says why.
     writeSettings({ mcpUrl: 'https://nsolid.example.test/mcp', token: 'synthetic-token', mcpAuth: null })
@@ -264,7 +303,7 @@ describe('direct install of the N|Solid MCP server: reinstalls, tracking and hin
     assert.ok(!('auth' in servers(piConfig()).nsolid))
   })
 
-  it('Pi: token → oauth → token switches header and "auth" each time, keeping custom headers', async () => {
+  it('Pi: token → oauth → token switches the header each time, never writes "auth", keeps custom headers', async () => {
     mkdirSync(join(tmpDir, '.pi', 'agent'), { recursive: true })
     writeFileSync(piConfig(), JSON.stringify({ mcpServers: { nsolid: { url: 'https://nsolid.example.test/mcp', headers: { 'X-Custom': 'keep-me' } } } }))
     const step = async (mcpAuth: string) => {
@@ -274,14 +313,11 @@ describe('direct install of the N|Solid MCP server: reinstalls, tracking and hin
       return servers(piConfig()).nsolid
     }
     let nsolid = await step('token')
-    assert.strictEqual(nsolid.auth, false)
-    assert.deepStrictEqual(nsolid.headers, { 'X-Custom': 'keep-me', Authorization: 'Bearer synthetic-token' })
+    assert.deepStrictEqual(nsolid, { url: 'https://nsolid.example.test/mcp', headers: { 'X-Custom': 'keep-me', Authorization: 'Bearer synthetic-token' } })
     nsolid = await step('oauth')
-    assert.ok(!('auth' in nsolid), JSON.stringify(nsolid))
-    assert.deepStrictEqual(nsolid.headers, { 'X-Custom': 'keep-me' })
+    assert.deepStrictEqual(nsolid, { url: 'https://nsolid.example.test/mcp', headers: { 'X-Custom': 'keep-me' } })
     nsolid = await step('token')
-    assert.strictEqual(nsolid.auth, false)
-    assert.deepStrictEqual(nsolid.headers, { 'X-Custom': 'keep-me', Authorization: 'Bearer synthetic-token' })
+    assert.deepStrictEqual(nsolid, { url: 'https://nsolid.example.test/mcp', headers: { 'X-Custom': 'keep-me', Authorization: 'Bearer synthetic-token' } })
   })
 
   it('tracks only the servers it configured: uninstall keeps a person\'s own "nsolid" entry when the settings were invalid', async () => {

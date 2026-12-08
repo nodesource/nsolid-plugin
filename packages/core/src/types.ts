@@ -43,8 +43,8 @@ export interface McpServerRef {
   removeHeaders?: string[];
   /**
    * Installer-internal, never read from a bundle: the harness's MCP client
-   * should sign in with OAuth (no token header). Pi entries then keep the
-   * adapter's OAuth auto-detection instead of `"auth": false`.
+   * should sign in with OAuth (no token header). The installer warns when an
+   * entry kept headers of its own that turn the client's OAuth detection off.
    */
   oauth?: boolean;
 }

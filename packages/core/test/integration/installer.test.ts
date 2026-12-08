@@ -542,7 +542,8 @@ describe('install()', () => {
     const piConfig = readJsonFile<Record<string, unknown>>(join(tmpDir, '.pi', 'agent', 'mcp.json'))
     const piServer = (piConfig?.mcpServers as Record<string, { auth?: boolean }> | undefined)?.['ns-test-mcp']
     assert.ok(piServer)
-    assert.strictEqual(piServer.auth, false)
+    // Pi 0.99+ skips an entry whose auth is not a provider object: none is written.
+    assert.ok(!('auth' in piServer), JSON.stringify(piServer))
   })
 
   it('setup installs the MCP bridge runtime on first run and is offline-safe afterwards', async () => {
@@ -767,7 +768,8 @@ describe('install()', () => {
     assert.ok(piConfig.mcpServers && typeof piConfig.mcpServers === 'object')
     const piServer = (piConfig.mcpServers as Record<string, { auth?: boolean }>)['ns-test-mcp']
     assert.ok(piServer)
-    assert.strictEqual(piServer.auth, false)
+    // Pi 0.99+ skips an entry whose auth is not a provider object: none is written.
+    assert.ok(!('auth' in piServer), JSON.stringify(piServer))
   })
 
   it('skips MCP config when credentials are missing and bundle has auth', async () => {

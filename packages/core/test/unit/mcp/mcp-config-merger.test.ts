@@ -135,7 +135,8 @@ describe('mergeMcpConfig', () => {
       },
     }
     const result = mergeMcpConfig(existing, [{ name: 'nsolid', url: 'https://n.test', headers: {}, removeHeaders: ['Authorization'], oauth: true }])
-    assert.deepStrictEqual(result.mcpServers.nsolid, { url: 'https://n.test', headers: { 'X-Custom': 'keep' } })
+    // The merge is harness-neutral: other fields, auth included, are kept (the Pi writer handles Pi's).
+    assert.deepStrictEqual(result.mcpServers.nsolid, { url: 'https://n.test', auth: false, headers: { 'X-Custom': 'keep' } })
     assert.deepStrictEqual(result.mcpServers.other, existing.mcpServers.other)
     assert.deepStrictEqual(existing.mcpServers.nsolid.headers, { Authorization: 'Bearer stale', AUTHORIZATION: 'Bearer stale2', 'X-Custom': 'keep' }, 'input not mutated')
   })

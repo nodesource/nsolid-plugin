@@ -247,7 +247,7 @@ describe('writeMcpConfig', () => {
     assert.strictEqual(servers['ns-benchmark'].url, 'https://benchmark.mcp.saas.nodesource.io/mcp')
   })
 
-  it('writes Pi MCP servers with adapter OAuth auto-detection disabled', async () => {
+  it('writes Pi MCP servers without "auth" (Pi 0.99+ skips "auth": false), headers carrying the token', async () => {
     const { writeMcpConfig } = await import('../../../src/mcp/mcp-config-writer.js')
     const { resolveHome } = await import('../../../src/utils/path.js')
 
@@ -255,8 +255,36 @@ describe('writeMcpConfig', () => {
 
     const configPath = resolveHome('~/.pi/agent/mcp.json')
     const content = JSON.parse(readFileSync(configPath, 'utf-8'))
-    assert.strictEqual(content.mcpServers['ns-benchmark'].auth, false)
+    assert.ok(!('auth' in content.mcpServers['ns-benchmark']))
     assert.deepStrictEqual(content.mcpServers['ns-benchmark'].headers, serverA.headers)
+  })
+
+  it('drops a legacy "auth": false from the Pi servers it writes, and leaves every other entry and value alone', async () => {
+    const { writeMcpConfig, removeMcpConfig } = await import('../../../src/mcp/mcp-config-writer.js')
+    const { resolveHome } = await import('../../../src/utils/path.js')
+    const { mkdirSync } = await import('node:fs')
+    const { dirname } = await import('node:path')
+    const configPath = resolveHome('~/.pi/agent/mcp.json')
+    mkdirSync(dirname(configPath), { recursive: true })
+    writeFileSync(configPath, JSON.stringify({
+      mcpServers: {
+        'ns-benchmark': { url: 'https://old.example.test/mcp', auth: false, headers: { 'X-Nsolid-Service-Token': 'old', 'X-Custom': 'keep' }, timeout: 30 },
+        mine: { url: 'https://mine.example.test/mcp', auth: false, headers: {} },
+        provider: { url: 'https://p.example.test/mcp', auth: { provider: 'synthetic' } },
+      },
+    }))
+
+    await writeMcpConfig('pi', [serverA])
+    let servers = JSON.parse(readFileSync(configPath, 'utf-8')).mcpServers
+    assert.deepStrictEqual(servers['ns-benchmark'], { url: serverA.url, headers: { 'X-Custom': 'keep', ...serverA.headers }, timeout: 30 })
+    assert.strictEqual(servers.mine.auth, false, 'not this plugin\'s entry')
+    assert.deepStrictEqual(servers.provider.auth, { provider: 'synthetic' })
+
+    await removeMcpConfig('pi', ['ns-benchmark'])
+    servers = JSON.parse(readFileSync(configPath, 'utf-8')).mcpServers
+    assert.strictEqual(servers['ns-benchmark'], undefined)
+    assert.strictEqual(servers.mine.auth, false)
+    assert.deepStrictEqual(servers.provider.auth, { provider: 'synthetic' })
   })
 
   it('expands variables when provided', async () => {

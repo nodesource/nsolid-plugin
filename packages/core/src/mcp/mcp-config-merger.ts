@@ -22,15 +22,11 @@ export function mergeMcpConfig (
 
   for (const server of newServers) {
     const existingServer = merged[server.name]
-    const entry: McpServerConfig = {
+    merged[server.name] = {
       ...existingServer,
       url: server.url,
       headers: mergeHeaders(existingServer?.headers, server.headers, server.removeHeaders),
     }
-    // Pi: `"auth": false` turns the adapter's OAuth detection off, which an
-    // OAuth server needs. Only that value is dropped; any other is the user's.
-    if (server.oauth && entry.auth === false) delete entry.auth
-    merged[server.name] = entry
   }
 
   return { mcpServers: merged }
