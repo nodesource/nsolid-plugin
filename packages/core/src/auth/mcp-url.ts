@@ -6,8 +6,8 @@ import type { Credentials } from '../types.js'
  * The MCP ingress route is always provisioned under the org's UUID
  * (accounts-api's console creation builds it as `${orgId}.mcp.<suffix>`),
  * never under a display alias a console may also be reachable at
- * (e.g. `homedepot-nucleus-stage-1.saas.nodesource.io` for org
- * `602b4703-...`). Reusing consoleUrl's hostname label verbatim breaks for
+ * (e.g. `acme-stage.saas.nodesource.io` for org
+ * `3f2a9c1e-...`). Reusing consoleUrl's hostname label verbatim breaks for
  * aliased consoles — the alias's `.mcp.` subdomain was never registered as a
  * route and returns a generic 404, not the real MCP service. So only the
  * environment suffix (`saas.nodesource.io`, `staging.saas.nodesource.io`,
