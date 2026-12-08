@@ -38,23 +38,30 @@ export function nsolidSettingsPath (): string {
 }
 
 /**
- * The MCP auth mode, or an error message. The environment wins over the file;
- * an empty NSOLID_MCP_AUTH counts as unset, like the other N|Solid variables.
+ * The MCP auth mode, or an error message.
+ *
+ * - NSOLID_MCP_AUTH wins when set. An empty variable counts as unset, like the
+ *   other N|Solid variables; anything else (whitespace included) must be valid.
+ * - Otherwise a `mcpAuth` property in the file decides, whatever its value:
+ *   `null`, `""` or a non-string is invalid, not "unset".
+ * - Only when neither is present does the legacy behavior hold: the token when
+ *   there is one, OAuth otherwise.
+ *
  * Invalid values fail closed instead of falling back: guessing could send a
  * token to a server that should never see it, or drop one it needs. The
  * invalid value itself is not echoed, in case a token was pasted there.
+ * scripts/plugin-generators.mjs (the MCP wrapper) applies the same rules.
  */
 export function resolveNsolidMcpAuth (
-  envValue: unknown,
-  fileValue: unknown,
+  envValue: string | undefined,
+  file: Record<string, unknown>,
   token: string | undefined
 ): { mcpAuth: NsolidMcpAuth } | { error: string } {
-  const fromEnv = typeof envValue === 'string' && envValue.trim() !== ''
+  const fromEnv = typeof envValue === 'string' && envValue !== ''
+  const fromFile = !fromEnv && Object.hasOwn(file, 'mcpAuth')
+  if (!fromEnv && !fromFile) return { mcpAuth: token ? 'token' : 'oauth' }
   const source = fromEnv ? 'NSOLID_MCP_AUTH' : '"mcpAuth"'
-  const raw = fromEnv ? envValue : fileValue
-  if (raw === undefined || raw === null || (!fromEnv && raw === '')) {
-    return { mcpAuth: token ? 'token' : 'oauth' }
-  }
+  const raw = fromEnv ? envValue : file.mcpAuth
   const normalized = typeof raw === 'string' ? raw.trim().toLowerCase() : undefined
   if (normalized !== 'oauth' && normalized !== 'token') {
     return { error: `${source} must be "oauth" or "token"` }
@@ -66,9 +73,13 @@ export function resolveNsolidMcpAuth (
 }
 
 /**
- * The settings, or null when N|Solid has no MCP URL (or the file is unreadable).
- * Throws NsolidSettingsError when the MCP URL is set but the MCP auth mode is
- * invalid, so the caller can say why instead of silently skipping the server.
+ * The settings, or null when N|Solid has no MCP URL.
+ *
+ * Throws NsolidSettingsError when the settings cannot be trusted: the file
+ * exists but is not valid JSON or not a JSON object, or the MCP auth mode is
+ * invalid. A broken file is an error even when the environment sets
+ * everything: it may hold the `mcpAuth` the person meant, and the skills'
+ * scripts reject it too. The message never includes the file's content.
  */
 export function readNsolidSettings (
   env: NodeJS.ProcessEnv = process.env,
@@ -76,19 +87,28 @@ export function readNsolidSettings (
 ): NsolidSettings | null {
   let file: Record<string, unknown> = {}
   if (existsSync(settingsPath)) {
+    let parsed: unknown
     try {
-      const parsed: unknown = JSON.parse(readFileSync(settingsPath, 'utf8'))
-      if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return null
-      file = parsed as Record<string, unknown>
+      parsed = JSON.parse(readFileSync(settingsPath, 'utf8'))
     } catch {
-      return null
+      // The parser's message quotes the input, which may hold a token.
+      throw new NsolidSettingsError(`${settingsPath} is not valid JSON`)
     }
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+      throw new NsolidSettingsError(`${settingsPath} must be a JSON object`)
+    }
+    file = parsed as Record<string, unknown>
   }
   const mcpUrl = env.NSOLID_MCP_URL || file.mcpUrl
   const rawToken = env.NSOLID_API_TOKEN || file.token
   if (typeof mcpUrl !== 'string' || !mcpUrl) return null
   const token = typeof rawToken === 'string' && rawToken ? rawToken : undefined
-  const auth = resolveNsolidMcpAuth(env.NSOLID_MCP_AUTH, file.mcpAuth, token)
+  const auth = resolveNsolidMcpAuth(env.NSOLID_MCP_AUTH, file, token)
   if ('error' in auth) throw new NsolidSettingsError(auth.error)
   return { mcpUrl, token, mcpAuth: auth.mcpAuth }
+}
+
+/** What to do when N|Solid's MCP server is left out for lack of settings. */
+export function nsolidSetupHint (): string {
+  return `set NSOLID_MCP_URL and either NSOLID_MCP_AUTH=oauth (a server that signs people in) or NSOLID_API_TOKEN, or write ${nsolidSettingsPath()} with "mcpUrl" and "mcpAuth" or "token"`
 }

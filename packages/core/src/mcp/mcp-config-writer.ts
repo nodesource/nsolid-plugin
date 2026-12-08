@@ -348,14 +348,14 @@ function backupMcpConfig (
 }
 
 interface HarnessWriteOptions {
-  /** Pi entries that sign in with OAuth: no `"auth": false` default. */
-  oauthServers?: ReadonlySet<string>
   /**
-   * Pi: leave entries without `auth` as they are instead of defaulting it.
-   * Removing servers must not rewrite the ones that stay (an OAuth entry
-   * would otherwise get `"auth": false` back).
+   * Pi: the entries that get `"auth": false` when they have no `auth` yet.
+   * Unset: every remote entry (a whole config handed over by an adapter).
+   * The install passes only the token-header servers it writes, so it never
+   * changes an entry it does not manage, nor an N|Solid entry left on OAuth
+   * (skipped, or written by an earlier install). Removal passes none.
    */
-  keepMissingAuth?: boolean
+  defaultAuthFor?: ReadonlySet<string>
 }
 
 function applyHarnessWriteFormat (
@@ -401,10 +401,10 @@ function applyHarnessWriteFormat (
       if (typeof srv.url === 'string' && srv.url.length > 0 && srv.command === undefined) {
         // `"auth": false` stops pi-mcp-adapter's OAuth auto-detection so the
         // header token is used; an OAuth server needs that detection on.
-        const keepAuthAsIs = options.oauthServers?.has(name) === true || (options.keepMissingAuth === true && srv.auth === undefined)
+        const defaultAuth = options.defaultAuthFor === undefined || options.defaultAuthFor.has(name)
         servers[name] = {
           ...srv,
-          ...(keepAuthAsIs ? {} : { auth: srv.auth ?? false }),
+          ...(defaultAuth ? { auth: srv.auth ?? false } : {}),
           headers: srv.headers ?? {},
         }
       } else {
@@ -456,10 +456,10 @@ export async function writeMcpConfig (
   const existing = readExistingConfig(resolvedPath, format, jsonMcpKey)
   const merged = mergeMcpConfig(existing, resolvedServers)
 
-  const oauthServers = new Set(resolvedServers.filter((s) => s.oauth).map((s) => s.name))
+  const defaultAuthFor = new Set(resolvedServers.filter((s) => !s.oauth).map((s) => s.name))
 
   backupMcpConfig(harness, resolvedPath, options?.logger)
-  writeConfigFile(resolvedPath, format, applyHarnessWriteFormat(harness, merged, { oauthServers }), jsonMcpKey)
+  writeConfigFile(resolvedPath, format, applyHarnessWriteFormat(harness, merged, { defaultAuthFor }), jsonMcpKey)
   options?.logger?.info('mcp.config.write', { harness, configPath: resolvedPath })
 }
 
@@ -493,6 +493,6 @@ export async function removeMcpConfig (
   const result = removeMcpServers(existing, serverNames)
 
   backupMcpConfig(harness, resolvedPath, options?.logger)
-  writeConfigFile(resolvedPath, format, applyHarnessWriteFormat(harness, result, { keepMissingAuth: true }), jsonMcpKey)
+  writeConfigFile(resolvedPath, format, applyHarnessWriteFormat(harness, result, { defaultAuthFor: new Set() }), jsonMcpKey)
   options?.logger?.info('mcp.config.remove', { harness, configPath: resolvedPath, serverNames })
 }

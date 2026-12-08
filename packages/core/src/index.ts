@@ -22,7 +22,7 @@ import { PLUGIN_OWNED_HARNESSES, NATIVE_PLUGIN_HARNESSES } from './types.js'
 import { validateBundle } from './validate.js'
 import { ensureAuthenticated, loadCredentials, isExpired, removeCredentials } from './auth/index.js'
 import { resolveMcpUrl } from './auth/mcp-url.js'
-import { readNsolidSettings, nsolidSettingsPath, NsolidSettingsError } from './auth/nsolid-settings.js'
+import { readNsolidSettings, nsolidSetupHint, NsolidSettingsError } from './auth/nsolid-settings.js'
 import { installSkills, installSkillsToDirectory, uninstallSkills, SkillCopyError } from './skills/skill-copier.js'
 import { linkSkillsToHarness, unlinkSkillsFromHarness } from './skills/skill-linker.js'
 import {
@@ -352,8 +352,9 @@ export async function install (options: InstallOptions): Promise<InstallResult> 
   try {
     nsolid = readNsolidSettings()
   } catch (err) {
-    // An invalid NSOLID_MCP_AUTH / "mcpAuth": leave the server (and any entry
-    // already configured) alone rather than guess how it authenticates.
+    // Settings that cannot be trusted (a broken file, an invalid
+    // NSOLID_MCP_AUTH / "mcpAuth"): leave the server, and any entry already
+    // configured, alone rather than guess how it authenticates.
     if (!(err instanceof NsolidSettingsError)) throw err
     nsolidInvalid = true
     if (bundle.mcpServers.some((s) => s.credentials === 'nsolid')) {
@@ -372,6 +373,12 @@ export async function install (options: InstallOptions): Promise<InstallResult> 
 
   const mcpConfigPath = adapter.getMcpConfigPath()
 
+  // Said whenever the server is left out for lack of settings, including when
+  // it is the only server (nothing else to write).
+  if (adapter.supportsMcp() && canConfigureMcp && skippedNsolid.length > 0) {
+    progress.step('N|Solid MCP', `skipped ${skippedNsolid.map((s) => s.name).join(', ')} — ${nsolidSetupHint()}`)
+  }
+
   if (adapter.supportsMcp() && mcpServers.length > 0 && canConfigureMcp) {
     try {
       await writeMcpConfig(options.harness, mcpServers, variables, {
@@ -379,9 +386,6 @@ export async function install (options: InstallOptions): Promise<InstallResult> 
         logger,
       })
       result.mcpServersConfigured = mcpServers.map((s) => s.name)
-      if (skippedNsolid.length > 0) {
-        progress.step('N|Solid MCP', `skipped ${skippedNsolid.map((s) => s.name).join(', ')} — set NSOLID_MCP_URL (and NSOLID_API_TOKEN, unless the server signs people in with OAuth), or write ${nsolidSettingsPath()}`)
-      }
       const targetConfigPath = mcpConfigPath ?? adapter.getMcpConfigPath() ?? 'MCP config'
       progress.step('Merging MCP servers', `${result.mcpServersConfigured.join(', ')} into ${targetConfigPath}\n(backup saved)`)
       logger.info('install.mcp.done', { harness: options.harness, servers: result.mcpServersConfigured })
@@ -391,7 +395,7 @@ export async function install (options: InstallOptions): Promise<InstallResult> 
     }
   } else if (adapter.supportsMcp() && bundle.mcpServers.length > 0 && !canConfigureMcp) {
     progress.step('MCP servers', `skipped — run nsolid-plugin setup --harness ${options.harness} first`)
-  } else if (bundle.mcpServers.length > 0) {
+  } else if (!adapter.supportsMcp() && bundle.mcpServers.length > 0) {
     result.errors.push(
       `Bundle defines ${bundle.mcpServers.length} MCP server(s) but harness "${options.harness}" does not support MCP — they were not installed`
     )
@@ -403,7 +407,9 @@ export async function install (options: InstallOptions): Promise<InstallResult> 
     }
 
     if (mcpConfigPath && result.mcpServersConfigured.length > 0) {
-      const mcpEntries = bundle.mcpServers.map((s) => ({ name: s.name, configPath: mcpConfigPath }))
+      // Only what this install wrote: a server left out (N|Solid without valid
+      // settings) may be someone's own entry, which uninstall must not remove.
+      const mcpEntries = result.mcpServersConfigured.map((name) => ({ name, configPath: mcpConfigPath }))
       await addTrackedMcps(mcpEntries, options.harness, logger)
     }
   } catch (err) {

@@ -36,15 +36,15 @@ afterEach(() => {
   }
 })
 
-function writeBundle (): string {
+const NSOLID_SERVER = { name: 'nsolid', url: '${NSOLID_MCP_URL}', headers: { Authorization: 'Bearer ${NSOLID_API_TOKEN}' }, credentials: 'nsolid' as const }
+const OTHER_SERVER = { name: 'other', url: 'https://other.example.test/mcp', headers: { 'X-Other': 'literal' } }
+
+function writeBundle (mcpServers: BundleDescriptor['mcpServers'] = [NSOLID_SERVER, OTHER_SERVER]): string {
   const bundle: BundleDescriptor = {
     name: 'test-bundle',
     version: '1.0.0',
     skills: [{ name: 'ns-test-skill', path: 'skills/ns-test-skill', description: 'Test skill' }],
-    mcpServers: [
-      { name: 'nsolid', url: '${NSOLID_MCP_URL}', headers: { Authorization: 'Bearer ${NSOLID_API_TOKEN}' }, credentials: 'nsolid' },
-      { name: 'other', url: 'https://other.example.test/mcp', headers: { 'X-Other': 'literal' } },
-    ],
+    mcpServers,
   }
   const dir = join(tmpDir, 'bundle')
   mkdirSync(join(dir, 'skills', 'ns-test-skill'), { recursive: true })
@@ -58,10 +58,10 @@ function writeSettings (settings: Record<string, unknown>): void {
   writeFileSync(join(tmpDir, '.agents', '.nsolid-auth.json'), JSON.stringify(settings))
 }
 
-async function runInstall (harness: HarnessType) {
+async function runInstall (harness: HarnessType, options: { mcpServers?: BundleDescriptor['mcpServers'], progress?: ProgressReporter } = {}) {
   const { install } = await import('../../src/index.js')
-  const bundlePath = writeBundle()
-  return await install({ harness, bundlePath, skillsSource: join(tmpDir, 'bundle'), packageOwnedSkills: true, progress: SILENT_PROGRESS })
+  const bundlePath = writeBundle(options.mcpServers)
+  return await install({ harness, bundlePath, skillsSource: join(tmpDir, 'bundle'), packageOwnedSkills: true, progress: options.progress ?? SILENT_PROGRESS })
 }
 
 const claudeConfig = () => join(tmpDir, '.claude.json')
@@ -225,5 +225,124 @@ describe('direct install of the N|Solid MCP server: MCP auth mode', () => {
     const toml = parse(readFileSync(configPath, 'utf8')) as { model: string; mcp_servers: Record<string, Entry> }
     assert.strictEqual(toml.model, 'synthetic')
     assert.deepStrictEqual(toml.mcp_servers.nsolid.headers, { 'X-Custom': 'keep-me' })
+  })
+})
+
+describe('direct install of the N|Solid MCP server: reinstalls, tracking and hints', () => {
+  const trackingFile = () => join(tmpDir, '.agents', '.nodesource-installed.json')
+  const tracked = () => (JSON.parse(readFileSync(trackingFile(), 'utf8')) as { mcpServers: Array<{ name: string, harness: string }> }).mcpServers.map((m) => `${m.harness}:${m.name}`)
+
+  it('Pi: a reinstall that leaves N|Solid out does not put "auth": false on its OAuth entry, nor on entries it does not manage', async () => {
+    mkdirSync(join(tmpDir, '.pi', 'agent'), { recursive: true })
+    writeFileSync(piConfig(), JSON.stringify({ mcpServers: { mine: { url: 'https://mine.example.test/mcp', headers: {} } } }))
+    writeSettings({ mcpUrl: 'https://nsolid.example.test/mcp', token: 'synthetic-token', mcpAuth: 'oauth' })
+    assert.strictEqual((await runInstall('pi')).success, true)
+    assert.ok(!('auth' in servers(piConfig()).nsolid))
+
+    // Settings gone: N|Solid is skipped, "other" is rewritten.
+    rmSync(join(tmpDir, '.agents', '.nsolid-auth.json'))
+    const skipped = await runInstall('pi')
+    assert.strictEqual(skipped.success, true, skipped.errors.join('\n'))
+    assert.deepStrictEqual(skipped.mcpServersConfigured, ['other'])
+    let entries = servers(piConfig())
+    assert.ok(!('auth' in entries.nsolid), JSON.stringify(entries.nsolid))
+    assert.strictEqual(entries.other.auth, false)
+    assert.ok(!('auth' in entries.mine), 'a server the install does not manage is left as it was')
+
+    // Settings invalid: same, and the error says why.
+    writeSettings({ mcpUrl: 'https://nsolid.example.test/mcp', token: 'synthetic-token', mcpAuth: null })
+    const invalid = await runInstall('pi')
+    assert.strictEqual(invalid.success, false)
+    assert.match(invalid.errors.join('\n'), /"mcpAuth" must be "oauth" or "token"/)
+    entries = servers(piConfig())
+    assert.ok(!('auth' in entries.nsolid), JSON.stringify(entries.nsolid))
+    assert.deepStrictEqual(entries.nsolid.headers, {})
+
+    // Only the other server: same again.
+    writeSettings({ mcpUrl: 'https://nsolid.example.test/mcp', token: 'synthetic-token', mcpAuth: 'oauth' })
+    assert.strictEqual((await runInstall('pi', { mcpServers: [OTHER_SERVER] })).success, true)
+    assert.ok(!('auth' in servers(piConfig()).nsolid))
+  })
+
+  it('Pi: token → oauth → token switches header and "auth" each time, keeping custom headers', async () => {
+    mkdirSync(join(tmpDir, '.pi', 'agent'), { recursive: true })
+    writeFileSync(piConfig(), JSON.stringify({ mcpServers: { nsolid: { url: 'https://nsolid.example.test/mcp', headers: { 'X-Custom': 'keep-me' } } } }))
+    const step = async (mcpAuth: string) => {
+      writeSettings({ mcpUrl: 'https://nsolid.example.test/mcp', token: 'synthetic-token', mcpAuth })
+      const result = await runInstall('pi')
+      assert.strictEqual(result.success, true, result.errors.join('\n'))
+      return servers(piConfig()).nsolid
+    }
+    let nsolid = await step('token')
+    assert.strictEqual(nsolid.auth, false)
+    assert.deepStrictEqual(nsolid.headers, { 'X-Custom': 'keep-me', Authorization: 'Bearer synthetic-token' })
+    nsolid = await step('oauth')
+    assert.ok(!('auth' in nsolid), JSON.stringify(nsolid))
+    assert.deepStrictEqual(nsolid.headers, { 'X-Custom': 'keep-me' })
+    nsolid = await step('token')
+    assert.strictEqual(nsolid.auth, false)
+    assert.deepStrictEqual(nsolid.headers, { 'X-Custom': 'keep-me', Authorization: 'Bearer synthetic-token' })
+  })
+
+  it('tracks only the servers it configured: uninstall keeps a person\'s own "nsolid" entry when the settings were invalid', async () => {
+    const { uninstall } = await import('../../src/index.js')
+    mkdirSync(join(tmpDir, '.pi', 'agent'), { recursive: true })
+    const own = { url: 'https://my-own.example.test/mcp', headers: { Authorization: 'Bearer my-own' }, auth: false }
+    writeFileSync(piConfig(), JSON.stringify({ mcpServers: { nsolid: own } }))
+    writeSettings({ mcpUrl: 'https://nsolid.example.test/mcp', token: 'synthetic-token', mcpAuth: 'bogus' })
+
+    const result = await runInstall('pi')
+    assert.strictEqual(result.success, false)
+    assert.deepStrictEqual(result.mcpServersConfigured, ['other'])
+    assert.deepStrictEqual(tracked(), ['pi:other'])
+    assert.deepStrictEqual(servers(piConfig()).nsolid, own)
+
+    const removal = await uninstall('pi', { keepCredentials: true, logger: undefined })
+    assert.deepStrictEqual(removal.errors, [])
+    const after = servers(piConfig())
+    assert.strictEqual(after.other, undefined, 'what the install wrote is removed')
+    assert.deepStrictEqual(after.nsolid, own, 'the person\'s own entry stays')
+  })
+
+  it('also when the settings are missing', async () => {
+    mkdirSync(join(tmpDir, '.pi', 'agent'), { recursive: true })
+    const result = await runInstall('pi')
+    assert.strictEqual(result.success, true, result.errors.join('\n'))
+    assert.deepStrictEqual(tracked(), ['pi:other'])
+  })
+
+  it('says how to configure N|Solid when it is skipped, even as the only server', async () => {
+    const steps: string[] = []
+    const progress: ProgressReporter = { header: () => {}, step: (label, detail) => { steps.push(`${label}: ${detail ?? ''}`) }, done: () => {}, warn: () => {} }
+    const result = await runInstall('claude', { mcpServers: [NSOLID_SERVER], progress })
+    assert.strictEqual(result.success, true, result.errors.join('\n'))
+    assert.deepStrictEqual(result.mcpServersConfigured, [])
+    const hint = steps.find((line) => line.startsWith('N|Solid MCP'))
+    assert.ok(hint, steps.join('\n'))
+    assert.match(hint, /skipped nsolid — set NSOLID_MCP_URL and either NSOLID_MCP_AUTH=oauth .* or NSOLID_API_TOKEN, or write .*\.nsolid-auth\.json/)
+  })
+
+  it('does not give the not-configured hint when the settings are invalid: the error says why', async () => {
+    const steps: string[] = []
+    const progress: ProgressReporter = { header: () => {}, step: (label, detail) => { steps.push(`${label}: ${detail ?? ''}`) }, done: () => {}, warn: () => {} }
+    writeSettings({ mcpUrl: 'https://nsolid.example.test/mcp', mcpAuth: '' })
+    const result = await runInstall('claude', { progress })
+    assert.strictEqual(result.success, false)
+    assert.match(result.errors.join('\n'), /N\|Solid MCP not configured: "mcpAuth" must be "oauth" or "token"/)
+    assert.ok(!steps.some((line) => line.startsWith('N|Solid MCP')), steps.join('\n'))
+  })
+
+  it('a broken settings file is an error even with every setting in the environment, and is not quoted', async () => {
+    mkdirSync(join(tmpDir, '.agents'), { recursive: true })
+    writeFileSync(join(tmpDir, '.agents', '.nsolid-auth.json'), '{"token": "synthetic-secret-in-broken-json"')
+    process.env.NSOLID_MCP_URL = 'https://nsolid.example.test/mcp'
+    process.env.NSOLID_API_TOKEN = 'synthetic-token'
+    process.env.NSOLID_MCP_AUTH = 'token'
+    const result = await runInstall('claude')
+    assert.strictEqual(result.success, false)
+    const message = result.errors.join('\n')
+    assert.match(message, /N\|Solid MCP not configured: .*\.nsolid-auth\.json is not valid JSON/)
+    assert.ok(!message.includes('synthetic-secret'))
+    assert.deepStrictEqual(result.mcpServersConfigured, ['other'])
   })
 })

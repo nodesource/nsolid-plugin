@@ -80,7 +80,7 @@ describe('nsolid MCP server through the wrapper', () => {
   it('says how to configure the N|Solid server when nothing is set', () => {
     const result = runNsolid(createFixture())
     assert.notStrictEqual(result.status, 0)
-    assert.match(result.stderr, /N\|Solid is not configured: set NSOLID_MCP_URL \(and NSOLID_API_TOKEN/)
+    assert.match(result.stderr, /N\|Solid is not configured: set NSOLID_MCP_URL and either NSOLID_MCP_AUTH=oauth .* or NSOLID_API_TOKEN/)
   })
 
   it('leaves sign-in to OAuth without a token: no Authorization header', () => {
@@ -196,10 +196,12 @@ describe('readNsolidSettings', () => {
     assert.deepEqual(readNsolidSettings({}, file), { mcpUrl: 'https://s.test/mcp', token: 'synthetic-token', mcpAuth: 'oauth' })
   })
 
-  it('takes NSOLID_MCP_AUTH over "mcpAuth"; an empty variable is unset', () => {
+  it('takes NSOLID_MCP_AUTH over "mcpAuth"; only an empty variable is unset', () => {
     const file = settingsFile({ mcpUrl: 'https://s.test/mcp', token: 't', mcpAuth: 'oauth' })
     assert.strictEqual(readNsolidSettings({ NSOLID_MCP_AUTH: 'Token' }, file)?.mcpAuth, 'token')
-    assert.strictEqual(readNsolidSettings({ NSOLID_MCP_AUTH: '  ' }, file)?.mcpAuth, 'oauth')
+    assert.strictEqual(readNsolidSettings({ NSOLID_MCP_AUTH: '' }, file)?.mcpAuth, 'oauth')
+    // Whitespace is a value, and not a valid one.
+    assert.throws(() => readNsolidSettings({ NSOLID_MCP_AUTH: '  ' }, file), /NSOLID_MCP_AUTH must be/)
   })
 
   it('throws, without the value, on an invalid or unusable mode', () => {
@@ -210,13 +212,86 @@ describe('readNsolidSettings', () => {
     assert.throws(() => readNsolidSettings({ NSOLID_MCP_AUTH: 'token', NSOLID_MCP_URL: 'https://s.test/mcp' }, settingsFile()), /no N\|Solid API token/)
   })
 
+  it('an explicit "mcpAuth" of null or "" fails closed; only an absent one falls back', () => {
+    for (const mcpAuth of [null, '', '  ', false, 0, {}]) {
+      const file = settingsFile({ mcpUrl: 'https://s.test/mcp', token: 'synthetic-token', mcpAuth })
+      assert.throws(() => readNsolidSettings({}, file), /"mcpAuth" must be "oauth" or "token"/, JSON.stringify(mcpAuth))
+    }
+    const absent = settingsFile({ mcpUrl: 'https://s.test/mcp', token: 'synthetic-token' })
+    assert.strictEqual(readNsolidSettings({}, absent)?.mcpAuth, 'token')
+    // The environment still wins over an invalid file value.
+    const nullFile = settingsFile({ mcpUrl: 'https://s.test/mcp', token: 'synthetic-token', mcpAuth: null })
+    assert.strictEqual(readNsolidSettings({ NSOLID_MCP_AUTH: 'oauth' }, nullFile)?.mcpAuth, 'oauth')
+  })
+
   it('an invalid mode does not matter while N|Solid has no MCP URL', () => {
     assert.strictEqual(readNsolidSettings({ NSOLID_MCP_AUTH: 'nope' }, settingsFile()), null)
   })
 
-  it('treats unreadable or non-object settings as not configured', () => {
-    assert.strictEqual(readNsolidSettings({}, settingsFile('{not json')), null)
-    assert.strictEqual(readNsolidSettings({}, settingsFile('null')), null)
-    assert.strictEqual(readNsolidSettings({}, settingsFile(['x'])), null)
+  it('rejects an unreadable or non-object file even when the environment sets everything, without quoting it', () => {
+    const env = { NSOLID_MCP_URL: 'https://s.test/mcp', NSOLID_API_TOKEN: 't', NSOLID_MCP_AUTH: 'token' }
+    const broken = settingsFile('{"token": "synthetic-secret-in-broken-json"')
+    assert.throws(() => readNsolidSettings(env, broken),
+      (err: unknown) => err instanceof NsolidSettingsError && /is not valid JSON/.test(err.message) && !err.message.includes('synthetic-secret'))
+    for (const content of ['null', '[]', '"text"', '42']) {
+      assert.throws(() => readNsolidSettings(env, settingsFile(content)), /must be a JSON object/, content)
+    }
   })
+})
+
+// The wrapper (plugins) and readNsolidSettings (direct installs) implement the
+// same rules twice; the same inputs must give the same outcome.
+describe('wrapper and direct install agree on N|Solid settings', () => {
+  type Outcome = { kind: 'error', message: string } | { kind: 'unconfigured' } | { kind: 'ok', authorization: string | null }
+  const URL_ = 'https://nsolid.example.test/mcp'
+  const cases: Array<{ name: string, env?: Record<string, string>, file?: string }> = [
+    { name: 'nothing set' },
+    { name: 'legacy with token', file: JSON.stringify({ mcpUrl: URL_, token: 'synthetic-token' }) },
+    { name: 'legacy without token', env: { NSOLID_MCP_URL: URL_ } },
+    { name: 'file oauth with token', file: JSON.stringify({ mcpUrl: URL_, token: 'synthetic-token', mcpAuth: 'oauth' }) },
+    { name: 'file token', file: JSON.stringify({ mcpUrl: URL_, token: 'synthetic-token', mcpAuth: 'TOKEN' }) },
+    { name: 'env over file', env: { NSOLID_MCP_AUTH: 'oauth' }, file: JSON.stringify({ mcpUrl: URL_, token: 'synthetic-token', mcpAuth: 'token' }) },
+    { name: 'empty env falls to file', env: { NSOLID_MCP_AUTH: '' }, file: JSON.stringify({ mcpUrl: URL_, token: 'synthetic-token', mcpAuth: 'oauth' }) },
+    { name: 'whitespace env', env: { NSOLID_MCP_AUTH: ' ' }, file: JSON.stringify({ mcpUrl: URL_, token: 'synthetic-token' }) },
+    { name: 'file null', file: JSON.stringify({ mcpUrl: URL_, token: 'synthetic-token', mcpAuth: null }) },
+    { name: 'file empty', file: JSON.stringify({ mcpUrl: URL_, token: 'synthetic-token', mcpAuth: '' }) },
+    { name: 'file number', file: JSON.stringify({ mcpUrl: URL_, token: 'synthetic-token', mcpAuth: 1 }) },
+    { name: 'token without token', env: { NSOLID_MCP_URL: URL_, NSOLID_MCP_AUTH: 'token' } },
+    { name: 'broken JSON with env set', env: { NSOLID_MCP_URL: URL_, NSOLID_API_TOKEN: 't' }, file: '{"token": "synthetic-secret' },
+    { name: 'array file with env set', env: { NSOLID_MCP_URL: URL_, NSOLID_API_TOKEN: 't' }, file: '[]' },
+    { name: 'null file', file: 'null' },
+  ]
+
+  const viaCore = (fixture: Fixture, env: Record<string, string>): Outcome => {
+    try {
+      const settings = readNsolidSettings(env, join(fixture.home, '.agents', '.nsolid-auth.json'))
+      if (!settings) return { kind: 'unconfigured' }
+      return { kind: 'ok', authorization: settings.mcpAuth === 'token' ? `Bearer ${settings.token}` : null }
+    } catch (err) {
+      assert.ok(err instanceof NsolidSettingsError, String(err))
+      return { kind: 'error', message: err.message }
+    }
+  }
+
+  for (const testCase of cases) {
+    it(testCase.name, () => {
+      const fixture = createFixture()
+      if (testCase.file !== undefined) writeFileSync(join(fixture.home, '.agents', '.nsolid-auth.json'), testCase.file)
+      const env = testCase.env ?? {}
+      const core = viaCore(fixture, env)
+      const result = runNsolid(fixture, env)
+      if (core.kind === 'ok') {
+        assert.strictEqual(result.status, 0, result.stderr)
+        const args = proxyArgs(fixture)
+        const header = args[args.indexOf('--header') + 1]
+        assert.strictEqual(args.includes('--header') ? header : null, core.authorization === null ? null : `Authorization:${core.authorization}`)
+      } else {
+        assert.notStrictEqual(result.status, 0)
+        assert.ok(!existsSync(fixture.output), 'mcp-remote never starts')
+        if (core.kind === 'unconfigured') assert.match(result.stderr, /N\|Solid is not configured/)
+        else assert.ok(result.stderr.includes(core.message), `${result.stderr} should include ${core.message}`)
+        assert.ok(!result.stderr.includes('synthetic-secret') && !result.stderr.includes('synthetic-token'))
+      }
+    })
+  }
 })

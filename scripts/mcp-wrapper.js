@@ -42,44 +42,52 @@ await runMcpRemote(server.url, server.headers)
 // N|Solid servers have settings of their own, not NodeSource credentials: the
 // MCP URL, an N|Solid API token and how MCP signs in (NSOLID_MCP_AUTH /
 // "mcpAuth": "oauth" or "token"), from the environment or NSOLID_AUTH_FILE,
-// the environment winning. Without NSOLID_MCP_AUTH or "mcpAuth", the token is
-// sent when there is one (the legacy behavior). Under OAuth no token is sent
-// and mcp-remote signs the person in when the server asks (a server in OAuth
-// mode refuses API tokens); the token stays for the skills' scripts.
+// the environment winning. Without NSOLID_MCP_AUTH or a "mcpAuth" property,
+// the token is sent when there is one (the legacy behavior). Under OAuth no
+// token is sent and mcp-remote signs the person in when the server asks (a
+// server in OAuth mode refuses API tokens); the token stays for the skills'
+// scripts. The same rules as packages/core/src/auth/nsolid-settings.ts, which
+// configures direct installs.
 function readNsolidSettings () {
   let file = {}
   if (existsSync(NSOLID_AUTH_FILE)) {
+    // A broken file is an error even when the environment sets everything: it
+    // may hold the "mcpAuth" the person meant. The parser's message is not
+    // repeated, as it quotes the file, which may hold a token.
     try {
       file = JSON.parse(readFileSync(NSOLID_AUTH_FILE, 'utf8'))
-    } catch (err) {
-      fail(`N|Solid settings in ${NSOLID_AUTH_FILE} are unreadable: ${err.message}`)
+    } catch {
+      fail(`N|Solid settings in ${NSOLID_AUTH_FILE} are unreadable: ${NSOLID_AUTH_FILE} is not valid JSON`)
     }
     if (!file || typeof file !== 'object' || Array.isArray(file)) {
-      fail(`N|Solid settings in ${NSOLID_AUTH_FILE} must be a JSON object`)
+      fail(`N|Solid settings in ${NSOLID_AUTH_FILE} are unreadable: ${NSOLID_AUTH_FILE} must be a JSON object`)
     }
   }
   const mcpUrl = process.env.NSOLID_MCP_URL || file.mcpUrl
   const rawToken = process.env.NSOLID_API_TOKEN || file.token
   if (typeof mcpUrl !== 'string' || !mcpUrl) {
-    fail(`N|Solid is not configured: set NSOLID_MCP_URL (and NSOLID_API_TOKEN, unless the server signs people in with OAuth), or write ${NSOLID_AUTH_FILE} with "mcpUrl" (and "token")`)
+    fail(`N|Solid is not configured: set NSOLID_MCP_URL and either NSOLID_MCP_AUTH=oauth (a server that signs people in) or NSOLID_API_TOKEN, or write ${NSOLID_AUTH_FILE} with "mcpUrl" and "mcpAuth" or "token"`)
   }
   const token = typeof rawToken === 'string' && rawToken ? rawToken : undefined
-  return { mcpUrl, token, mcpAuth: resolveNsolidMcpAuth(process.env.NSOLID_MCP_AUTH, file.mcpAuth, token) }
+  return { mcpUrl, token, mcpAuth: resolveNsolidMcpAuth(process.env.NSOLID_MCP_AUTH, file, token) }
 }
 
-// Invalid values fail closed rather than guess, and are not echoed (a token
-// pasted into the wrong setting must not reach the harness's logs).
-function resolveNsolidMcpAuth (envValue, fileValue, token) {
-  const fromEnv = typeof envValue === 'string' && envValue.trim() !== ''
+// An empty NSOLID_MCP_AUTH counts as unset; a "mcpAuth" property counts
+// whatever its value (null and "" are invalid). Invalid values fail closed
+// rather than guess, and are not echoed (a token pasted into the wrong
+// setting must not reach the harness's logs).
+function resolveNsolidMcpAuth (envValue, file, token) {
+  const fromEnv = typeof envValue === 'string' && envValue !== ''
+  const fromFile = !fromEnv && Object.hasOwn(file, 'mcpAuth')
+  if (!fromEnv && !fromFile) return token ? 'token' : 'oauth'
   const source = fromEnv ? 'NSOLID_MCP_AUTH' : '"mcpAuth"'
-  const raw = fromEnv ? envValue : fileValue
-  if (raw === undefined || raw === null || (!fromEnv && raw === '')) return token ? 'token' : 'oauth'
+  const raw = fromEnv ? envValue : file.mcpAuth
   const mode = typeof raw === 'string' ? raw.trim().toLowerCase() : undefined
   if (mode !== 'oauth' && mode !== 'token') {
     fail(`N|Solid MCP sign-in is misconfigured: ${source} must be "oauth" or "token"`)
   }
   if (mode === 'token' && !token) {
-    fail(`N|Solid MCP sign-in is misconfigured: ${source} is "token" but no N|Solid API token is set: set NSOLID_API_TOKEN or "token" in ${NSOLID_AUTH_FILE}`)
+    fail(`N|Solid MCP sign-in is misconfigured: ${source} is "token" but no N|Solid API token is set: set NSOLID_API_TOKEN or "token"`)
   }
   return mode
 }
