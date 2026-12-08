@@ -22,17 +22,35 @@ export function mergeMcpConfig (
 
   for (const server of newServers) {
     const existingServer = merged[server.name]
-    merged[server.name] = {
+    const entry: McpServerConfig = {
       ...existingServer,
       url: server.url,
-      headers: {
-        ...(existingServer?.headers ?? {}),
-        ...server.headers,
-      },
+      headers: mergeHeaders(existingServer?.headers, server.headers, server.removeHeaders),
     }
+    // Pi: `"auth": false` turns the adapter's OAuth detection off, which an
+    // OAuth server needs. Only that value is dropped; any other is the user's.
+    if (server.oauth && entry.auth === false) delete entry.auth
+    merged[server.name] = entry
   }
 
   return { mcpServers: merged }
+}
+
+/**
+ * Header names are case-insensitive: a new header replaces an existing one
+ * spelled differently, and a removed one goes in any spelling. Headers the
+ * install does not manage (a user's custom ones) are kept.
+ */
+function mergeHeaders (
+  existing: unknown,
+  next: Record<string, string>,
+  remove: string[] = []
+): Record<string, string> {
+  const drop = new Set([...Object.keys(next), ...remove].map((name) => name.toLowerCase()))
+  const kept = existing && typeof existing === 'object' && !Array.isArray(existing)
+    ? Object.fromEntries(Object.entries(existing as Record<string, string>).filter(([name]) => !drop.has(name.toLowerCase())))
+    : {}
+  return { ...kept, ...next }
 }
 
 export function removeMcpServers (

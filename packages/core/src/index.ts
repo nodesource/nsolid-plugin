@@ -16,12 +16,13 @@ import type {
   BundleDescriptor,
   Credentials,
   Logger,
+  McpServerRef,
 } from './types.js'
 import { PLUGIN_OWNED_HARNESSES, NATIVE_PLUGIN_HARNESSES } from './types.js'
 import { validateBundle } from './validate.js'
 import { ensureAuthenticated, loadCredentials, isExpired, removeCredentials } from './auth/index.js'
 import { resolveMcpUrl } from './auth/mcp-url.js'
-import { readNsolidSettings, nsolidSettingsPath } from './auth/nsolid-settings.js'
+import { readNsolidSettings, nsolidSettingsPath, NsolidSettingsError } from './auth/nsolid-settings.js'
 import { installSkills, installSkillsToDirectory, uninstallSkills, SkillCopyError } from './skills/skill-copier.js'
 import { linkSkillsToHarness, unlinkSkillsFromHarness } from './skills/skill-linker.js'
 import {
@@ -346,16 +347,28 @@ export async function install (options: InstallOptions): Promise<InstallResult> 
   }
 
   // N|Solid servers take the N|Solid settings; without them they are left out.
-  const nsolid = readNsolidSettings()
+  let nsolid: ReturnType<typeof readNsolidSettings> = null
+  let nsolidInvalid = false
+  try {
+    nsolid = readNsolidSettings()
+  } catch (err) {
+    // An invalid NSOLID_MCP_AUTH / "mcpAuth": leave the server (and any entry
+    // already configured) alone rather than guess how it authenticates.
+    if (!(err instanceof NsolidSettingsError)) throw err
+    nsolidInvalid = true
+    if (bundle.mcpServers.some((s) => s.credentials === 'nsolid')) {
+      result.errors.push(`N|Solid MCP not configured: ${err.message}`)
+    }
+  }
   if (nsolid) {
     variables.NSOLID_MCP_URL = nsolid.mcpUrl
-    if (nsolid.token) variables.NSOLID_API_TOKEN = nsolid.token
+    // Under OAuth the token stays for the skills' scripts: MCP never gets it.
+    if (nsolid.mcpAuth === 'token' && nsolid.token) variables.NSOLID_API_TOKEN = nsolid.token
   }
   const mcpServers = bundle.mcpServers
     .filter((s) => s.credentials !== 'nsolid' || nsolid)
-    // Without a token, the harness signs the person in with OAuth: no header to send.
-    .map((s) => (s.credentials === 'nsolid' && !nsolid?.token ? { ...s, headers: {} } : s))
-  const skippedNsolid = bundle.mcpServers.filter((s) => s.credentials === 'nsolid' && !nsolid)
+    .map((s) => (s.credentials === 'nsolid' && nsolid?.mcpAuth === 'oauth' ? withoutTokenHeaders(s) : s))
+  const skippedNsolid = nsolidInvalid ? [] : bundle.mcpServers.filter((s) => s.credentials === 'nsolid' && !nsolid)
 
   const mcpConfigPath = adapter.getMcpConfigPath()
 
@@ -411,6 +424,21 @@ export async function install (options: InstallOptions): Promise<InstallResult> 
   }
   logger.info('install.finish', { success: result.success, errors: result.errors.length })
   return result
+}
+
+/**
+ * The server as configured for OAuth: headers that carry the N|Solid API token
+ * are left out, and named for removal so an entry configured earlier with the
+ * token does not keep it. Other headers (literal ones) stay.
+ */
+function withoutTokenHeaders (server: McpServerRef): McpServerRef {
+  const tokenHeaders = Object.keys(server.headers).filter((name) => server.headers[name]!.includes('$' + '{NSOLID_API_TOKEN}'))
+  return {
+    ...server,
+    headers: Object.fromEntries(Object.entries(server.headers).filter(([name]) => !tokenHeaders.includes(name))),
+    removeHeaders: tokenHeaders,
+    oauth: true,
+  }
 }
 
 /**

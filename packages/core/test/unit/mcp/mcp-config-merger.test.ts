@@ -118,6 +118,34 @@ describe('mergeMcpConfig', () => {
 
     assert.deepStrictEqual(Object.keys(existing.mcpServers), originalKeys)
   })
+
+  it('replaces a header spelled differently instead of keeping both', async () => {
+    const { mergeMcpConfig } = await import('../../../src/mcp/mcp-config-merger.js')
+    const existing = { mcpServers: { nsolid: { url: 'https://n.test', headers: { authorization: 'Bearer stale', 'X-Custom': 'keep' } } } }
+    const result = mergeMcpConfig(existing, [{ name: 'nsolid', url: 'https://n.test', headers: { Authorization: 'Bearer fresh' } }])
+    assert.deepStrictEqual(result.mcpServers.nsolid!.headers, { Authorization: 'Bearer fresh', 'X-Custom': 'keep' })
+  })
+
+  it('drops removeHeaders in any spelling, keeps other headers, and never writes removeHeaders/oauth', async () => {
+    const { mergeMcpConfig } = await import('../../../src/mcp/mcp-config-merger.js')
+    const existing = {
+      mcpServers: {
+        nsolid: { url: 'https://n.test', auth: false, headers: { Authorization: 'Bearer stale', AUTHORIZATION: 'Bearer stale2', 'X-Custom': 'keep' } },
+        other: { url: 'https://o.test', auth: false, headers: { Authorization: 'Bearer theirs' } },
+      },
+    }
+    const result = mergeMcpConfig(existing, [{ name: 'nsolid', url: 'https://n.test', headers: {}, removeHeaders: ['Authorization'], oauth: true }])
+    assert.deepStrictEqual(result.mcpServers.nsolid, { url: 'https://n.test', headers: { 'X-Custom': 'keep' } })
+    assert.deepStrictEqual(result.mcpServers.other, existing.mcpServers.other)
+    assert.deepStrictEqual(existing.mcpServers.nsolid.headers, { Authorization: 'Bearer stale', AUTHORIZATION: 'Bearer stale2', 'X-Custom': 'keep' }, 'input not mutated')
+  })
+
+  it('tolerates a malformed existing headers value', async () => {
+    const { mergeMcpConfig } = await import('../../../src/mcp/mcp-config-merger.js')
+    const existing = { mcpServers: { nsolid: { url: 'https://n.test', headers: 'not-an-object' as unknown as Record<string, string> } } }
+    const result = mergeMcpConfig(existing, [{ name: 'nsolid', url: 'https://n.test', headers: {}, removeHeaders: ['Authorization'] }])
+    assert.deepStrictEqual(result.mcpServers.nsolid!.headers, {})
+  })
 })
 
 describe('removeMcpServers', () => {
