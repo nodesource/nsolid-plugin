@@ -8,8 +8,8 @@ describe('deriveMcpUrlFromConsoleUrl', () => {
     // leak into the MCP host — the org's UUID is the only label accounts-api
     // ever provisions a real .mcp. ingress route under.
     assert.strictEqual(
-      deriveMcpUrlFromConsoleUrl('https://homedepot-nucleus-stage-1.saas.nodesource.io', '602b4703-8a7c-405a-ac1e-70bc98c3a915'),
-      'https://602b4703-8a7c-405a-ac1e-70bc98c3a915.mcp.saas.nodesource.io/'
+      deriveMcpUrlFromConsoleUrl('https://acme-stage.saas.nodesource.io', '3f2a9c1e-7b4d-4e8a-9c2f-5d6e7f8a9b0c'),
+      'https://3f2a9c1e-7b4d-4e8a-9c2f-5d6e7f8a9b0c.mcp.saas.nodesource.io/'
     )
   })
 
@@ -67,9 +67,9 @@ describe('isLegacyAliasMcpUrl', () => {
     // route.
     assert.strictEqual(
       isLegacyAliasMcpUrl(
-        'https://homedepot-nucleus-stage-1.mcp.saas.nodesource.io/',
-        'https://homedepot-nucleus-stage-1.saas.nodesource.io',
-        '602b4703-8a7c-405a-ac1e-70bc98c3a915'
+        'https://acme-stage.mcp.saas.nodesource.io/',
+        'https://acme-stage.saas.nodesource.io',
+        '3f2a9c1e-7b4d-4e8a-9c2f-5d6e7f8a9b0c'
       ),
       true
     )
@@ -125,8 +125,8 @@ describe('resolveMcpUrl', () => {
 
   it('migrates a legacy alias-derived stored value to the org-UUID route', () => {
     assert.strictEqual(
-      resolveMcpUrl(credentials('https://homedepot-nucleus-stage-1.mcp.saas.nodesource.io/', 'https://homedepot-nucleus-stage-1.saas.nodesource.io', '602b4703-8a7c-405a-ac1e-70bc98c3a915')),
-      'https://602b4703-8a7c-405a-ac1e-70bc98c3a915.mcp.saas.nodesource.io/'
+      resolveMcpUrl(credentials('https://acme-stage.mcp.saas.nodesource.io/', 'https://acme-stage.saas.nodesource.io', '3f2a9c1e-7b4d-4e8a-9c2f-5d6e7f8a9b0c')),
+      'https://3f2a9c1e-7b4d-4e8a-9c2f-5d6e7f8a9b0c.mcp.saas.nodesource.io/'
     )
   })
 
