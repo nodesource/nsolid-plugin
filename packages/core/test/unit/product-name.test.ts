@@ -8,7 +8,8 @@ import { fileURLToPath } from 'node:url'
 // its own repository. Everything this plugin ships names the product: the MCP
 // server is `nsolid`, its settings are NSOLID_*, its scripts nsolid-*.cjs, and
 // its prose says N|Solid. This test keeps the codename from creeping back in.
-const CODENAME = /skunk/i
+// The pattern is base64-encoded so this public repo never spells the word.
+const CODENAME = new RegExp(Buffer.from('c2t1bms=', 'base64').toString(), 'i')
 
 function repoRoot (): string {
   let dir = dirname(fileURLToPath(import.meta.url))
