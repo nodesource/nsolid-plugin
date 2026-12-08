@@ -434,10 +434,15 @@ export async function install (options: InstallOptions): Promise<InstallResult> 
 }
 
 /**
- * pi-mcp-adapter detects OAuth only for an entry without headers: headers of
- * the person's own, kept on an OAuth entry, turn that detection off. They are
- * not removed (they may be needed); the person is told how to choose. Header
- * names only, never values.
+ * pi-mcp-adapter detects OAuth implicitly only for an entry without headers:
+ * headers of the person's own, kept on an OAuth entry, turn that detection off
+ * unless OAuth is set explicitly for the server (`"auth": "oauth"` in the
+ * adapter's mcp-adapter.json, which wins over mcp.json). Setup does not read
+ * that file, so the warning is conditional, and the headers are not removed
+ * (they may be needed). Header names only, never values. It goes through the
+ * progress reporter: shown by the CLI, not with --quiet or silent progress
+ * (install() without a reporter is silent on a reinstall); the logger prints
+ * it too, but only when verbose.
  */
 async function warnPiOAuthHeaders (
   adapter: ReturnType<typeof getAdapter>,
@@ -459,9 +464,10 @@ async function warnPiOAuthHeaders (
     const names = headers && typeof headers === 'object' ? Object.keys(headers) : []
     if (names.length === 0) continue
     progress.warn(
-      `Pi will not sign in to ${name} with OAuth`,
-      `its entry in ${adapter.getMcpConfigPath() ?? 'the Pi MCP config'} keeps headers of your own (${names.join(', ')}), which turn pi-mcp-adapter's OAuth detection off. ` +
-      `Remove them, or add "${name}": { "auth": "oauth" } under "mcpServers" in ~/.pi/agent/mcp-adapter.json; then run /mcp-auth ${name} in Pi.`
+      `Pi may not sign in to ${name} with OAuth`,
+      `its entry in ${adapter.getMcpConfigPath() ?? 'the Pi MCP config'} keeps headers of your own (${names.join(', ')}). ` +
+      `With headers, pi-mcp-adapter uses OAuth for ${name} only when it is set explicitly: "${name}": { "auth": "oauth" } under "mcpServers" in the mcp-adapter.json beside it. ` +
+      `If that is not set, add it or remove the headers. Then run /mcp-auth ${name} in Pi.`
     )
     logger.warn('install.pi.oauthHeaders', { server: name, headers: names })
   }

@@ -199,7 +199,7 @@ describe('direct install of the N|Solid MCP server: MCP auth mode', () => {
     const entries = servers(piConfig())
     assert.deepStrictEqual(entries.nsolid, { url: 'https://nsolid.example.test/mcp', headers: { 'X-Custom': 'keep-me' } })
     assert.strictEqual(warnings.length, 1, warnings.join('\n'))
-    assert.match(warnings[0]!, /Pi will not sign in to nsolid with OAuth: .*keeps headers of your own \(X-Custom\).*"nsolid": \{ "auth": "oauth" \}.*mcp-adapter\.json.*\/mcp-auth nsolid/)
+    assert.match(warnings[0]!, /Pi may not sign in to nsolid with OAuth: .*keeps headers of your own \(X-Custom\)\. .*only when it is set explicitly: "nsolid": \{ "auth": "oauth" \}.*mcp-adapter\.json.*If that is not set, add it or remove the headers\. Then run \/mcp-auth nsolid/)
     assert.ok(!warnings[0]!.includes('keep-me') && !warnings[0]!.includes('synthetic-token'), 'header values are never shown')
 
     // Removing another server leaves the entry as it is.
