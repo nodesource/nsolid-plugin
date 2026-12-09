@@ -258,14 +258,22 @@ process.stdout.write(JSON.stringify(results))
   const writeProbes = (marker: string) => {
     const writer = join(tmpDir, 'writer.cjs')
     writeFileSync(writer, `require('node:fs').writeFileSync(${JSON.stringify(marker)}, 'ran')\n`)
-    for (const [name, source] of Object.entries(probes(writer))) writeFileSync(join(tmpDir, name), source)
+    const sources = probes(writer)
+    for (const [name, source] of Object.entries(sources)) writeFileSync(join(tmpDir, name), source)
+    return sources
   }
 
-  for (const probe of ['esm.mjs', 'cjs.cjs']) {
+  // The ES module probe runs from its source (`--input-type=module -e`, the
+  // source as its own argument), not from its file: Node resolves an ES module
+  // entry as a URL, and rejects a path holding a backslash (encoded in that
+  // URL) before the probe runs. The CommonJS probe runs from its file.
+  const launch = (probe: 'esm.mjs' | 'cjs.cjs', sources: ReturnType<typeof probes>) =>
+    probe === 'esm.mjs' ? ['--input-type=module', '-e', sources[probe]] : [join(tmpDir, probe)]
+
+  for (const probe of ['esm.mjs', 'cjs.cjs'] as const) {
     it(`blocks every way of starting a process from ${probe === 'esm.mjs' ? 'ES modules' : 'CommonJS'}`, () => {
       const marker = join(tmpDir, 'marker')
-      writeProbes(marker)
-      const result = guarded([join(tmpDir, probe)])
+      const result = guarded(launch(probe, writeProbes(marker)))
       assert.ifError(result.error)
       assert.strictEqual(result.status, 0, result.stderr)
       const results = JSON.parse(result.stdout) as Record<string, string>
@@ -277,14 +285,32 @@ process.stdout.write(JSON.stringify(results))
     })
   }
 
-  it('without the guard, one harmless child does run (the checks above mean something)', () => {
-    const marker = join(tmpDir, 'marker')
-    writeFileSync(join(tmpDir, 'control.cjs'), `require('node:child_process').execFileSync(process.execPath, ['-e', 'require("node:fs").writeFileSync(${JSON.stringify(marker)}, "ran")'])\n`)
-    const result = guarded([join(tmpDir, 'control.cjs')], { preload: false })
-    assert.ifError(result.error)
-    assert.strictEqual(result.status, 0, result.stderr)
-    assert.strictEqual(readFileSync(marker, 'utf8'), 'ran')
-  })
+  // The control's source is fixed: the marker path travels only as argv, to
+  // the control and from it to `node -e` (read there as process.argv[1]), so
+  // no path is ever interpolated into source or passed through a shell.
+  const CONTROL = `const marker = process.argv[2]
+require('node:child_process').execFileSync(process.execPath, ['-e', 'require("node:fs").writeFileSync(process.argv[1], "ran")', marker])
+`
+  // Windows forbids backslashes in names (it is the separator there).
+  const awkwardName = process.platform === 'win32' ? "it's here" : "it's a \\ here"
+
+  for (const [label, where] of [['a plain', () => tmpDir], ['an apostrophe-and-backslash', () => join(tmpDir, awkwardName)]] as const) {
+    it(`without the guard, one harmless child does run, under ${label} path (the checks above mean something)`, () => {
+      const dir = where()
+      if (dir !== tmpDir) {
+        assert.ok(dir.includes("'"), 'the path holds an apostrophe')
+        if (process.platform !== 'win32') assert.ok(basename(dir).includes('\\'), 'the name holds a backslash')
+      }
+      mkdirSync(dir, { recursive: true })
+      const control = join(dir, 'control.cjs')
+      const marker = join(dir, 'marker')
+      writeFileSync(control, CONTROL)
+      const result = guarded([control, marker], { preload: false })
+      assert.ifError(result.error)
+      assert.strictEqual(result.status, 0, 'the control ran')
+      assert.strictEqual(readFileSync(marker, 'utf8'), 'ran', 'the child wrote the marker at the exact path')
+    })
+  }
 })
 
 describe('the environment of the test\'s children', () => {
