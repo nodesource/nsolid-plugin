@@ -370,4 +370,4 @@ pi install npm:pi-mcp-adapter
 
 ## License
 
-MIT
+The plugin's license is `MIT AND CC-BY-ND-4.0 AND CC-BY-4.0`. Its own code is MIT. The vendored checklist module (`checklist.mjs`) is MIT code, and the checklist content embedded in it is CC BY-ND 4.0. The checklist decision pack (`checklist-decision-pack.json`) is CC BY 4.0. The `README.md` in each `vendor/` folder (`skills/*/vendor/` and `packages/core/vendor/`) gives the notice.

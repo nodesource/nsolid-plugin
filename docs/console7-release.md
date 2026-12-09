@@ -107,10 +107,10 @@ Once NodeSource has published `@nodesource/checklist`, and only then:
    ```bash
    work=$(mktemp -d)
    git clone --quiet . "$work/repo" && cd "$work/repo"   # or a fresh checkout of the release commit
-   pnpm install --frozen-lockfile
+   npx pnpm@10 install --frozen-lockfile
    mkdir "$work/out"
-   pnpm --dir packages/core pack --pack-destination "$work/out"
-   pnpm --dir packages/pi-plugin pack --pack-destination "$work/out"
+   npx pnpm@10 --dir packages/core pack --pack-destination "$work/out"
+   npx pnpm@10 --dir packages/pi-plugin pack --pack-destination "$work/out"
    ```
    Then inspect the packed manifests (`tar -xOzf <tarball> package/package.json`):
    `nsolid-pi-plugin` must list `nsolid-plugin` in `dependencies` at the exact version
