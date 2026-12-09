@@ -34,10 +34,10 @@ that notice in its `vendor/README.md`. So the plugin's license is
 
 When NodeSource publishes the checklist module, remove this tarball and move the package
 from `devDependencies` to `dependencies`, pinned to the published exact version, then run
-`pnpm install`. The module declares `engines: node >=22.13` (the lockfile records it), while
-`packages/core` says `>=22.3`: in the same change, raise `packages/core`'s floor to 22.13,
-which the skill's `--permission` calls need anyway, or install on Node 22.3 to 22.12 warns
-and gets a module that may not run. Nothing else in the plugin should need to change: the subcommand resolves
+`pnpm install`. The module declares `engines: node >=22.13` (the lockfile records it), and
+`packages/core` already requires `>=22.13.0`, which the skill's `--permission` calls need
+anyway. Keep the two aligned: a lower core floor would let Node 22.3 to 22.12 install and
+get a module that may not run. Nothing else in the plugin should need to change: the subcommand resolves
 `@nodesource/checklist/checklist.mjs` and the tests use that same resolver.
 
 ## Refreshing the tarball

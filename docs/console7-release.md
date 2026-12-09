@@ -25,6 +25,35 @@ resolve every conflict deliberately so that no change that exists on only one si
 dropped. Audit PRs #56 to #59 are in progress separately and are not part of this
 document.
 
+### One branch publishes, and it's the public one
+
+This repository never publishes to npm. At launch:
+
+1. Merge this branch's launch content into the public `nsolid-console-7`. That is the
+   reconciliation above, done in one direction, so the public branch ends up with both
+   sides.
+2. On that public head, run the checks (step 6 of the GA checklist), pack (step 7) and
+   smoke the tarballs (step 8).
+3. Publish that head (step 9), and tag `v<version>` on it. Never tag a Console 7 version
+   in this repository.
+
+Why:
+
+- **One version must name one skill set.** Both branches pack to tarballs with the same
+  names and version (`nsolid-plugin-2.0.0-console7.0.tgz`,
+  `nsolid-pi-plugin-2.0.0-console7.0.tgz`) but different contents. This branch ships 27
+  skills and adds the checklist. The public branch ships 25 skills and six commits this
+  branch never merged.
+- **The two install paths must agree.** Claude Code, Codex and Antigravity install
+  skills from the public repository. Their MCP wrapper's repair command,
+  `npx -y nsolid-plugin@<version> setup`, runs the npm package. If npm held this
+  branch's build, the native plugin and the CLI that repairs it would come from
+  different trees under one version.
+- **npm takes each version once.** A publish from here would use up `2.0.0-console7.0`,
+  and the public build could not have it.
+- **One tag, one tree.** Otherwise there are two `v2.0.0-console7.0` tags, one per
+  repository, on different trees.
+
 ### Event-source lookup companion
 
 The `ns-analyze-event` source lookup now handles sourcemap-resolved blocked-loop
@@ -54,12 +83,14 @@ Once NodeSource has published `@nodesource/checklist`, and only then:
 2. **Name.** None to change: the vendor entries in
    `packages/core/scripts/skill-assets.manifest.json` and the module resolver already use
    `@nodesource/checklist`.
-3. **Node floor.** Raise `engines.node` in `packages/core/package.json` to `>=22.13.0`,
-   which the module declares and the skill's `--permission` calls need. Align the root
-   `package.json` and the Node.js requirement in `README.md` (and other package docs, as
-   they apply) in the same change.
-4. **Plugin version.** No release version is chosen yet. When it is, update every
-   `nsolid-plugin@<version>` pin under `skills/` in the same change.
+3. **Node floor.** Already done: `engines.node` is `>=22.13.0` in
+   `packages/core/package.json` and the root `package.json`, and `README.md` states the
+   same requirement. The module declares that floor and the skill's `--permission` calls
+   need it. Keep the three aligned if the floor moves again.
+4. **Plugin version.** The Console 7 build is `2.0.0-console7.N`, starting at
+   `2.0.0-console7.0`. If that version is already on npm by then, take the next `N`, and
+   update `bundle.json`, both package manifests and every `nsolid-plugin@<version>` pin
+   under `skills/` in the same change (README, "Releasing a Console 7 build").
 5. **Pins and sync.** `pnpm install`, then `pnpm --dir packages/core run skills:sync`, and
    commit `package.json`, `pnpm-lock.yaml` and both vendored files together.
 6. **Checks.** All must pass:
@@ -91,6 +122,19 @@ Once NodeSource has published `@nodesource/checklist`, and only then:
    together so Pi's dependency resolves to the local `nsolid-plugin` tarball. Confirm
    `npx nsolid-plugin checklist` resolves the module instead of answering
    `CHECKLIST_UNAVAILABLE`. This step publishes nothing.
+9. **Publish, once the launch is authorized.** Only from the public `nsolid-console-7`
+   head (see "One branch publishes, and it's the public one"), in the clean clone of
+   step 7. Core first, with pnpm 10, under the `console7` dist-tag only:
+   ```bash
+   npx pnpm@10 --filter ./packages/core publish --tag console7 --no-git-checks
+   npx pnpm@10 --filter ./packages/pi-plugin publish --tag console7 --no-git-checks
+   ```
+   Never publish a Console 7 build under `latest` or `next`, and always pass
+   `--tag console7`. Both packages set `publishConfig.tag` to `console7` as a second
+   guard. It only holds with pnpm 10 and older: they hand the tarball to `npm publish`,
+   which honors the field. pnpm 11 and later publish on their own and ignore it. Then
+   check that `npm view nsolid-plugin dist-tags` and `npm view nsolid-pi-plugin dist-tags`
+   show the new version under `console7` and `latest` unchanged.
 
 ### `release:check`
 
@@ -98,8 +142,8 @@ Once NodeSource has published `@nodesource/checklist`, and only then:
 manifest. It fails while the vendored module is dev-only, not listed, pinned to a
 range, tag, prerelease or `file:`/URL specifier, or while `engines.node` admits Node.js
 below 22.13 or matches no version at all. It also fails if the manifest is malformed or
-declares no package-backed asset, and exits 2 on unknown arguments. **It fails today, as expected**, with two blockers: the dev-only tarball
-and the `>=22.3.0` floor. CI does not run it.
+declares no package-backed asset, and exits 2 on unknown arguments. **It fails today, as expected**, with one blocker: the dev-only tarball.
+The Node floor is already `>=22.13.0`. CI does not run it.
 
 Keep this check limited to its existing manifest rules. For future one-off GA
 requirements, add a checklist item here rather than another script.
@@ -129,5 +173,6 @@ ship skills pinned to an unpublished checklist module.
     local marketplace of the release commit.
 - **Publish evidence.** After the authorized publish, record in issue #3: the
   `npm view <package>@<version>` output for the plugin and for the checklist module
-  (version, integrity, `engines`, `dependencies`), the git tag and commit published, and
-  the smoke-test results per harness.
+  (version, integrity, `engines`, `dependencies`), `npm view nsolid-plugin dist-tags` and
+  `npm view nsolid-pi-plugin dist-tags` showing the build on `console7` and `latest`
+  unchanged, the git tag and commit published, and the smoke-test results per harness.

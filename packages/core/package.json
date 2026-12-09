@@ -1,6 +1,6 @@
 {
   "name": "nsolid-plugin",
-  "version": "1.2.0",
+  "version": "2.0.0-console7.0",
   "license": "MIT AND CC-BY-ND-4.0 AND CC-BY-4.0",
   "type": "module",
   "main": "dist/src/index.js",
@@ -30,7 +30,8 @@
   },
   "publishConfig": {
     "registry": "https://registry.npmjs.org/",
-    "access": "public"
+    "access": "public",
+    "tag": "console7"
   },
   "dependencies": {
     "semver": "7.8.5",
@@ -46,7 +47,7 @@
     "typescript": "^5.7.0"
   },
   "engines": {
-    "node": ">=22.3.0"
+    "node": ">=22.13.0"
   },
   "files": [
     "dist/src/",

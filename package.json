@@ -26,7 +26,7 @@
     "release:check": "pnpm --dir packages/core run release:check"
   },
   "engines": {
-    "node": ">=22.3.0"
+    "node": ">=22.13.0"
   },
   "license": "MIT AND CC-BY-ND-4.0 AND CC-BY-4.0",
   "devDependencies": {
