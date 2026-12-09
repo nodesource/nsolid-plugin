@@ -70,16 +70,14 @@ claim public/private parity is already restored.
 
 ## GA checklist
 
-The checklist module is `@nodesource/checklist`; that name is settled, and the
-module isn't published yet. Today `packages/core`
-depends on the unpublished `0.1.0-dev.8` tarball in `packages/core/vendor/` as a
-devDependency, on purpose.
+The checklist module is `@nodesource/checklist`, published on npm from
+`nodesource/sourcerer` with a provenance attestation.
 
-Once NodeSource has published `@nodesource/checklist`, and only then:
-
-1. **Dependency.** In `packages/core/package.json`, remove the tarball devDependency and
-   add the module to `dependencies` at the published exact stable version (no range, tag,
-   prerelease or `file:`). Delete the tarball. See `packages/core/vendor/README.md`.
+1. **Dependency.** Done: `packages/core/package.json` lists `@nodesource/checklist` in
+   `dependencies` at `1.0.1`, an exact stable version (no range, tag, prerelease or
+   `file:`), and the development tarball is gone. The project `.npmrc` sends the
+   `@nodesource` scope to the public registry, so a user config that maps it elsewhere
+   doesn't break `pnpm install`.
 2. **Name.** None to change: the vendor entries in
    `packages/core/scripts/skill-assets.manifest.json` and the module resolver already use
    `@nodesource/checklist`.
@@ -91,8 +89,9 @@ Once NodeSource has published `@nodesource/checklist`, and only then:
    `2.0.0-console7.0`. If that version is already on npm by then, take the next `N`, and
    update `bundle.json`, both package manifests and every `nsolid-plugin@<version>` pin
    under `skills/` in the same change (README, "Releasing a Console 7 build").
-5. **Pins and sync.** `pnpm install`, then `pnpm --dir packages/core run skills:sync`, and
-   commit `package.json`, `pnpm-lock.yaml` and both vendored files together.
+5. **Pins and sync.** Done for `1.0.1`. If the pin moves again: `pnpm install`, then
+   `pnpm --dir packages/core run skills:sync`, and commit `package.json`,
+   `pnpm-lock.yaml` and the vendored files together.
 6. **Checks.** All must pass:
    ```bash
    pnpm release:check
@@ -142,8 +141,7 @@ Once NodeSource has published `@nodesource/checklist`, and only then:
 manifest. It fails while the vendored module is dev-only, not listed, pinned to a
 range, tag, prerelease or `file:`/URL specifier, or while `engines.node` admits Node.js
 below 22.13 or matches no version at all. It also fails if the manifest is malformed or
-declares no package-backed asset, and exits 2 on unknown arguments. **It fails today, as expected**, with one blocker: the dev-only tarball.
-The Node floor is already `>=22.13.0`. CI does not run it.
+declares no package-backed asset, and exits 2 on unknown arguments. It passes since the pin to `1.0.1`. CI does not run it.
 
 Keep this check limited to its existing manifest rules. For future one-off GA
 requirements, add a checklist item here rather than another script.
@@ -156,8 +154,7 @@ private branches are reconciled, or that the release is ready to deploy.
 
 Private candidate preparation, including a candidate version bump on a private branch,
 is fine. Until the launch is authorized, do not push to the public repository, publish
-to npm, or add an automatic publish workflow. A publish from a development branch would
-ship skills pinned to an unpublished checklist module.
+to npm, or add an automatic publish workflow.
 
 ## Before and after publishing
 

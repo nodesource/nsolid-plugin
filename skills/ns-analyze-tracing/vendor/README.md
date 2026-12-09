@@ -8,7 +8,7 @@ skill works offline.
 
 `pnpm --dir packages/core run skills:sync` copies it from the pinned package,
 and `skills:check` fails when the copy differs. Never edit it by hand.
-`packages/core/vendor/README.md` says how to refresh the pin.
+The root `README.md` ("Pins to bump when cutting a release") says how to move the pin.
 
 ## License
 

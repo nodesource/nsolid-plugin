@@ -1,14 +1,13 @@
 # Vendored checklist module
 
-`checklist.mjs` is a development build of NodeSource's checklist module, version
-`0.1.0-dev.8`. Its package name is `@nodesource/checklist`.
+`checklist.mjs` is a copy of NodeSource's checklist module,
+`@nodesource/checklist`, at the exact version that `packages/core/package.json`
+pins.
 
-`packages/core` pins the build as a **devDependency**,
-`@nodesource/checklist@file:vendor/nodesource-checklist-0.1.0-dev.8.tgz`.
 `pnpm --dir packages/core run skills:sync` copies `checklist.mjs` from the
 installed package into this directory, and `skills:check` fails when the copy
-differs from the pinned package. Refresh it by updating the tarball and the pin
-in `packages/core/package.json`, running `pnpm install`, and then running
+differs from the pinned package. Refresh it by setting the new exact version in
+`packages/core/package.json`, running `pnpm install`, and then running
 `skills:sync`; never edit this copy by hand.
 
 ## License

@@ -3,7 +3,7 @@
   "version": "1.0.0",
   "tool": {
     "name": "@nodesource/checklist",
-    "version": "0.1.0-dev.8"
+    "version": "1.0.1"
   },
   "repository": {
     "name": "@nodesource/checklist",

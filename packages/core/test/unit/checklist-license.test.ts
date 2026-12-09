@@ -42,7 +42,6 @@ test('every skill that ships checklist content has the license notice beside it'
   assert.ok(skills.includes('ns-audit-checklist'))
   const readmes = [
     ...skills.map((skill) => join(repoRoot, 'skills', skill, 'vendor', 'README.md')),
-    join(coreDir, 'vendor', 'README.md'),
   ]
   for (const file of readmes) {
     const text = readmeText(file)
@@ -58,7 +57,6 @@ test('every skill that ships the decision pack has the CC BY 4.0 notice beside i
   assert.deepEqual(skills, ['ns-decision-records'])
   for (const file of [
     ...skills.map((skill) => join(repoRoot, 'skills', skill, 'vendor', 'README.md')),
-    join(coreDir, 'vendor', 'README.md'),
   ]) {
     const text = readmeText(file)
     assert.ok(text.includes('© NodeSource'), `${file} names the copyright holder`)
