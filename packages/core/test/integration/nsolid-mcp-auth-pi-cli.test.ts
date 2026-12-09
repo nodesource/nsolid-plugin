@@ -58,6 +58,25 @@ function removeBuildDir (dir: string): void {
   rmSync(dir, { recursive: true, force: true, maxRetries: 3, retryDelay: 200 })
 }
 
+/**
+ * A child's environment: the parent's, without any variable whose name starts
+ * with NSOLID_, NODE_, XDG_ or npm_ in any letter case (Windows treats names
+ * case-insensitively, so Node_Options is NODE_OPTIONS there), and with the
+ * overrides set. A parent variable spelled like an override in another case is
+ * dropped too, so Windows never sees two spellings of one name.
+ */
+const SCRUBBED_PREFIXES = ['nsolid_', 'node_', 'xdg_', 'npm_']
+function childEnv (overrides: Record<string, string>, base: NodeJS.ProcessEnv = process.env): NodeJS.ProcessEnv {
+  const overridden = new Set(Object.keys(overrides).map((name) => name.toLowerCase()))
+  const env: NodeJS.ProcessEnv = {}
+  for (const [name, value] of Object.entries(base)) {
+    const lower = name.toLowerCase()
+    if (SCRUBBED_PREFIXES.some((prefix) => lower.startsWith(prefix)) || overridden.has(lower)) continue
+    env[name] = value
+  }
+  return { ...env, ...overrides }
+}
+
 before(() => {
   buildDir = mkdtempSync(join(CORE, BUILD_PREFIX))
   // Sources only, no declarations or maps: rootDir is packages/core, so the CLI
@@ -70,8 +89,7 @@ before(() => {
   const tsc = createRequire(join(CORE, 'package.json')).resolve('typescript/lib/tsc.js')
   const buildTmp = join(buildDir, '.tmp')
   mkdirSync(buildTmp)
-  const env: NodeJS.ProcessEnv = { ...process.env, TMPDIR: buildTmp, TMP: buildTmp, TEMP: buildTmp }
-  delete env.NODE_OPTIONS
+  const env = childEnv({ TMPDIR: buildTmp, TMP: buildTmp, TEMP: buildTmp })
   assertRan(spawnSync(process.execPath, [tsc, '-p', join(buildDir, 'tsconfig.json')], { cwd: CORE, env, encoding: 'utf8', timeout: BUILD_TIMEOUT_MS }), 'compiling the core CLI')
   cli = join(buildDir, 'src', 'cli.js')
   assert.ok(existsSync(cli), `the build did not produce ${cli}`)
@@ -132,18 +150,14 @@ const piConfig = () => join(home, '.pi', 'agent', 'mcp.json')
 const adapterConfig = () => join(home, '.pi', 'agent', 'mcp-adapter.json')
 
 /** The guarded child's environment: everything it may write or cache is the test's own. */
-function isolatedEnv (): NodeJS.ProcessEnv {
-  const env: NodeJS.ProcessEnv = { ...process.env }
-  for (const name of Object.keys(env)) {
-    if (name.startsWith('NSOLID_') || name.startsWith('NODE_') || name.startsWith('XDG_') || name.startsWith('npm_')) delete env[name]
-  }
+function isolatedEnv (base: NodeJS.ProcessEnv = process.env): NodeJS.ProcessEnv {
   const tmp = join(tmpDir, 'tmp')
-  return { ...env, HOME: home, USERPROFILE: home, TMPDIR: tmp, TMP: tmp, TEMP: tmp, XDG_CACHE_HOME: join(tmpDir, 'cache'), NO_COLOR: '1' }
+  return childEnv({ HOME: home, USERPROFILE: home, TMPDIR: tmp, TMP: tmp, TEMP: tmp, XDG_CACHE_HOME: join(tmpDir, 'cache'), NO_COLOR: '1' }, base)
 }
 
-function guarded (args: string[], options: { preload?: boolean } = {}) {
+function guarded (args: string[], options: { preload?: boolean, base?: NodeJS.ProcessEnv } = {}) {
   return spawnSync(process.execPath, [...(options.preload === false ? [] : ['--require', join(tmpDir, 'no-spawn.cjs')]), ...args], {
-    cwd: tmpDir, env: isolatedEnv(), encoding: 'utf8', timeout: CLI_TIMEOUT_MS,
+    cwd: tmpDir, env: isolatedEnv(options.base), encoding: 'utf8', timeout: CLI_TIMEOUT_MS,
   })
 }
 
@@ -263,12 +277,35 @@ process.stdout.write(JSON.stringify(results))
     })
   }
 
-  it('the probes do start processes without the guard (the check above means something)', () => {
+  it('without the guard, one harmless child does run (the checks above mean something)', () => {
     const marker = join(tmpDir, 'marker')
-    writeProbes(marker)
-    const result = guarded([join(tmpDir, 'cjs.cjs')], { preload: false })
+    writeFileSync(join(tmpDir, 'control.cjs'), `require('node:child_process').execFileSync(process.execPath, ['-e', 'require("node:fs").writeFileSync(${JSON.stringify(marker)}, "ran")'])\n`)
+    const result = guarded([join(tmpDir, 'control.cjs')], { preload: false })
     assert.ifError(result.error)
-    assert.strictEqual((JSON.parse(result.stdout) as Record<string, string>).destructured, 'ran')
+    assert.strictEqual(result.status, 0, result.stderr)
     assert.strictEqual(readFileSync(marker, 'utf8'), 'ran')
+  })
+})
+
+describe('the environment of the test\'s children', () => {
+  // Synthetic names and values; assertions and messages use names only.
+  const scrubbed = ['NSOLID_MCP_AUTH', 'nsolid_api_token', 'NSolid_Mcp_Url', 'NODE_OPTIONS', 'Node_Options', 'node_path', 'XDG_CONFIG_HOME', 'Xdg_Cache_Home', 'npm_config_registry', 'NPM_CONFIG_CACHE', 'Npm_Execpath']
+  const kept = ['KEEP_SYNTHETIC', 'MY_NODE_OPTIONS', 'NODEX_SYNTHETIC', 'NPMRC_SYNTHETIC']
+  const synthetic = (): NodeJS.ProcessEnv => Object.fromEntries([...scrubbed, ...kept, 'Tmp', 'home'].map((name) => [name, 'synthetic-value']))
+
+  it('drops NSOLID_, NODE_, XDG_ and npm_ variables in any letter case, and other spellings of overridden names', () => {
+    const names = Object.keys(childEnv({ TMP: 'synthetic-tmp', HOME: 'synthetic-home' }, synthetic()))
+    for (const name of scrubbed) assert.ok(!names.includes(name), `${name} is removed`)
+    for (const name of kept) assert.ok(names.includes(name), `${name} is kept`)
+    assert.ok(!names.includes('Tmp') && !names.includes('home'), 'one spelling per overridden name')
+    assert.deepStrictEqual(names.filter((name) => ['tmp', 'home'].includes(name.toLowerCase())).sort(), ['HOME', 'TMP'])
+  })
+
+  it('the guarded child receives none of them: only the cache directory the test sets', () => {
+    writeFileSync(join(tmpDir, 'names.cjs'), 'process.stdout.write(JSON.stringify(Object.keys(process.env).filter((name) => /^(nsolid|node|xdg|npm)_/i.test(name)).sort()))\n')
+    const result = guarded([join(tmpDir, 'names.cjs')], { base: { ...process.env, ...synthetic() } })
+    assert.ifError(result.error)
+    assert.strictEqual(result.status, 0, 'the child ran')
+    assert.deepStrictEqual(JSON.parse(result.stdout), ['XDG_CACHE_HOME'])
   })
 })
