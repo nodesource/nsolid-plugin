@@ -15,6 +15,8 @@ const { reportTimestamp, saveReport } = require('./report-output.cjs')
 
 const TIMESTAMP_PATTERN = /^\d{4}-\d{2}-\d{2}T\d{2}-\d{2}-\d{2}-\d{3}Z$/
 const LIVE_RESULT_STATUSES = new Set(['confirmed', 'no-signal'])
+// The outcomes the module scores in the static tier: a partial for half its weight.
+const STATIC_OUTCOMES = new Set(['pass', 'partial', 'fail'])
 const GROUP_ORDER = ['code', 'security', 'delivery', 'runtime', 'operations', 'governance']
 const ACTION_KIND_ORDER = ['scanner', 'tests', 'compiler', 'live-request', 'drill', 'ci']
 const CORRELATION_MATCHES = ['same-version', 'other-version', 'not-in-lockfile', 'no-lockfile', 'runtime']
@@ -147,6 +149,8 @@ function formatScoreLine (entry) {
   }
 
   let line = `${label}: ${escapeMarkdown(score.percent)}% (${escapeMarkdown(score.passed)}/${escapeMarkdown(score.scored)} scored`
+  // passed counts only full passes; each partial adds half its weight to the percent.
+  if (Number.isInteger(score.partial) && score.partial > 0) line += `, ${score.partial} partly met at half weight`
   if (score.cap !== null && score.cap !== undefined) line += `; capped at ${escapeMarkdown(score.cap)}%`
   line += ')'
   const notes = notesOf(score)
@@ -200,6 +204,7 @@ function ensureIndexes (data) {
   data.scope.excluded = Array.isArray(data.scope.excluded) ? data.scope.excluded : []
   data.score.scores = Array.isArray(data.score.scores) ? data.score.scores : []
   data.score.critical_gaps = Array.isArray(data.score.critical_gaps) ? data.score.critical_gaps : []
+  data.score.critical_partial = Array.isArray(data.score.critical_partial) ? data.score.critical_partial : []
   data.score.ignored = Array.isArray(data.score.ignored) ? data.score.ignored : []
   data.questions.questions = Array.isArray(data.questions.questions) ? data.questions.questions : []
   data.reportItems.items = Array.isArray(data.reportItems.items) ? data.reportItems.items : []
@@ -373,23 +378,29 @@ function renderProvenance (data) {
   return parts.length > 0 ? `Audited: ${parts.join(' · ')}.` : ''
 }
 
+// The verdicts whose source outcome, one of `words`, a live `status` overrules, and how the
+// source check went, such as "failed or partly met".
+function overruledBy (data, status, words) {
+  const verdicts = inScopeVerdicts(data).filter(verdict => {
+    return Object.hasOwn(words, verdict.outcome) && isRecord(verdict.live) && verdict.live.status === status
+  })
+  const how = Object.keys(words).filter(outcome => verdicts.some(verdict => verdict.outcome === outcome))
+  return { count: verdicts.length, how: how.map(outcome => words[outcome]).join(' or ') }
+}
+
 function renderSummaryBlock (data) {
   const lines = [`## Production readiness: ${statusText(data.score.status)}`, '']
   for (const entry of data.score.scores) lines.push(formatScoreLine(entry))
   lines.push(...scopeLines(data))
   // The module scores a live result over the static one, so say when it overruled the outcome
   // the judge submitted, or a scored pass or fail contradicts the item's verdict.
-  const overruled = inScopeVerdicts(data).filter(verdict => {
-    return verdict.outcome === 'fail' && isRecord(verdict.live) && verdict.live.status === 'confirmed'
-  }).length
-  if (overruled > 0) {
-    lines.push(`Live overrules static: ${overruled} ${overruled === 1 ? 'item' : 'items'} failed the source check but N|Solid confirmed the control live, so ${overruled === 1 ? 'it scores' : 'they score'} as a pass.`)
+  const overruled = overruledBy(data, 'confirmed', { fail: 'failed', partial: 'partly met' })
+  if (overruled.count > 0) {
+    lines.push(`Live overrules static: ${overruled.count} ${overruled.count === 1 ? 'item' : 'items'} ${overruled.how} the source check but N|Solid confirmed the control live, so ${overruled.count === 1 ? 'it scores' : 'they score'} as a pass.`)
   }
-  const unseen = inScopeVerdicts(data).filter(verdict => {
-    return verdict.outcome === 'pass' && isRecord(verdict.live) && verdict.live.status === 'no-signal'
-  }).length
-  if (unseen > 0) {
-    lines.push(`Live overrules static: ${unseen} ${unseen === 1 ? 'item' : 'items'} passed the source check but N|Solid saw no signal from the app, so ${unseen === 1 ? 'it scores' : 'they score'} as a fail.`)
+  const unseen = overruledBy(data, 'no-signal', { pass: 'passed', partial: 'partly met' })
+  if (unseen.count > 0) {
+    lines.push(`Live overrules static: ${unseen.count} ${unseen.count === 1 ? 'item' : 'items'} ${unseen.how} the source check but N|Solid saw no signal from the app, so ${unseen.count === 1 ? 'it scores' : 'they score'} as a fail.`)
   }
   const look = secondLookLine(data)
   if (look) lines.push(look)
@@ -425,10 +436,18 @@ function renderSecondLook (data) {
   return lines.join('\n')
 }
 
+// The critical fails, then, apart from them, the critical items partly met, as the module lists them.
 function renderCriticalGaps (data, options = {}) {
-  const gaps = data.score.critical_gaps.filter(gap => isRecord(gap) && typeof gap.id === 'string')
+  return [
+    renderCriticalList(data, 'Critical gaps', data.score.critical_gaps, options),
+    renderCriticalList(data, 'Critical items partly met', data.score.critical_partial, options)
+  ].filter(Boolean).join('\n\n')
+}
+
+function renderCriticalList (data, heading, entries, options) {
+  const gaps = entries.filter(gap => isRecord(gap) && typeof gap.id === 'string')
   if (gaps.length === 0) return ''
-  const lines = [`### Critical gaps (${gaps.length})`]
+  const lines = [`### ${heading} (${gaps.length})`]
   for (const gap of gaps) {
     const verdict = data.verdictById.get(gap.id)
     const summary = verdict && typeof verdict.summary === 'string' ? `: ${escapeMarkdown(verdict.summary)}` : ''
@@ -454,7 +473,7 @@ function staticGroups (data) {
   const index = scopeIndexFor(data)
   const groups = new Map()
   for (const verdict of inScopeVerdicts(data)) {
-    if (verdict.outcome !== 'pass' && verdict.outcome !== 'fail') continue
+    if (!STATIC_OUTCOMES.has(verdict.outcome)) continue
     if (hasLiveResult(verdict)) continue
     const group = typeof verdict.group === 'string' && verdict.group ? verdict.group : 'other'
     if (!groups.has(group)) groups.set(group, [])
@@ -497,13 +516,14 @@ function renderVerifiedSource (data) {
     }
     lines.push('')
 
-    const fails = verdicts.filter(verdict => verdict.outcome === 'fail')
-    if (fails.length > 0) {
-      lines.push('Failures:')
-      for (const fail of fails) {
-        const item = data.reportItemsById.get(fail.id)
+    for (const [heading, outcome] of [['Failures:', 'fail'], ['Partly met:', 'partial']]) {
+      const shortfalls = verdicts.filter(verdict => verdict.outcome === outcome)
+      if (shortfalls.length === 0) continue
+      lines.push(heading)
+      for (const shortfall of shortfalls) {
+        const item = data.reportItemsById.get(shortfall.id)
         const description = item && typeof item.description === 'string' ? item.description.trim() : ''
-        lines.push(`- ${inlineCode(fail.id)}${description ? ` — ${escapeInlineMarkdown(firstSentence(description))}` : ''}`)
+        lines.push(`- ${inlineCode(shortfall.id)}${description ? ` — ${escapeInlineMarkdown(firstSentence(description))}` : ''}`)
       }
       lines.push('')
     }
@@ -601,7 +621,9 @@ function renderLiveSignalMissing (data) {
   const lines = ['## Live signal missing', '']
   for (const verdict of verdicts) {
     // The summary is the source judge's; a passing one reads as success, so say the live check failed it.
-    const source = verdict.outcome === 'pass' ? 'Source check passed, scored as a fail: ' : ''
+    const source = verdict.outcome === 'pass'
+      ? 'Source check passed, scored as a fail: '
+      : verdict.outcome === 'partial' ? 'Source check partly met, scored as a fail: ' : ''
     lines.push(`- ${inlineCode(verdict.id)} — ${source}${escapeMarkdown(verdict.summary)}`)
     if (verdict.live.note) lines.push(`  - Note: ${escapeMarkdown(verdict.live.note)}`)
     const tags = regulatoryLine(verdict.id, data)
@@ -782,7 +804,7 @@ function alertsNsolidCanHost (data) {
       return typeof mechanism === 'string' && mechanism.includes('Runtime Metric + Alert')
     })
     if (!hostsAlert) continue
-    const staticFail = verdict.outcome === 'fail' && !hasLiveResult(verdict)
+    const staticFail = (verdict.outcome === 'fail' || verdict.outcome === 'partial') && !hasLiveResult(verdict)
     const noSignal = isRecord(verdict.live) && verdict.live.status === 'no-signal'
     if (staticFail || noSignal) qualifying.push({ verdict, observe })
   }

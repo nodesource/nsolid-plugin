@@ -19,7 +19,8 @@ const REASON_ORDER = [
   'evidence-changed',
   'absence-resolved',
   'answer-changed',
-  'no-previous-verdict'
+  'no-previous-verdict',
+  'files-changed'
 ]
 const COMMIT_PATTERN = /^[0-9a-f]{7,64}$/i
 const GITLINK_MODE = '160000'
@@ -28,6 +29,8 @@ const MAX_SUBMODULE_DEPTH = 8
 // A linked repository's name prefixes its paths in evidence, as in `infra:clusters/prod/api.yaml`.
 // Two characters at least, so the prefix never reads as a drive letter.
 const LINKED_NAME_PATTERN = /^[a-z0-9][a-z0-9._-]+$/
+// The audit's own files: step 2 rewrites applicability.yaml every run, and the runs live here.
+const AUDIT_FILES = '.nsolid/checklist/'
 const USAGE = 'usage: node checklist-reaudit.cjs --previous <prev-run-dir> --run <new-run-dir>'
 
 function reauditError (message) {
@@ -753,6 +756,10 @@ function reaudit (previousDirArg, runDirArg) {
     const current = linked.find(entry => entry.name === previous.name)
     addLinkedDiff(diff, previous, path.resolve(current.path))
   }
+  // A verdict can rest on files it doesn't cite: a route added without the check, a second
+  // Dockerfile. So a verdict is carried only when nothing changed since the previous run, in this
+  // repository, its submodules or a linked one. The other reasons say which items it touches.
+  const filesChanged = [...diff.paths, ...diff.opaque].some(file => !file.startsWith(AUDIT_FILES))
 
   const rejudge = []
   const carry = []
@@ -769,6 +776,7 @@ function reaudit (previousDirArg, runDirArg) {
     if (previous && absenceResolved(previous.verdict, diff)) reasons.push('absence-resolved')
     if (answerChanged(id, previousFacts, facts, questions)) reasons.push('answer-changed')
     if (!previous) reasons.push('no-previous-verdict')
+    if (reasons.length === 0 && filesChanged) reasons.push('files-changed')
 
     reasons.sort((left, right) => REASON_ORDER.indexOf(left) - REASON_ORDER.indexOf(right))
     if (reasons.length > 0) {

@@ -165,11 +165,11 @@ SHALL judge any section the table doesn't name as a group of its own.
 
 #### Scenario: A new audit finds an unfinished run
 
-- **GIVEN** the newest run's `run.json` has `status: "in-progress"`, the same `checklist_version` and the same commit as now, and every recorded linked checkout is still at its saved path and commit
+- **GIVEN** the newest run's `run.json` has `status: "in-progress"`, the same `checklist_version` and the same commit as now, a tree that was clean then and is now, and every recorded linked checkout is still at its saved path and commit
 - **WHEN** the skill starts an audit
 - **THEN** it compares the version with what `version` prints on stdout, without `--out`, so nothing in that run is overwritten
 - **AND** it resumes that run at the first step whose file is missing
-- **AND** if the version, primary commit or any linked checkout's commit differ, or a linked checkout, path or commit is missing, it starts a new run and says the unfinished one was left as it was
+- **AND** if the version, primary commit or any linked checkout's commit differ, the audited tree or a linked checkout is dirty, or a linked checkout, path or commit is missing, it starts a new run and says the unfinished one was left as it was
 
 #### Scenario: New content adds a section
 
@@ -179,16 +179,18 @@ SHALL judge any section the table doesn't name as a group of its own.
 
 ### Requirement: Verdicts follow the contract
 
-Each verdict SHALL carry an outcome from `pass`, `fail`, `needs-execution` and
-`self-attested`. Pass and fail SHALL carry a confidence. A pass SHALL cite at
-least one evidence path, and a fail SHALL cite one or list where it searched. Each
+Each verdict SHALL carry an outcome from `pass`, `partial`, `fail`, `needs-execution`
+and `self-attested`. Pass, partial and fail SHALL carry a confidence. A pass or a
+partial SHALL cite at least one evidence path, and a fail SHALL cite one or list where it searched. Each
 verdict SHALL carry one check result per item check, consistent with the outcome.
 
 #### Scenario: A partly met item
 
 - **GIVEN** one of an item's checks passes and another fails
 - **WHEN** the judge writes the verdict
-- **THEN** the outcome is `fail`, and the summary says which part is met
+- **THEN** the outcome is `partial`, and the summary says which part falls short
+- **AND** the score counts it for half its weight, and the report lists a critical one apart from the critical gaps
+- **AND** a security control missing from any service is a `fail`, not a `partial`
 
 #### Scenario: A fail by absence
 
@@ -565,15 +567,22 @@ in-scope item's hash and outcome.
 
 - **GIVEN** an earlier run failed an item by absence with `searched: ["runbooks/**"]` while `runbooks/payments.md` was deleted uncommitted, with `dirty_paths: ["runbooks/payments.md"]`, and the runbook has since been restored, so `git diff <commit>` is empty
 - **WHEN** the re-audit selects what to judge again
-- **THEN** it selects that item as `absence-resolved`, and it carries the fail when the runbook is still gone
+- **THEN** it selects that item as `absence-resolved`; when the runbook is still gone, it selects the item as `files-changed`
 
 #### Scenario: A runbook deleted inside a dirty submodule is restored
 
 - **GIVEN** an earlier run failed an item by absence with `searched: ["vendor/lib/docs/**"]` while `vendor/lib/docs/payments.md` was deleted uncommitted inside the submodule `vendor/lib`, with `dirty_paths: ["vendor/lib"]`, and the runbook has since been restored, so neither commit moved and the diff is empty
 - **WHEN** the re-audit selects what to judge again
-- **THEN** it selects that item as `absence-resolved`, because the files checked out now under a submodule that was dirty count as added, in the submodules nested in it too, and it carries the fail only when nothing the search matches is checked out there now
+- **THEN** it selects that item as `absence-resolved`, because the files checked out now under a submodule that was dirty count as added, in the submodules nested in it too
 - **AND** the same holds for a submodule inside a linked repository, searched as `infra:vendor/lib/docs/**`
 - **AND** when that submodule isn't checked out now, every item with evidence under `vendor/lib/` is selected
+
+#### Scenario: A change no verdict cites
+
+- **GIVEN** an earlier run passed an item on evidence `src/app.js`, and a later commit, or an uncommitted change, adds `src/routes.js`
+- **WHEN** the re-audit selects what to judge again
+- **THEN** it selects every item, each the change doesn't touch directly as `files-changed`, and carries nothing
+- **AND** a change under `.nsolid/checklist/`, the audit's own files, selects nothing
 
 #### Scenario: A service in a monorepo package
 

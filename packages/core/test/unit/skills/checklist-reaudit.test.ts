@@ -173,6 +173,13 @@ function reasonsFor (reauditData: Record<string, any>, id: string): string[] {
   return entry ? entry.reasons : []
 }
 
+// Any change since the previous run judges every item again: those it touches only indirectly
+// give files-changed as their reason, and nothing is carried.
+function assertFilesChanged (reauditData: Record<string, any>, ids: string[]): void {
+  for (const id of ids) assert.deepEqual(reasonsFor(reauditData, id), ['files-changed'])
+  assert.deepEqual(reauditData.carry, [])
+}
+
 after(async () => {
   for (const root of tempRoots) await fs.rm(root, { recursive: true, force: true })
 })
@@ -338,8 +345,7 @@ test('a modified file does not resolve a fail by absence', async () => {
   const runDir = await writeNewRun(repo, { ids: ['operations.runbook'] })
 
   const result = await reaudit(previousDir, runDir)
-  assert.deepEqual(result.reaudit.rejudge, [])
-  assert.deepEqual(result.reaudit.carry, ['operations.runbook'])
+  assertFilesChanged(result.reaudit, ['operations.runbook'])
 })
 
 test('a searched file without wildcards that changed resolves a fail by absence', async () => {
@@ -404,6 +410,45 @@ test('no-previous-verdict rejudges an id the previous run never judged', async (
   const result = await reaudit(previousDir, runDir)
   assert.deepEqual(reasonsFor(result.reaudit, 'code.new'), ['no-previous-verdict'])
   assert.deepEqual(result.reaudit.carry, ['code.old'])
+})
+
+test('a change to a file no verdict cites judges every item again', async () => {
+  const repo = await makeRepo()
+  const previousDir = await writePreviousRun(repo, {
+    verdicts: [{
+      group: 'security',
+      verdicts: [
+        { id: 'security.rate-limits', outcome: 'pass', summary: 'every route is limited', evidence: [{ path: 'src/app.js', note: 'the routes' }] },
+        { id: 'security.runbook', outcome: 'fail', summary: 'no runbook', searched: ['docs/runbook*.md'] }
+      ]
+    }]
+  })
+  // A route added in a file neither verdict cites or searched.
+  await fs.writeFile(path.join(repo.root, 'src', 'routes.js'), 'module.exports = []\n')
+  git(repo.root, ['add', '-A'])
+  git(repo.root, ['commit', '-q', '-m', 'add a route'])
+  const runDir = await writeNewRun(repo, { ids: ['security.rate-limits', 'security.runbook'] })
+
+  const result = await reaudit(previousDir, runDir)
+  assertFilesChanged(result.reaudit, ['security.rate-limits', 'security.runbook'])
+  assert.deepEqual(result.carried.verdicts, [])
+  assert.equal(result.summary, 'Re-audit: 2 to judge again, 0 carried, 0 to query live again.\n')
+})
+
+test("the audit's own files, and changes outside the audited directory, judge nothing again", async () => {
+  const repo = await makeRepo({ 'svc/src/a.js': 'module.exports = 1\n', 'other/index.js': 'module.exports = 2\n' })
+  const svc = { root: path.join(repo.root, 'svc'), commit: repo.commit }
+  const previousDir = await writePreviousRun(svc, {
+    verdicts: [{ group: 'code', verdicts: [{ id: 'code.item', outcome: 'pass', summary: 'a', evidence: [{ path: 'src/a.js', note: 'a' }] }] }]
+  })
+  // Step 2 rewrites applicability.yaml every run; the other package isn't audited.
+  await fs.writeFile(path.join(svc.root, '.nsolid', 'checklist', 'applicability.yaml'), 'answers: {}\n')
+  await fs.writeFile(path.join(repo.root, 'other', 'index.js'), 'module.exports = 3\n')
+  const runDir = await writeNewRun(svc, { ids: ['code.item'] })
+
+  const result = await reaudit(previousDir, runDir)
+  assert.deepEqual(result.reaudit.rejudge, [])
+  assert.deepEqual(result.reaudit.carry, ['code.item'])
 })
 
 test('carry copies a verdict unchanged, sets its group and carried_from, and prints the summary', async () => {
@@ -562,7 +607,7 @@ test('a fix judged uncommitted and reverted since is judged again', async () => 
   const result = await reaudit(previousDir, runDir)
   assert.deepEqual(reasonsFor(result.reaudit, 'code.fixed'), ['evidence-changed'])
   assert.deepEqual(reasonsFor(result.reaudit, 'code.untracked'), ['evidence-changed'])
-  assert.deepEqual(result.reaudit.carry, ['code.clean'])
+  assertFilesChanged(result.reaudit, ['code.clean'])
 })
 
 test('a runbook deleted uncommitted and restored since resolves the fail by absence', async () => {
@@ -591,7 +636,7 @@ test('a runbook deleted uncommitted and restored since resolves the fail by abse
   assert.deepEqual(result.reaudit.carry, [])
 })
 
-test('a runbook deleted uncommitted and still gone keeps the fail by absence carried', async () => {
+test('a runbook deleted uncommitted and still gone leaves the fail by absence unresolved', async () => {
   const repo = await makeRepo({ 'README.md': '# service\n', 'docs/runbook.md': '# runbook\n' })
   await fs.rm(path.join(repo.root, 'docs', 'runbook.md'))
   const previousDir = await writePreviousRun(repo, {
@@ -606,8 +651,7 @@ test('a runbook deleted uncommitted and still gone keeps the fail by absence car
   const runDir = await writeNewRun(repo, { ids: ['ops.runbook'] })
 
   const result = await reaudit(previousDir, runDir)
-  assert.deepEqual(result.reaudit.rejudge, [])
-  assert.deepEqual(result.reaudit.carry, ['ops.runbook'])
+  assertFilesChanged(result.reaudit, ['ops.runbook'])
 })
 
 test('the SKILL.md capture keeps a non-ASCII dirty path unquoted, and the re-audit accepts it', async () => {
@@ -681,7 +725,7 @@ test('in a monorepo package, paths are relative to the directory holding .nsolid
   assert.deepEqual(reasonsFor(result.reaudit, 'code.committed'), ['evidence-changed'])
   assert.deepEqual(reasonsFor(result.reaudit, 'code.dirty'), ['evidence-changed'])
   assert.deepEqual(reasonsFor(result.reaudit, 'code.missing-in-dirty'), ['absence-resolved'])
-  assert.deepEqual(result.reaudit.carry, ['docs.outside'])
+  assertFilesChanged(result.reaudit, ['docs.outside'])
 })
 
 test('a previous run in another schema version, or without one, needs a full audit', async () => {
@@ -819,7 +863,7 @@ test('a change inside a submodule whose pointer moved selects the items with evi
   const result = await reaudit(previousDir, runDir)
   assert.deepEqual(reasonsFor(result.reaudit, 'code.limits'), ['evidence-changed'])
   assert.deepEqual(reasonsFor(result.reaudit, 'operations.runbook'), ['absence-resolved'])
-  assert.deepEqual(result.reaudit.carry, ['code.other', 'code.app'])
+  assertFilesChanged(result.reaudit, ['code.other', 'code.app'])
 })
 
 test('uncommitted changes inside a submodule count, with its pointer unchanged', async () => {
@@ -833,7 +877,7 @@ test('uncommitted changes inside a submodule count, with its pointer unchanged',
   const result = await reaudit(previousDir, runDir)
   assert.deepEqual(reasonsFor(result.reaudit, 'code.limits'), ['evidence-changed'])
   assert.deepEqual(reasonsFor(result.reaudit, 'operations.runbook'), ['absence-resolved'])
-  assert.deepEqual(result.reaudit.carry, ['code.other', 'code.app'])
+  assertFilesChanged(result.reaudit, ['code.other', 'code.app'])
 })
 
 test('a runbook written inside a submodule and not committed resolves a fail by absence', async () => {
@@ -846,7 +890,7 @@ test('a runbook written inside a submodule and not committed resolves a fail by 
 
   const result = await reaudit(previousDir, runDir)
   assert.deepEqual(reasonsFor(result.reaudit, 'operations.runbook'), ['absence-resolved'])
-  assert.deepEqual(result.reaudit.carry, ['code.limits', 'code.other', 'code.app'])
+  assertFilesChanged(result.reaudit, ['code.limits', 'code.other', 'code.app'])
 })
 
 test("a submodule whose previous commit isn't fetched counts as changed throughout", async () => {
@@ -865,7 +909,7 @@ test("a submodule whose previous commit isn't fetched counts as changed througho
   const result = await reaudit(previousDir, runDir)
   assert.deepEqual(reasonsFor(result.reaudit, 'code.limits'), ['evidence-changed'])
   assert.deepEqual(reasonsFor(result.reaudit, 'code.other'), ['evidence-changed'])
-  assert.deepEqual(result.reaudit.carry, ['code.app', 'operations.runbook'])
+  assertFilesChanged(result.reaudit, ['code.app', 'operations.runbook'])
 })
 
 test('a submodule added since the previous run counts its files as added', async () => {
@@ -879,7 +923,7 @@ test('a submodule added since the previous run counts its files as added', async
   const result = await reaudit(previousDir, runDir)
   assert.deepEqual(reasonsFor(result.reaudit, 'operations.runbook'), ['absence-resolved'])
   assert.deepEqual(reasonsFor(result.reaudit, 'code.limits'), ['evidence-changed'])
-  assert.deepEqual(result.reaudit.carry, ['code.app'])
+  assertFilesChanged(result.reaudit, ['code.app'])
 })
 
 test('a submodule that was dirty in the previous run counts as changed throughout', async () => {
@@ -892,7 +936,7 @@ test('a submodule that was dirty in the previous run counts as changed throughou
   const result = await reaudit(previousDir, runDir)
   assert.deepEqual(reasonsFor(result.reaudit, 'code.limits'), ['evidence-changed'])
   assert.deepEqual(reasonsFor(result.reaudit, 'code.other'), ['evidence-changed'])
-  assert.deepEqual(result.reaudit.carry, ['code.app', 'operations.runbook'])
+  assertFilesChanged(result.reaudit, ['code.app', 'operations.runbook'])
 })
 
 // A fail by absence that searched under vendor/lib while docs/existing.md was deleted there,
@@ -915,7 +959,7 @@ test('a file deleted inside a submodule that was dirty, and restored since, reso
   assert.deepEqual(result.reaudit.carry, [])
 })
 
-test('a file deleted inside a submodule that was dirty, and still gone, keeps the fail by absence carried', async () => {
+test('a file deleted inside a submodule that was dirty, and still gone, leaves the fail by absence unresolved', async () => {
   const repo = await makeRepoWithSubmodule()
   await fs.rm(path.join(repo.root, 'vendor', 'lib', 'docs', 'existing.md'))
   const previousDir = await writePreviousRun(repo, { verdicts: DOCS_ABSENT })
@@ -924,8 +968,7 @@ test('a file deleted inside a submodule that was dirty, and still gone, keeps th
   const runDir = await writeNewRun(repo, { ids: ['ops.docs'] })
 
   const result = await reaudit(previousDir, runDir)
-  assert.deepEqual(result.reaudit.rejudge, [])
-  assert.deepEqual(result.reaudit.carry, ['ops.docs'])
+  assertFilesChanged(result.reaudit, ['ops.docs'])
 })
 
 test('a file restored inside a submodule nested in one that was dirty resolves a fail by absence', async () => {
@@ -963,7 +1006,7 @@ test('a submodule that was dirty and is no longer checked out counts as changed 
   const result = await reaudit(previousDir, runDir)
   assert.deepEqual(reasonsFor(result.reaudit, 'code.limits'), ['evidence-changed'])
   assert.deepEqual(reasonsFor(result.reaudit, 'code.other'), ['evidence-changed'])
-  assert.deepEqual(result.reaudit.carry, ['code.app', 'operations.runbook'])
+  assertFilesChanged(result.reaudit, ['code.app', 'operations.runbook'])
 })
 
 test('an untracked repository listed dirty as nested/ counts as changed throughout, its files as added', async () => {
@@ -1049,7 +1092,7 @@ test('a change in a linked repository selects the items with evidence there', as
   const result = await reaudit(previousDir, runDir)
   assert.deepEqual(reasonsFor(result.reaudit, 'delivery.limits'), ['evidence-changed'])
   assert.deepEqual(reasonsFor(result.reaudit, 'delivery.policy'), ['absence-resolved'])
-  assert.deepEqual(result.reaudit.carry, ['delivery.web', 'delivery.app'])
+  assertFilesChanged(result.reaudit, ['delivery.web', 'delivery.app'])
 })
 
 // A docs claim alone leaves a fail by absence that cites the doc and records where it searched.
@@ -1078,7 +1121,7 @@ test('a fail by absence that cites a doc is judged again when what it searched f
   assert.deepEqual(reasonsFor(result.reaudit, 'delivery.policy'), ['absence-resolved'])
 })
 
-test('a fail by absence that cites a doc stays carried when nothing it searched for is added', async () => {
+test('a fail by absence that cites a doc is not resolved when nothing it searched for is added', async () => {
   const infra = await makeInfraRepo()
   const repo = await makeRepo()
   const previousDir = await writePreviousRun(repo, { verdicts: CITED_ABSENCE_VERDICTS })
@@ -1089,8 +1132,7 @@ test('a fail by absence that cites a doc stays carried when nothing it searched 
   await linkInfra(previousDir, runDir, infra)
 
   const result = await reaudit(previousDir, runDir)
-  assert.deepEqual(result.reaudit.rejudge, [])
-  assert.deepEqual(result.reaudit.carry, ['delivery.policy'])
+  assertFilesChanged(result.reaudit, ['delivery.policy'])
 })
 
 test('uncommitted changes in a linked repository count too', async () => {
@@ -1105,7 +1147,7 @@ test('uncommitted changes in a linked repository count too', async () => {
   const result = await reaudit(previousDir, runDir)
   assert.deepEqual(reasonsFor(result.reaudit, 'delivery.limits'), ['evidence-changed'])
   assert.deepEqual(reasonsFor(result.reaudit, 'delivery.policy'), ['absence-resolved'])
-  assert.deepEqual(result.reaudit.carry, ['delivery.web', 'delivery.app'])
+  assertFilesChanged(result.reaudit, ['delivery.web', 'delivery.app'])
 })
 
 test("a linked repository whose previous commit isn't in its checkout counts as changed throughout", async () => {
@@ -1118,8 +1160,8 @@ test("a linked repository whose previous commit isn't in its checkout counts as 
   const result = await reaudit(previousDir, runDir)
   assert.deepEqual(reasonsFor(result.reaudit, 'delivery.limits'), ['evidence-changed'])
   assert.deepEqual(reasonsFor(result.reaudit, 'delivery.web'), ['evidence-changed'])
-  // Nothing there matches the policy the fail searched for, so it still holds.
-  assert.deepEqual(result.reaudit.carry, ['delivery.app', 'delivery.policy'])
+  // Nothing there matches the policy the fail searched for: only the change judges it again.
+  assertFilesChanged(result.reaudit, ['delivery.app', 'delivery.policy'])
 })
 
 test('a linked repository that was dirty in the previous run counts its dirty paths as changed', async () => {
@@ -1131,7 +1173,7 @@ test('a linked repository that was dirty in the previous run counts its dirty pa
 
   const result = await reaudit(previousDir, runDir)
   assert.deepEqual(reasonsFor(result.reaudit, 'delivery.web'), ['evidence-changed'])
-  assert.deepEqual(result.reaudit.carry, ['delivery.limits', 'delivery.app', 'delivery.policy'])
+  assertFilesChanged(result.reaudit, ['delivery.limits', 'delivery.app', 'delivery.policy'])
 })
 
 test('a file deleted inside a dirty submodule of a linked repository, and restored since, resolves a fail by absence', async () => {

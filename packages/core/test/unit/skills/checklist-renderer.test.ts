@@ -238,6 +238,58 @@ test('capped, uncapped and not-scored lines render from the score entries', asyn
   assert.match(result.summary, /^Self-attested: not scored this run \(1 need the team's confirmation\)$/m)
 })
 
+// Scoring model 2: a partial counts for half its weight in the static tier, and a critical one is
+// listed apart from the critical gaps.
+async function makePartialRun (live?: Record<string, any>): Promise<{ runDir: string, id: string }> {
+  const { runDir } = await makeRunDir()
+  const id = 'security-posture.rate-limiting-brute-force-prevention'
+  const file = path.join(runDir, 'verdicts', 'security.json')
+  const group = await readJson(file)
+  const verdict = group.verdicts.find((entry: Record<string, any>) => entry.id === id)
+  Object.assign(verdict, {
+    outcome: 'partial',
+    summary: 'the login route is limited; the password reset route is not',
+    checks: [{ result: 'pass' }, { result: 'fail', note: 'password reset has no limit' }]
+  })
+  if (live) verdict.live = live
+  await writeJson(file, group)
+  const score = await readJson(path.join(runDir, 'score.json'))
+  score.scoring_model = '2'
+  const staticScore = score.scores.find((entry: Record<string, any>) => entry.name === 'static')
+  Object.assign(staticScore, { passed: 37, partial: 1 })
+  score.critical_partial = live ? [] : [{ id }]
+  await writeJson(path.join(runDir, 'score.json'), score)
+  return { runDir, id }
+}
+
+test('a partial verdict renders in the score line, the source table and apart from the critical gaps', async () => {
+  const { runDir, id } = await makePartialRun()
+  const result = await renderChecklistReport(runDir)
+
+  assert.match(result.summary, /^Static: 49% \(37\/43 scored, 1 partly met at half weight; capped at 49%\)/m)
+  for (const text of [result.summary, result.markdown]) {
+    const section = text.split('### Critical items partly met (1)\n')[1]
+    assert.ok(section, 'the critical partial list is rendered')
+    assert.match(section, /^- security-posture\.rate-limiting-brute-force-prevention: the login route is limited; the password reset route is not$/m)
+    assert.ok(text.indexOf('### Critical gaps (4)') < text.indexOf('### Critical items partly met (1)'))
+  }
+  assert.doesNotMatch(result.markdown.split('### Critical items partly met')[0], /rate-limiting-brute-force-prevention/)
+  assert.match(result.markdown, /^\| `security-posture\.rate-limiting-brute-force-prevention` \| partial \| /m)
+  assert.match(result.markdown.split('Partly met:\n')[1], /^- `security-posture\.rate-limiting-brute-force-prevention`/)
+  assert.equal(result.run.items.find((item: Record<string, any>) => item.id === id).outcome, 'partial')
+})
+
+test('a live result that overrules a partial says the source check partly met it', async () => {
+  const observed = { tools: ['query_metric'], observed_at: '2026-10-27T15:00:00Z', note: 'checked' }
+  const confirmed = await renderChecklistReport((await makePartialRun({ status: 'confirmed', ...observed })).runDir)
+  assert.match(confirmed.summary, /^Live overrules static: 1 item partly met the source check but N\|Solid confirmed the control live, so it scores as a pass\.$/m)
+
+  // The fixture already has a pass with no signal.
+  const unseen = await renderChecklistReport((await makePartialRun({ status: 'no-signal', ...observed })).runDir)
+  assert.match(unseen.summary, /^Live overrules static: 2 items passed or partly met the source check but N\|Solid saw no signal from the app, so they score as a fail\.$/m)
+  assert.match(unseen.markdown, /^- `security-posture\.rate-limiting-brute-force-prevention` — Source check partly met, scored as a fail: /m)
+})
+
 test('a note that already says "not scored this run" is not repeated', () => {
   assert.equal(
     formatScoreLine({ name: 'live', label: 'Live', percent: null, passed: 0, scored: 0, cap: null, notes: ['not scored this run: no live results'] }),
