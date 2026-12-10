@@ -6,7 +6,7 @@ import { homedir, tmpdir } from 'node:os'
 import { delimiter, join } from 'node:path'
 
 // @ts-expect-error The repository's JavaScript generator intentionally has no TypeScript declarations.
-import { CODEX_MCP_STARTUP_TIMEOUT_SEC, generateCodexBootstrap, generateCodexMcpJson, generateMcpWrapper, HARNESS_VALUES as GENERATOR_HARNESS_VALUES, MCP_REMOTE_RUNTIME_PARENT_SEGMENTS, MCP_REMOTE_VERSION as GENERATOR_VERSION, PLUGIN_VERSION as GENERATOR_PLUGIN_VERSION } from '../../../../../scripts/plugin-generators.mjs'
+import { CODEX_MCP_STARTUP_TIMEOUT_SEC, CODEX_NSOLID_TOOL_TIMEOUT_SEC, generateCodexBootstrap, generateCodexMcpJson, generateMcpWrapper, HARNESS_VALUES as GENERATOR_HARNESS_VALUES, MCP_REMOTE_RUNTIME_PARENT_SEGMENTS, MCP_REMOTE_VERSION as GENERATOR_VERSION, PLUGIN_VERSION as GENERATOR_PLUGIN_VERSION } from '../../../../../scripts/plugin-generators.mjs'
 import { getMcpRemoteRuntimeParent, MCP_REMOTE_VERSION as CORE_VERSION } from '../../../src/mcp/mcp-remote-runtime.js'
 import { HARNESS_VALUES as CORE_HARNESS_VALUES, PLUGIN_OWNED_HARNESSES, NATIVE_PLUGIN_HARNESSES } from '../../../src/types.js'
 
@@ -235,13 +235,54 @@ describe('MCP wrapper runtime contract', () => {
     )
   })
 
-  it('keeps the committed Codex startup timeout in sync with the generator', () => {
+  it('keeps the committed Codex startup and nsolid tool timeout budgets in sync with the generator', () => {
     const generated = JSON.parse(generateCodexMcpJson())
     const committed = JSON.parse(readFileSync(join(repoRoot, '.mcp.json'), 'utf8'))
 
     assert.deepEqual(committed, generated)
-    for (const server of Object.values(generated.mcpServers) as Array<{ startup_timeout_sec: number }>) {
+    const servers = generated.mcpServers as Record<string, { startup_timeout_sec: number, tool_timeout_sec?: number }>
+    for (const server of Object.values(servers)) {
       assert.strictEqual(server.startup_timeout_sec, CODEX_MCP_STARTUP_TIMEOUT_SEC)
+    }
+
+    // Derive the longest capture from the recorded N|Solid tools/list schema.
+    const toolsList = JSON.parse(readFileSync(join(repoRoot, 'packages', 'core', 'test', 'fixtures', 'nsolid-mcp', 'tools-list.json'), 'utf8')) as {
+      tools: Array<{ name: string, inputSchema: { properties?: { durationMs?: { maximum?: number } } } }>
+    }
+    const findTool = (name: string) => {
+      const tool = toolsList.tools.find((candidate) => candidate.name === name)
+      assert.ok(tool, `${name} exists in the recorded tools/list fixture`)
+      return tool
+    }
+    const maxDurationMs = (name: string) => {
+      const maximum = findTool(name).inputSchema.properties?.durationMs?.maximum
+      assert.strictEqual(typeof maximum, 'number', `${name} declares a durationMs maximum`)
+      return maximum as number
+    }
+    findTool('take_heap_snapshot')
+
+    // Server-side wait budgets (apps/mcp/src/tools.ts); every N|Solid API read is
+    // bounded by the 120s client timeout (apps/mcp/src/main.ts).
+    const apiReadMs = 120000
+    const pathBudgetsMs: Record<string, number> = {
+      // command + analysis polling window + one late metadata read + one hotspots read
+      take_cpu_profile: maxDurationMs('take_cpu_profile') + 45000 + 30000 + 2 * apiReadMs,
+      take_heap_sampling: maxDurationMs('take_heap_sampling') + 45000,
+      take_heap_profile: maxDurationMs('take_heap_profile') + 120000,
+      // fixed command budget + one metadata read
+      take_heap_snapshot: 180000 + apiReadMs,
+    }
+
+    assert.ok(servers.nsolid, 'nsolid server is generated')
+    assert.strictEqual(servers.nsolid.tool_timeout_sec, CODEX_NSOLID_TOOL_TIMEOUT_SEC)
+    for (const [name, budgetMs] of Object.entries(pathBudgetsMs)) {
+      assert.ok(
+        CODEX_NSOLID_TOOL_TIMEOUT_SEC * 1000 > budgetMs,
+        `nsolid tool budget ${CODEX_NSOLID_TOOL_TIMEOUT_SEC}s must exceed ${name}'s ${budgetMs}ms path`
+      )
+    }
+    for (const [name, server] of Object.entries(servers)) {
+      if (name !== 'nsolid') assert.ok(!('tool_timeout_sec' in server), `${name} keeps the Codex default tool timeout`)
     }
   })
 

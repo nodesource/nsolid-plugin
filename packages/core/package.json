@@ -1,6 +1,7 @@
 {
   "name": "nsolid-plugin",
-  "version": "1.2.0",
+  "version": "2.0.0-console7.0",
+  "license": "MIT AND CC-BY-ND-4.0 AND CC-BY-4.0",
   "type": "module",
   "main": "dist/src/index.js",
   "types": "dist/src/index.d.ts",
@@ -23,14 +24,17 @@
     "skills:check": "node scripts/sync-shared-skill-assets.mjs --check",
     "bundle:sync": "node scripts/check-bundle-sync.mjs --sync",
     "bundle:check": "node scripts/check-bundle-sync.mjs --check",
+    "release:check": "node scripts/release-check.mjs",
     "prepublishOnly": "pnpm run build",
     "prepack": "pnpm run build && pnpm run skills:sync && pnpm run bundle:sync && node -e \"require('node:fs').chmodSync('dist/src/cli.js', 0o755)\""
   },
   "publishConfig": {
     "registry": "https://registry.npmjs.org/",
-    "access": "public"
+    "access": "public",
+    "tag": "console7"
   },
   "dependencies": {
+    "@nodesource/checklist": "1.0.1",
     "semver": "7.8.5",
     "smol-toml": "^1.3.1",
     "write-file-atomic": "^5.0.1",
@@ -43,7 +47,7 @@
     "typescript": "^5.7.0"
   },
   "engines": {
-    "node": ">=22.3.0"
+    "node": ">=22.13.0"
   },
   "files": [
     "dist/src/",

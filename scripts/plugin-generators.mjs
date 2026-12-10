@@ -41,10 +41,30 @@ export const MCP_REMOTE_RUNTIME_PARENT_SEGMENTS = ['.agents', 'nsolid-plugin', '
  */
 export const PLUGIN_VERSION = defaultBundle.version
 
+/**
+ * The plugin manifests' license: the same expression as every package.json that
+ * ships the plugin, since the skills carry the checklist module (MIT code,
+ * CC BY-ND 4.0 content) and its decision pack (CC BY 4.0). Guarded by
+ * packages/core/test/unit/checklist-license.test.ts.
+ */
+export const PLUGIN_LICENSE = 'MIT AND CC-BY-ND-4.0 AND CC-BY-4.0'
+
 // Keep in sync with packages/core/src/types.ts (guarded by a unit test).
 export const HARNESS_VALUES = ['claude', 'codex', 'opencode', 'antigravity', 'pi']
 
 export const CODEX_MCP_STARTUP_TIMEOUT_SEC = 60
+
+// Codex defaults tool_timeout_sec to 60, which a single max-length capture
+// already consumes. The nsolid server's capture tools wait on N|Solid API
+// reads, each bounded by its 120s client timeout:
+//   CPU profile:   duration + 45s command + 30s analysis polling, then at most
+//                  one late metadata read and one hotspots read (2 x 120s)
+//   heap sampling: duration + 45s
+//   heap tracking: duration + 120s
+//   heap snapshot: 180s command + one 120s metadata read
+// The longest is CPU at 60 + 45 + 30 + 240 = 375s; 420s leaves headroom. It is
+// not a hard wall-clock guarantee: network and server latency still vary.
+export const CODEX_NSOLID_TOOL_TIMEOUT_SEC = 420
 
 function getBundle (bundle) {
   return bundle ?? defaultBundle
@@ -65,7 +85,7 @@ export function generateClaudePluginJson (pluginPkgVersion, bundle) {
     author: { name: 'NodeSource' },
     homepage: 'https://nodesource.com',
     repository: 'https://github.com/NodeSource/nsolid-plugin',
-    license: 'MIT',
+    license: PLUGIN_LICENSE,
     skills: b.skills.map((skill) => `./skills/${skill.name}`),
     mcpServers: './.mcp.json',
   }
@@ -107,7 +127,7 @@ export function generateCodexPluginJson (pluginPkgVersion, bundle) {
     author: { name: 'NodeSource', url: 'https://nodesource.com' },
     homepage: 'https://nodesource.com',
     repository: 'https://github.com/NodeSource/nsolid-plugin',
-    license: 'MIT',
+    license: PLUGIN_LICENSE,
     keywords: ['nodesource', 'nsolid', 'nodejs', 'performance', 'security'],
     skills: './skills/',
     mcpServers: './.mcp.json',
@@ -129,6 +149,7 @@ export function generateCodexMcpJson (bundle) {
       command: 'node',
       args: ['-e', bootstrap, server.name],
       startup_timeout_sec: CODEX_MCP_STARTUP_TIMEOUT_SEC,
+      ...(server.name === 'nsolid' && { tool_timeout_sec: CODEX_NSOLID_TOOL_TIMEOUT_SEC }),
     }
   }
   return stableJson({ mcpServers })

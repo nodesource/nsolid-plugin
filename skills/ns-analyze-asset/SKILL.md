@@ -4,14 +4,14 @@ description: >-
   Analyzes an existing N|Solid diagnostic asset in N|Solid by asset ID or local asset path. Use when the user asks to inspect, review, summarize, or interpret an already-captured CPU profile, heap profile, heap sample, heap tracking file, or heap snapshot, including assets just produced by ns-generate-asset. Also use when the user asks to restore a deleted diagnostic profile or snapshot. Do not use to capture new profiles/snapshots.
 ---
 
-This skill reads assets through the N|Solid MCP server (`nsolid`) and bundled scripts. The scripts need the server's settings: `NSOLID_API_URL` and `NSOLID_API_TOKEN` in the environment, or `~/.agents/.nsolid-auth.json` with `apiUrl` and `token` (plus `tenant` when the token can use several tenants).
+This skill reads assets through the N|Solid MCP server (`nsolid`) and bundled scripts. The download script needs no settings of its own: the server's `download_asset` tool gives it a link that works once, without a token. The HTML report script reads the profile from the N|Solid API, so it needs the server's settings: `NSOLID_API_URL` and `NSOLID_API_TOKEN` in the environment, or `~/.agents/.nsolid-auth.json` with `apiUrl` and `token` (plus `tenant` when the token can use several tenants).
 
 ## Instructions
 
 When the user asks to restore a deleted profile or snapshot, pick the tenant (step 1), then go straight to [Restoring a Deleted Asset](#restoring-a-deleted-asset) instead of steps 2–10. Every other request follows the steps below.
 
 ### 1. Pick the Tenant
-- Most N|Solid tools take a `tenant`. When the token can use one tenant it is the default; otherwise call `list_tenants` (it takes no `tenant`) once and use the tenant the user names. Pass the same tenant to every tenant-scoped call, and set `NSOLID_TENANT` for the scripts.
+- Most N|Solid tools take a `tenant`. When you can use one tenant it is the default; otherwise call `list_tenants` (it takes no `tenant`) once and use the tenant the user names. Pass the same tenant to every tenant-scoped call, and set `NSOLID_TENANT` for the report script.
 
 ### 2. Identify the Asset
 - The user should provide an asset ID or an app name with asset type.
@@ -118,10 +118,10 @@ Rules:
   ```
   node "<skill-dir>/render-cpu-report.cjs" <assetId> --app <appName> --artifact
   ```
-  It writes `.nsolid/reports/cpu-<appName>-<date>-<assetIdPrefix>.html` (an interactive flame graph, time by package, the heaviest functions) and prints a JSON summary. **Never read the HTML into context.** If an Artifact tool is available, offer to publish the printed `artifactFile`; ask first, since publishing uploads the profile's data.
-- Ask the user if they want to download the asset. If they confirm, save it locally:
+  It writes `.nsolid/reports/cpu-<appName>-<date>-<assetIdPrefix>.html` (an interactive flame graph, time by package, the heaviest functions) and prints a JSON summary. **Never read the HTML into context.** If an Artifact tool is available, offer to publish the printed `artifactFile`; ask first, since publishing uploads the profile's data. If the script reports that N|Solid is not configured, say that the report needs the settings at the top of this skill, and go on without it.
+- Ask the user if they want to download the asset. If they confirm, and unless `.nsolid/assets/index.json` already has the asset, call `download_asset` with the `assetId` and save it right away with the `url` and `kind` it returns (the link works once, within 5 minutes, even when its download breaks off: if the script fails, ask for a new one):
   ```
-  node "<skill-dir>/fetch-nsolid-asset.cjs" <assetId> <appName>
+  node "<skill-dir>/fetch-nsolid-asset.cjs" <assetId> <appName> --link "<url>" --kind <kind>
   ```
 
 ## Restoring a Deleted Asset
@@ -137,5 +137,5 @@ Only when the user asks to bring back a deleted profile or snapshot. Never resto
 - Never restore a deleted asset unless the user asked for it.
 - Never analyze an asset that is not analyzed yet. Wait and ask again until the summary has real content, or say it isn't ready.
 - Do not lie about findings. If the summary lacks detail, say so explicitly.
-- Never read raw asset files or the HTML reports into context; download and render them only with the bundled `fetch-nsolid-asset.cjs` and `render-cpu-report.cjs`.
+- Never read raw asset files or the HTML reports into context. Download them only with the bundled `fetch-nsolid-asset.cjs` and a link from `download_asset`, render them only with `render-cpu-report.cjs`, and don't write the link into files or reports.
 - Read code from the workspace whenever it has the frame's file. `get_source_code` reads code out of a production process: use it only as the fallback in step 6.

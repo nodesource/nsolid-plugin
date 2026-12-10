@@ -1,0 +1,11 @@
+{
+  "language": "typescript",
+  "package_manager": "pnpm",
+  "lifecycle": "not-deployed",
+  "regulatory_scope": {
+    "PCI-DSS": "yes",
+    "GDPR (EU)": "no",
+    "Cyber Resilience Act (EU)": "undetermined",
+    "SOC 2": "yes"
+  }
+}
