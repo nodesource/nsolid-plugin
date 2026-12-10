@@ -128,10 +128,12 @@ Use direct CLI install as the primary install path for OpenCode. For Claude Code
 ### Claude Code
 
 ```bash
-claude plugin marketplace add NodeSource/nsolid-plugin
+claude plugin marketplace add NodeSource/nsolid-plugin#nsolid-console-7
 claude plugin install nsolid-plugin@nodesource
-nsolid-plugin setup --harness claude
+npx -y nsolid-plugin@console7 setup --harness claude
 ```
+
+`#nsolid-console-7` installs this Console 7 build; without it, Claude reads `main`, the Console 6 build. If you added NodeSource's marketplace from `main` before, remove it first with `claude plugin marketplace remove nodesource`: both builds use the marketplace name `nodesource`, and this one has every MCP server the Console 6 build has.
 
 Claude installs plugins through marketplaces. The repository root includes `.claude-plugin/marketplace.json`, so GitHub install works directly. If marketplace/local plugin install is unavailable, `nsolid-plugin install --harness claude` is the fallback direct installer and does not open a browser.
 
