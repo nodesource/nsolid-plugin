@@ -358,11 +358,9 @@ async function main (): Promise<void> {
             : 'Credentials present'
           console.log(`${paint.green('✓')} ${HARNESS_LABELS[installHarness]} — fallback direct install. ${authNote}`)
           if (installHarness === 'claude') {
-            console.log(`  ${paint.dim('Native plugin:')} ${paint.yellow('claude plugin marketplace add NodeSource/nsolid-plugin && claude plugin install nsolid-plugin@nodesource')}`)
+            console.log(`  ${paint.dim('Native plugin:')} ${paint.yellow('claude plugin marketplace add NodeSource/nsolid-plugin#nsolid-console-7 && claude plugin install nsolid-plugin@nodesource')}`)
           } else if (installHarness === 'codex') {
-            console.log(`  ${paint.dim('Native plugin:')} ${paint.yellow('codex plugin marketplace add NodeSource/nsolid-plugin && codex plugin add nsolid-plugin@nodesource')}`)
-          } else if (installHarness === 'antigravity') {
-            console.log(`  ${paint.dim('Native plugin:')} ${paint.yellow('agy plugin install https://github.com/NodeSource/nsolid-plugin.git')}`)
+            console.log(`  ${paint.dim('Native plugin:')} ${paint.yellow('codex plugin marketplace add NodeSource/nsolid-plugin --ref nsolid-console-7 && codex plugin add nsolid-plugin@nodesource')}`)
           }
           continue
         }

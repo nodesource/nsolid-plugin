@@ -9,7 +9,7 @@ N|Solid Plugin installs NodeSource AI skills and MCP servers into Claude Code, C
 | **Claude Code** | Root GitHub marketplace/plugin + `.claude-plugin/plugin.json` | Native plugin install, then explicit setup |
 | **Codex CLI** | Root GitHub marketplace/plugin + `.codex-plugin/plugin.json` | Native plugin install, then explicit setup |
 | **OpenCode** | CLI direct install (user-level skills + MCP config) | `nsolid-plugin setup --harness opencode` (auth + writes config); `nsolid-plugin install --harness opencode` refreshes it |
-| **Antigravity CLI** | Root GitHub plugin + `plugin.json` | `agy plugin install <repo-url>`, then explicit setup |
+| **Antigravity CLI** | Root GitHub plugin + `plugin.json` | Console 7: `nsolid-plugin install --harness antigravity` after setup (`agy plugin install <repo-url>` installs `main`, the Console 6 build) |
 | **Pi Agent** | npm package + `pi.skills` | `pi install npm:nsolid-pi-plugin@console7`, `nsolid-plugin setup --harness pi`, then `pi install npm:pi-mcp-adapter` |
 
 No harness relies on npm `postinstall` hooks. See `openspec/changes/cross-harness-plugin-installer/design.md` and `openspec/changes/cross-harness-plugin-installer/specs/installation-and-auth.md` for the full design rationale.
@@ -45,7 +45,7 @@ Skills are canonical in the repository-root `skills/` directory. The repo root i
 |---|---|---|
 | **Claude** | Root plugin | Native marketplace/plugin install; `setup` for auth + bridge |
 | **Codex** | Root plugin | Native marketplace/plugin install; `setup` for auth + bridge |
-| **Antigravity** | Root plugin | `agy plugin install <repo-url>`; `setup` for auth + bridge |
+| **Antigravity** | Root plugin | Console 7: direct install (`nsolid-plugin install`); `setup` for auth + bridge |
 | **Pi** | Pi npm package (`pi.skills`) | Pi package owns skills; `setup` writes auth/MCP config |
 | **OpenCode** | CLI direct install | `setup` authenticates, prepares the bridge, and writes MCP config/skills; `install` refreshes the direct config as a fallback |
 
@@ -140,10 +140,12 @@ Claude installs plugins through marketplaces. The repository root includes `.cla
 ### Codex CLI
 
 ```bash
-codex plugin marketplace add NodeSource/nsolid-plugin
+codex plugin marketplace add NodeSource/nsolid-plugin --ref nsolid-console-7
 codex plugin add nsolid-plugin@nodesource
-nsolid-plugin setup --harness codex
+npx -y nsolid-plugin@console7 setup --harness codex
 ```
+
+`--ref nsolid-console-7` installs this Console 7 build; without it, Codex reads `main`, the Console 6 build. If you added NodeSource's marketplace from `main` before, Codex asks you to remove it first: `codex plugin marketplace remove nodesource`, then run the commands above.
 
 Codex is marketplace-owned. A NodeSource-owned Git/local marketplace can be used as fallback if OpenAI curation is unavailable. Authentication remains explicit through `nsolid-plugin setup --harness codex` (or `npx -y nsolid-plugin@console7 setup --harness codex`).
 
@@ -159,11 +161,13 @@ OpenCode does not use this repository as a native plugin. `nsolid-plugin setup -
 ### Antigravity CLI
 
 ```bash
-agy plugin install https://github.com/NodeSource/nsolid-plugin.git
-nsolid-plugin setup --harness antigravity
+npx -y nsolid-plugin@console7 setup --harness antigravity
+npx -y nsolid-plugin@console7 install --harness antigravity
 ```
 
-Antigravity installs the repository root as a native plugin and stages skills/MCP wrappers under `~/.gemini/config/plugins/nsolid-plugin/`. Install does not start auth.
+For Console 7, use the direct install above. `agy plugin install https://github.com/NodeSource/nsolid-plugin.git` installs `main`, the Console 6 build: Antigravity documents no way to install a branch, and installing this build natively is not verified yet. If you installed the Console 6 plugin natively, remove it first with `agy plugin uninstall nsolid-plugin`.
+
+A native install stages skills/MCP wrappers under `~/.gemini/config/plugins/nsolid-plugin/`. Install does not start auth.
 
 ### Pi Agent
 

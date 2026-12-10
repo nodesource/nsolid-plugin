@@ -20,13 +20,16 @@ export function piInstallCommand (version: string = pluginVersion()): string {
 
 /** Native install command shown when the plugin is missing for a harness. */
 function nativeInstallHint (harness: HarnessType): string {
+  const version = pluginVersion()
   switch (harness) {
+    // The Console 7 build lives on the nsolid-console-7 branch; `main` is the Console 6 build.
     case 'claude':
-      return 'claude plugin marketplace add NodeSource/nsolid-plugin && claude plugin install nsolid-plugin@nodesource'
+      return 'claude plugin marketplace add NodeSource/nsolid-plugin#nsolid-console-7 && claude plugin install nsolid-plugin@nodesource'
     case 'codex':
-      return 'codex plugin marketplace add NodeSource/nsolid-plugin && codex plugin add nsolid-plugin@nodesource'
+      return 'codex plugin marketplace add NodeSource/nsolid-plugin --ref nsolid-console-7 && codex plugin add nsolid-plugin@nodesource'
     case 'antigravity':
-      return 'agy plugin install https://github.com/NodeSource/nsolid-plugin.git'
+      // `agy plugin install` takes no branch, so it would install `main`: point at the direct install.
+      return `npx -y nsolid-plugin@${version} install --harness antigravity`
     case 'pi':
       return piInstallCommand()
     default:

@@ -131,7 +131,25 @@ describe('formatDoctorReport', () => {
     const out = formatDoctorReport(report, 'codex', false)
 
     assert.ok(out.includes('Plugin        ✗ not installed'))
-    assert.ok(out.includes('codex plugin marketplace add NodeSource/nsolid-plugin'))
+    assert.ok(out.includes('codex plugin marketplace add NodeSource/nsolid-plugin --ref nsolid-console-7'))
+  })
+
+  it('points the Claude Code install hint at the Console 7 branch', async () => {
+    const { formatDoctorReport } = await import('../../../src/utils/format.js')
+    const report = makeReport({ plugin: { status: 'missing', installed: false }, healthy: false })
+    const out = formatDoctorReport(report, 'claude', false)
+
+    assert.ok(out.includes('claude plugin marketplace add NodeSource/nsolid-plugin#nsolid-console-7'))
+  })
+
+  it('gives Antigravity the direct install at this version, since agy installs no branch', async () => {
+    const { formatDoctorReport } = await import('../../../src/utils/format.js')
+    const { pluginVersion } = await import('../../../src/utils/plugin-version.js')
+    const report = makeReport({ plugin: { status: 'missing', installed: false }, healthy: false })
+    const out = formatDoctorReport(report, 'antigravity', false)
+
+    assert.ok(out.includes(`npx -y nsolid-plugin@${pluginVersion()} install --harness antigravity`))
+    assert.ok(!out.includes('agy plugin install'))
   })
 
   it('shows the Pi install hint for a missing pi plugin', async () => {
