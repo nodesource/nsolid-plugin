@@ -34,6 +34,19 @@ export interface McpServerRef {
    * ~/.agents/.nsolid-auth.json), see auth/nsolid-settings.ts.
    */
   credentials?: 'nsolid';
+  /**
+   * Installer-internal, never read from a bundle: header names this install
+   * deliberately leaves out (for example `Authorization` when the N|Solid MCP
+   * server uses OAuth). Merging drops them, matched case-insensitively, from an
+   * existing entry so a stale token is not kept; other headers stay.
+   */
+  removeHeaders?: string[];
+  /**
+   * Installer-internal, never read from a bundle: the harness's MCP client
+   * should sign in with OAuth (no token header). The installer warns when an
+   * entry kept headers of its own that turn the client's OAuth detection off.
+   */
+  oauth?: boolean;
 }
 
 export interface Credentials {

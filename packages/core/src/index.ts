@@ -16,12 +16,13 @@ import type {
   BundleDescriptor,
   Credentials,
   Logger,
+  McpServerRef,
 } from './types.js'
 import { PLUGIN_OWNED_HARNESSES, NATIVE_PLUGIN_HARNESSES } from './types.js'
 import { validateBundle } from './validate.js'
 import { ensureAuthenticated, loadCredentials, isExpired, removeCredentials } from './auth/index.js'
 import { resolveMcpUrl } from './auth/mcp-url.js'
-import { readNsolidSettings, nsolidSettingsPath } from './auth/nsolid-settings.js'
+import { readNsolidSettings, nsolidSetupHint, NsolidSettingsError } from './auth/nsolid-settings.js'
 import { installSkills, installSkillsToDirectory, uninstallSkills, SkillCopyError } from './skills/skill-copier.js'
 import { linkSkillsToHarness, unlinkSkillsFromHarness } from './skills/skill-linker.js'
 import {
@@ -346,18 +347,37 @@ export async function install (options: InstallOptions): Promise<InstallResult> 
   }
 
   // N|Solid servers take the N|Solid settings; without them they are left out.
-  const nsolid = readNsolidSettings()
+  let nsolid: ReturnType<typeof readNsolidSettings> = null
+  let nsolidInvalid = false
+  try {
+    nsolid = readNsolidSettings()
+  } catch (err) {
+    // Settings that cannot be trusted (a broken file, an invalid
+    // NSOLID_MCP_AUTH / "mcpAuth"): leave the server, and any entry already
+    // configured, alone rather than guess how it authenticates.
+    if (!(err instanceof NsolidSettingsError)) throw err
+    nsolidInvalid = true
+    if (bundle.mcpServers.some((s) => s.credentials === 'nsolid')) {
+      result.errors.push(`N|Solid MCP not configured: ${err.message}`)
+    }
+  }
   if (nsolid) {
     variables.NSOLID_MCP_URL = nsolid.mcpUrl
-    if (nsolid.token) variables.NSOLID_API_TOKEN = nsolid.token
+    // Under OAuth the token stays for the skills' scripts: MCP never gets it.
+    if (nsolid.mcpAuth === 'token' && nsolid.token) variables.NSOLID_API_TOKEN = nsolid.token
   }
   const mcpServers = bundle.mcpServers
     .filter((s) => s.credentials !== 'nsolid' || nsolid)
-    // Without a token, the harness signs the person in with OAuth: no header to send.
-    .map((s) => (s.credentials === 'nsolid' && !nsolid?.token ? { ...s, headers: {} } : s))
-  const skippedNsolid = bundle.mcpServers.filter((s) => s.credentials === 'nsolid' && !nsolid)
+    .map((s) => (s.credentials === 'nsolid' && nsolid?.mcpAuth === 'oauth' ? withoutTokenHeaders(s) : s))
+  const skippedNsolid = nsolidInvalid ? [] : bundle.mcpServers.filter((s) => s.credentials === 'nsolid' && !nsolid)
 
   const mcpConfigPath = adapter.getMcpConfigPath()
+
+  // Said whenever the server is left out for lack of settings, including when
+  // it is the only server (nothing else to write).
+  if (adapter.supportsMcp() && canConfigureMcp && skippedNsolid.length > 0) {
+    progress.step('N|Solid MCP', `skipped ${skippedNsolid.map((s) => s.name).join(', ')} — ${nsolidSetupHint()}`)
+  }
 
   if (adapter.supportsMcp() && mcpServers.length > 0 && canConfigureMcp) {
     try {
@@ -366,9 +386,7 @@ export async function install (options: InstallOptions): Promise<InstallResult> 
         logger,
       })
       result.mcpServersConfigured = mcpServers.map((s) => s.name)
-      if (skippedNsolid.length > 0) {
-        progress.step('N|Solid MCP', `skipped ${skippedNsolid.map((s) => s.name).join(', ')} — set NSOLID_MCP_URL (and NSOLID_API_TOKEN, unless the server signs people in with OAuth), or write ${nsolidSettingsPath()}`)
-      }
+      if (options.harness === 'pi') await warnPiOAuthHeaders(adapter, mcpServers, progress, logger)
       const targetConfigPath = mcpConfigPath ?? adapter.getMcpConfigPath() ?? 'MCP config'
       progress.step('Merging MCP servers', `${result.mcpServersConfigured.join(', ')} into ${targetConfigPath}\n(backup saved)`)
       logger.info('install.mcp.done', { harness: options.harness, servers: result.mcpServersConfigured })
@@ -378,7 +396,7 @@ export async function install (options: InstallOptions): Promise<InstallResult> 
     }
   } else if (adapter.supportsMcp() && bundle.mcpServers.length > 0 && !canConfigureMcp) {
     progress.step('MCP servers', `skipped — run nsolid-plugin setup --harness ${options.harness} first`)
-  } else if (bundle.mcpServers.length > 0) {
+  } else if (!adapter.supportsMcp() && bundle.mcpServers.length > 0) {
     result.errors.push(
       `Bundle defines ${bundle.mcpServers.length} MCP server(s) but harness "${options.harness}" does not support MCP — they were not installed`
     )
@@ -390,7 +408,9 @@ export async function install (options: InstallOptions): Promise<InstallResult> 
     }
 
     if (mcpConfigPath && result.mcpServersConfigured.length > 0) {
-      const mcpEntries = bundle.mcpServers.map((s) => ({ name: s.name, configPath: mcpConfigPath }))
+      // Only what this install wrote: a server left out (N|Solid without valid
+      // settings) may be someone's own entry, which uninstall must not remove.
+      const mcpEntries = result.mcpServersConfigured.map((name) => ({ name, configPath: mcpConfigPath }))
       await addTrackedMcps(mcpEntries, options.harness, logger)
     }
   } catch (err) {
@@ -411,6 +431,61 @@ export async function install (options: InstallOptions): Promise<InstallResult> 
   }
   logger.info('install.finish', { success: result.success, errors: result.errors.length })
   return result
+}
+
+/**
+ * pi-mcp-adapter detects OAuth implicitly only for an entry without headers:
+ * headers of the person's own, kept on an OAuth entry, turn that detection off
+ * unless OAuth is set explicitly for the server (`"auth": "oauth"` in the
+ * adapter's mcp-adapter.json, which wins over mcp.json). Setup does not read
+ * that file, so the warning is conditional, and the headers are not removed
+ * (they may be needed). Header names only, never values. It goes through the
+ * progress reporter: shown by the CLI, not with --quiet or silent progress
+ * (install() without a reporter is silent on a reinstall); the logger prints
+ * it too, but only when verbose.
+ */
+async function warnPiOAuthHeaders (
+  adapter: ReturnType<typeof getAdapter>,
+  servers: McpServerRef[],
+  progress: ProgressReporter,
+  logger: Logger
+): Promise<void> {
+  const oauthNames = servers.filter((s) => s.oauth).map((s) => s.name)
+  if (oauthNames.length === 0) return
+  let written: Awaited<ReturnType<typeof adapter.readMcpConfig>>
+  try {
+    written = await adapter.readMcpConfig()
+  } catch (err) {
+    logger.warn('install.pi.oauthHeaders.unreadable', { message: (err as Error).message })
+    return
+  }
+  for (const name of oauthNames) {
+    const headers = written.mcpServers[name]?.headers
+    const names = headers && typeof headers === 'object' ? Object.keys(headers) : []
+    if (names.length === 0) continue
+    progress.warn(
+      `Pi may not sign in to ${name} with OAuth`,
+      `its entry in ${adapter.getMcpConfigPath() ?? 'the Pi MCP config'} keeps headers of your own (${names.join(', ')}). ` +
+      `With headers, pi-mcp-adapter uses OAuth for ${name} only when it is set explicitly: "${name}": { "auth": "oauth" } under "mcpServers" in the mcp-adapter.json beside it. ` +
+      `If that is not set, add it or remove the headers. Then run /mcp-auth ${name} in Pi.`
+    )
+    logger.warn('install.pi.oauthHeaders', { server: name, headers: names })
+  }
+}
+
+/**
+ * The server as configured for OAuth: headers that carry the N|Solid API token
+ * are left out, and named for removal so an entry configured earlier with the
+ * token does not keep it. Other headers (literal ones) stay.
+ */
+function withoutTokenHeaders (server: McpServerRef): McpServerRef {
+  const tokenHeaders = Object.keys(server.headers).filter((name) => server.headers[name]!.includes('$' + '{NSOLID_API_TOKEN}'))
+  return {
+    ...server,
+    headers: Object.fromEntries(Object.entries(server.headers).filter(([name]) => !tokenHeaders.includes(name))),
+    removeHeaders: tokenHeaders,
+    oauth: true,
+  }
 }
 
 /**
