@@ -4,7 +4,7 @@ description: >-
   Diagnoses memory growth, heap spikes, RSS increases, OOMs, and suspected leaks in Node.js apps using supplied heap evidence or N|Solid heap sampling/snapshots from N|Solid. Use when the user reports memory leak, heap growing, high RSS, out-of-memory, heap snapshot/profile analysis, or wants memory root-cause triage.
 ---
 
-This skill reads N|Solid data through the N|Solid MCP server (`nsolid`) and bundled scripts. The scripts need no settings of their own: the server's `download_asset` tool gives the download script a link that works once, without a token.
+This skill reads N|Solid data through the N|Solid MCP server (`nsolid`) and bundled scripts. The scripts need no settings of their own: the download script uses the API settings when they are set, and otherwise takes a link from the server's `download_asset` tool that works once, without a token.
 
 ### 1. Use Provided Evidence First
 - Parse the prompt for app name, agent ID, asset ID, local heap file path, heap summary, constructor table, retained-size output, or OOM context before calling tools.
@@ -50,9 +50,15 @@ This skill reads N|Solid data through the N|Solid MCP server (`nsolid`) and bund
 
 ### 7. Save the Full Asset
 - Use the app name recorded from the prompt or discovery; the summary does not include it.
-- Unless `.nsolid/assets/index.json` already has the asset, call `download_asset` with the `assetId` and save it right away with the `url` and `kind` it returns (the link works once, within 5 minutes, even when its download breaks off: if the script fails, ask for a new one):
+- Run the bundled download script with the asset ID first. It reuses a file already in `.nsolid/assets/`, or downloads with the API settings:
   ```
-  node "<skill-dir>/fetch-nsolid-asset.cjs" <assetId> <appName> --link "<url>" --kind <kind>
+  node "<skill-dir>/fetch-nsolid-asset.cjs" <assetId> <appName>
+  ```
+- Only when it exits with code 2, call `download_asset` with the `assetId` and pass the `url` it returns on stdin right away, never as an argument, with the `kind` it returns (the link works once, within 5 minutes, even when its download breaks off: if the script fails, ask for a new one; in PowerShell, pipe it: `'<url>' | node ...`):
+  ```
+  node "<skill-dir>/fetch-nsolid-asset.cjs" <assetId> <appName> --kind <kind> --link-stdin <<'EOF'
+  <url>
+  EOF
   ```
 - It writes `.nsolid/assets/heapprofile-<appName>-<assetIdPrefix>.heapprofile` for a heap sampling (`.heapsnapshot` for a snapshot) and registers it in `.nsolid/assets/index.json`. It is idempotent and reuses an existing download.
 
@@ -91,4 +97,4 @@ This skill reads N|Solid data through the N|Solid MCP server (`nsolid`) and bund
 - Do not turn a user-supplied asset review into a fresh capture workflow unless the user asked for that or approved it.
 - Prioritize `take_heap_sampling` over `take_heap_snapshot` to minimize production impact.
 - After a successful `heap_summary`, analyze that summary instead of falling back to a generic telemetry-only conclusion.
-- Download assets only with the bundled `fetch-nsolid-asset.cjs` and a link from `download_asset`, never read them into context, and don't write the link into files or reports.
+- Download assets only with the bundled `fetch-nsolid-asset.cjs`, and never read them into context. A link from `download_asset` is a credential: pass it on stdin, never as a command argument, and don't write it into files or reports.

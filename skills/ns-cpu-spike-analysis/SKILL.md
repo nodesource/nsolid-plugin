@@ -5,8 +5,9 @@ description: >-
 ---
 
 This skill reads N|Solid data through the N|Solid MCP server (`nsolid`)
-and two bundled scripts. The download script needs no settings of its own: the
-server's `download_asset` tool gives it a link that works once, without a token.
+and two bundled scripts. The download script needs no settings of its own: it
+uses the settings below when they are set, and otherwise takes a link from the
+server's `download_asset` tool that works once, without a token.
 The report script reads the profile from the N|Solid API, so it needs the
 server's settings: `NSOLID_API_URL` and `NSOLID_API_TOKEN` in the environment,
 or `~/.agents/.nsolid-auth.json` with `apiUrl` and `token` (plus `tenant` when
@@ -65,11 +66,17 @@ the token can use several tenants).
 - When the evidence is `continuous_hotspots` alone, there is no single asset to render: skip this step and step 7, unless a continuous V8 profile from `list_assets` covers the spike.
 
 ### 7. Save the Full Profile
-- Unless `.nsolid/assets/index.json` already has the asset, call `download_asset` with the `assetId` and save it right away with the `url` and `kind` it returns (the link works once, within 5 minutes, even when its download breaks off: if the script fails, ask for a new one):
+- Run the bundled download script with the asset ID first. It reuses a file already in `.nsolid/assets/`, or downloads with the API settings above:
   ```
-  node "<skill-dir>/fetch-nsolid-asset.cjs" <assetId> <appName> --link "<url>" --kind <kind>
+  node "<skill-dir>/fetch-nsolid-asset.cjs" <assetId> <appName>
   ```
-- The script is idempotent: if the asset is already in `.nsolid/assets/`, it reuses the file without downloading it again. It writes `.nsolid/assets/cpuprofile-<appName>-<assetIdPrefix>.cpuprofile` and registers it in `.nsolid/assets/index.json`.
+- Only when it exits with code 2, call `download_asset` with the `assetId` and pass the `url` it returns on stdin right away, never as an argument, with the `kind` it returns (the link works once, within 5 minutes, even when its download breaks off: if the script fails, ask for a new one; in PowerShell, pipe it: `'<url>' | node ...`):
+  ```
+  node "<skill-dir>/fetch-nsolid-asset.cjs" <assetId> <appName> --kind <kind> --link-stdin <<'EOF'
+  <url>
+  EOF
+  ```
+- The script is idempotent: if the asset is already in `.nsolid/assets/`, it reuses the file without downloading it again or needing a link. It writes `.nsolid/assets/cpuprofile-<appName>-<assetIdPrefix>.cpuprofile` and registers it in `.nsolid/assets/index.json`.
 - Do NOT use direct HTTP calls or `curl`. The bundled scripts are the only supported download paths inside this skill.
 
 ### 8. Identify the Culprit
@@ -150,7 +157,7 @@ the token can use several tenants).
 - NEVER ask for capture approval on a telemetry alert unless the user explicitly requested read-only/offline behavior.
 - NEVER call discovery tools only to restate the same app and spike value the user already provided; continue to the target-agent selection and profile.
 - NEVER read `.cpuprofile` files or the HTML reports into context. The bundled scripts write them; their printed summaries are what you use.
-- Download assets only with the bundled `fetch-nsolid-asset.cjs` and a link from `download_asset`, and write reports only with `render-cpu-report.cjs` (no direct HTTP calls or curl). Don't write the link into files or reports. The only other shell helpers allowed by this skill are the bundled same-directory `workspace-delta.cjs` and `checklist-prevention.cjs`.
+- Download assets only with the bundled `fetch-nsolid-asset.cjs`, and write reports only with `render-cpu-report.cjs` (no direct HTTP calls or curl). A link from `download_asset` is a credential: pass it on stdin, never as a command argument, and don't write it into files or reports. The only other shell helpers allowed by this skill are the bundled same-directory `workspace-delta.cjs` and `checklist-prevention.cjs`.
 - NEVER publish a report as an artifact without asking: it uploads the profile's data.
 - Read code from the workspace whenever it has the frame's file. `get_source_code` reads code out of a production process: use it only as the fallback in step 9.
 - NEVER paste a whole file or the entire `get_source_code` response when only part of it is relevant. Keep the report focused on the code that explains the problem and proposed fix.

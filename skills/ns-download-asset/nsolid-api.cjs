@@ -31,8 +31,9 @@ function readConfig () {
   if (fs.existsSync(CONFIG_FILE)) {
     try {
       file = JSON.parse(fs.readFileSync(CONFIG_FILE, 'utf8'))
-    } catch (err) {
-      throw new Error(`${CONFIG_FILE} is not valid JSON: ${err.message}`)
+    } catch {
+      // The parser's message quotes the input, which may hold the token.
+      throw new Error(`${CONFIG_FILE} is not valid JSON`)
     }
   }
   const apiUrl = process.env.NSOLID_API_URL || file.apiUrl
@@ -82,14 +83,14 @@ async function save (res, dest) {
 /**
  * Downloads from a link the `download_asset` tool gave: it needs no token, works
  * once, and expires after a few minutes. The link is the credential, so plain
- * http only to this machine, as for the API URL.
+ * http only to this machine, as for the API URL, and no error repeats it.
  */
 async function downloadLink (link, dest) {
   let url
   try {
     url = new URL(link)
   } catch {
-    throw new Error(`not a URL: ${link}`)
+    throw new Error('the download link is not a URL')
   }
   if (url.protocol !== 'https:' && !(url.protocol === 'http:' && LOCAL_HOSTS.has(url.hostname))) {
     throw new Error('the download link must use https (plain http only for localhost)')
