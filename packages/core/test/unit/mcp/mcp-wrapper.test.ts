@@ -6,7 +6,7 @@ import { homedir, tmpdir } from 'node:os'
 import { delimiter, join } from 'node:path'
 
 // @ts-expect-error The repository's JavaScript generator intentionally has no TypeScript declarations.
-import { CODEX_MCP_STARTUP_TIMEOUT_SEC, generateCodexBootstrap, generateCodexMcpJson, generateMcpWrapper, HARNESS_VALUES as GENERATOR_HARNESS_VALUES, MCP_REMOTE_RUNTIME_PARENT_SEGMENTS, MCP_REMOTE_VERSION as GENERATOR_VERSION, PLUGIN_VERSION as GENERATOR_PLUGIN_VERSION } from '../../../../../scripts/plugin-generators.mjs'
+import { CODEX_MCP_STARTUP_TIMEOUT_SEC, CODEX_NSOLID_TOOL_TIMEOUT_SEC, generateCodexBootstrap, generateCodexMcpJson, generateMcpWrapper, HARNESS_VALUES as GENERATOR_HARNESS_VALUES, MCP_REMOTE_RUNTIME_PARENT_SEGMENTS, MCP_REMOTE_VERSION as GENERATOR_VERSION, PLUGIN_VERSION as GENERATOR_PLUGIN_VERSION } from '../../../../../scripts/plugin-generators.mjs'
 import { getMcpRemoteRuntimeParent, MCP_REMOTE_VERSION as CORE_VERSION } from '../../../src/mcp/mcp-remote-runtime.js'
 import { HARNESS_VALUES as CORE_HARNESS_VALUES, PLUGIN_OWNED_HARNESSES, NATIVE_PLUGIN_HARNESSES } from '../../../src/types.js'
 
@@ -235,13 +235,54 @@ describe('MCP wrapper runtime contract', () => {
     )
   })
 
-  it('keeps the committed Codex startup timeout in sync with the generator', () => {
+  it('keeps the committed Codex startup and nsolid tool timeout budgets in sync with the generator', () => {
     const generated = JSON.parse(generateCodexMcpJson())
     const committed = JSON.parse(readFileSync(join(repoRoot, '.mcp.json'), 'utf8'))
 
     assert.deepEqual(committed, generated)
-    for (const server of Object.values(generated.mcpServers) as Array<{ startup_timeout_sec: number }>) {
+    const servers = generated.mcpServers as Record<string, { startup_timeout_sec: number, tool_timeout_sec?: number }>
+    for (const server of Object.values(servers)) {
       assert.strictEqual(server.startup_timeout_sec, CODEX_MCP_STARTUP_TIMEOUT_SEC)
+    }
+
+    // Derive the longest capture from the recorded N|Solid tools/list schema.
+    const toolsList = JSON.parse(readFileSync(join(repoRoot, 'packages', 'core', 'test', 'fixtures', 'nsolid-mcp', 'tools-list.json'), 'utf8')) as {
+      tools: Array<{ name: string, inputSchema: { properties?: { durationMs?: { maximum?: number } } } }>
+    }
+    const findTool = (name: string) => {
+      const tool = toolsList.tools.find((candidate) => candidate.name === name)
+      assert.ok(tool, `${name} exists in the recorded tools/list fixture`)
+      return tool
+    }
+    const maxDurationMs = (name: string) => {
+      const maximum = findTool(name).inputSchema.properties?.durationMs?.maximum
+      assert.strictEqual(typeof maximum, 'number', `${name} declares a durationMs maximum`)
+      return maximum as number
+    }
+    findTool('take_heap_snapshot')
+
+    // Server-side wait budgets (apps/mcp/src/tools.ts); every N|Solid API read is
+    // bounded by the 120s client timeout (apps/mcp/src/main.ts).
+    const apiReadMs = 120000
+    const pathBudgetsMs: Record<string, number> = {
+      // command + analysis polling window + one late metadata read + one hotspots read
+      take_cpu_profile: maxDurationMs('take_cpu_profile') + 45000 + 30000 + 2 * apiReadMs,
+      take_heap_sampling: maxDurationMs('take_heap_sampling') + 45000,
+      take_heap_profile: maxDurationMs('take_heap_profile') + 120000,
+      // fixed command budget + one metadata read
+      take_heap_snapshot: 180000 + apiReadMs,
+    }
+
+    assert.ok(servers.nsolid, 'nsolid server is generated')
+    assert.strictEqual(servers.nsolid.tool_timeout_sec, CODEX_NSOLID_TOOL_TIMEOUT_SEC)
+    for (const [name, budgetMs] of Object.entries(pathBudgetsMs)) {
+      assert.ok(
+        CODEX_NSOLID_TOOL_TIMEOUT_SEC * 1000 > budgetMs,
+        `nsolid tool budget ${CODEX_NSOLID_TOOL_TIMEOUT_SEC}s must exceed ${name}'s ${budgetMs}ms path`
+      )
+    }
+    for (const [name, server] of Object.entries(servers)) {
+      if (name !== 'nsolid') assert.ok(!('tool_timeout_sec' in server), `${name} keeps the Codex default tool timeout`)
     }
   })
 
@@ -257,6 +298,47 @@ describe('MCP wrapper runtime contract', () => {
     for (const tail of bootstrap.split('process.cwd()').slice(1)) {
       assert.match(tail, /^,...rel\)|^,'nsolid-plugin',...rel\)/, `cwd use must be a fixed existsSync candidate: ${tail.slice(0, 40)}`)
     }
+  })
+
+  describe('Codex bootstrap with several plugin versions in the cache', () => {
+    // Codex caches each version as cache/<marketplace>/nsolid-plugin/<version>/
+    // and may keep old ones. The walk is depth first and pops the last folder
+    // read first, so on a sorted file system "zz-old" is found before
+    // "nodesource": the old wrapper came first before the version check.
+    function cacheWithWrappers (versions: Record<string, string>): string {
+      const home = mkdtempSync(join(tmpdir(), 'nsolid-codex-cache-'))
+      temporaryPaths.push(home)
+      for (const [marketplace, version] of Object.entries(versions)) {
+        const scripts = join(home, '.codex', 'plugins', 'cache', marketplace, 'nsolid-plugin', version, 'scripts')
+        mkdirSync(scripts, { recursive: true })
+        writeFileSync(join(scripts, 'mcp-wrapper.js'), `const PLUGIN_VERSION = ${JSON.stringify(version)}\nconsole.log('wrapper ' + PLUGIN_VERSION + ' ' + process.argv.slice(2).join(' '))\n`)
+      }
+      return home
+    }
+    const runBootstrap = (home: string) => spawnSync(process.execPath, ['-e', generateCodexBootstrap(), 'nsolid'], {
+      cwd: home, encoding: 'utf8', env: { ...process.env, HOME: home, USERPROFILE: home },
+    })
+
+    it('runs the wrapper of its own version, not an older one found first', () => {
+      const home = cacheWithWrappers({ 'zz-old': '1.2.0', nodesource: GENERATOR_PLUGIN_VERSION })
+      const result = runBootstrap(home)
+      assert.strictEqual(result.status, 0, result.stderr)
+      assert.strictEqual(result.stdout.trim(), `wrapper ${GENERATOR_PLUGIN_VERSION} nsolid codex`)
+    })
+
+    it('fails closed when only other versions are cached', () => {
+      const home = cacheWithWrappers({ nodesource: '1.2.0', 'zz-old': `${GENERATOR_PLUGIN_VERSION}-other` })
+      const result = runBootstrap(home)
+      assert.notStrictEqual(result.status, 0)
+      assert.strictEqual(result.stdout, '', 'no wrapper ran')
+      assert.match(result.stderr, new RegExp(`Could not locate the Codex MCP wrapper of nsolid-plugin ${GENERATOR_PLUGIN_VERSION.replace(/\./g, '\\.')}\\.`))
+    })
+
+    it('bakes in the version of the bundle it is generated for', () => {
+      const generated = JSON.parse(generateCodexMcpJson({ ...JSON.parse(readFileSync(join(repoRoot, 'bundle.json'), 'utf8')), version: '9.9.9' }))
+      assert.ok(generated.mcpServers.nsolid.args[1].includes("const version='9.9.9';"))
+      assert.throws(() => generateCodexBootstrap("1.0.0';process.exit(0);'"), /Invalid plugin version/)
+    })
   })
 
   it('keeps the harness lists in sync across core, generator and the generated wrapper', () => {

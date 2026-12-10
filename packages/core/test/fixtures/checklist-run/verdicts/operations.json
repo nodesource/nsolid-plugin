@@ -1,0 +1,330 @@
+{
+  "group": "operations",
+  "facts_updates": {},
+  "verdicts": [
+    {
+      "id": "incident-response-disaster-recovery.on-call-rotation-and-escalation-path-defined",
+      "outcome": "pass",
+      "confidence": "judgment",
+      "summary": "the on-call rotation and escalation path are documented and staffed",
+      "evidence": [
+        {
+          "path": "docs/runbooks/incidents.md",
+          "lines": "1-40",
+          "note": "rotation, escalation and contact paths"
+        }
+      ],
+      "checks": [
+        {
+          "result": "pass"
+        },
+        {
+          "result": "pass"
+        }
+      ]
+    },
+    {
+      "id": "incident-response-disaster-recovery.regulatory-breach-notification-runbook-with-legal-timelines",
+      "outcome": "pass",
+      "confidence": "proxy",
+      "summary": "the checked files implement the control and no contradicting signal was found",
+      "evidence": [
+        {
+          "path": "src/server.ts",
+          "lines": "12-64",
+          "note": "server bootstrap and middleware registration"
+        }
+      ],
+      "checks": [
+        {
+          "result": "pass"
+        },
+        {
+          "result": "pass"
+        },
+        {
+          "result": "pass"
+        }
+      ]
+    },
+    {
+      "id": "incident-response-disaster-recovery.actively-exploited-vulnerability-reported-within-24-hours",
+      "outcome": "pass",
+      "confidence": "judgment",
+      "summary": "the checked files implement the control and no contradicting signal was found",
+      "evidence": [
+        {
+          "path": "src/config.ts",
+          "lines": "1-80",
+          "note": "configuration loading and validation"
+        }
+      ],
+      "checks": [
+        {
+          "result": "pass"
+        },
+        {
+          "result": "pass"
+        },
+        {
+          "result": "pass"
+        },
+        {
+          "result": "pass"
+        },
+        {
+          "result": "pass"
+        }
+      ]
+    },
+    {
+      "id": "incident-response-disaster-recovery.evidence-preservation-before-remediation",
+      "outcome": "pass",
+      "confidence": "judgment",
+      "summary": "the incident runbook says to preserve logs and a heap snapshot before restarting",
+      "evidence": [
+        {
+          "path": "docs/runbooks/incidents.md",
+          "lines": "40-80",
+          "note": "evidence preservation steps"
+        }
+      ],
+      "live": {
+        "status": "not-checked",
+        "tools": [],
+        "note": "take_heap_snapshot is not on the read-only tool list; a manual capture would check it"
+      },
+      "checks": [
+        {
+          "result": "pass"
+        },
+        {
+          "result": "pass"
+        }
+      ]
+    },
+    {
+      "id": "incident-response-disaster-recovery.incident-response-runbook-exists-per-common-failure-mode",
+      "outcome": "fail",
+      "confidence": "computable",
+      "summary": "no runbook covers any of the five common failure modes",
+      "evidence": [],
+      "searched": [
+        "docs/**",
+        "runbooks/**",
+        "*.md",
+        ".github/"
+      ],
+      "checks": [
+        {
+          "result": "fail"
+        },
+        {
+          "result": "pass"
+        }
+      ]
+    },
+    {
+      "id": "incident-response-disaster-recovery.post-incident-reviews-blameless-with-tracked-actions",
+      "outcome": "pass",
+      "confidence": "judgment",
+      "summary": "the retro template is blameless and every action is filed in the issue tracker",
+      "evidence": [
+        {
+          "path": "docs/runbooks/incidents.md",
+          "lines": "80-120",
+          "note": "retro template and action tracking"
+        }
+      ],
+      "carried_from": "2026-10-01T09-00-00-000Z",
+      "checks": [
+        {
+          "result": "pass"
+        },
+        {
+          "result": "pass"
+        },
+        {
+          "result": "pass"
+        }
+      ]
+    },
+    {
+      "id": "incident-response-disaster-recovery.customer-facing-status-page-and-communication-plan",
+      "outcome": "pass",
+      "confidence": "computable",
+      "summary": "the checked files implement the control and no contradicting signal was found",
+      "evidence": [
+        {
+          "path": "package.json",
+          "lines": "1-48",
+          "note": "manifest, scripts and dependency ranges reviewed"
+        }
+      ],
+      "checks": [
+        {
+          "result": "pass"
+        },
+        {
+          "result": "pass"
+        }
+      ]
+    },
+    {
+      "id": "incident-response-disaster-recovery.on-call-sustainability-bounded-and-monitored",
+      "outcome": "pass",
+      "confidence": "proxy",
+      "summary": "the checked files implement the control and no contradicting signal was found",
+      "evidence": [
+        {
+          "path": "src/server.ts",
+          "lines": "12-64",
+          "note": "server bootstrap and middleware registration"
+        }
+      ],
+      "checks": [
+        {
+          "result": "pass"
+        },
+        {
+          "result": "pass"
+        }
+      ]
+    },
+    {
+      "id": "incident-response-disaster-recovery.security-incident-command-structure-defined",
+      "outcome": "pass",
+      "confidence": "judgment",
+      "summary": "the checked files implement the control and no contradicting signal was found",
+      "evidence": [
+        {
+          "path": "src/config.ts",
+          "lines": "1-80",
+          "note": "configuration loading and validation"
+        }
+      ],
+      "checks": [
+        {
+          "result": "pass"
+        },
+        {
+          "result": "pass"
+        }
+      ]
+    },
+    {
+      "id": "incident-response-disaster-recovery.out-of-band-incident-communication-channel",
+      "outcome": "pass",
+      "confidence": "computable",
+      "summary": "the checked files implement the control and no contradicting signal was found",
+      "evidence": [
+        {
+          "path": ".github/workflows/ci.yml",
+          "lines": "20-70",
+          "note": "CI gate and install steps"
+        }
+      ],
+      "checks": [
+        {
+          "result": "pass"
+        },
+        {
+          "result": "pass"
+        },
+        {
+          "result": "pass"
+        }
+      ]
+    },
+    {
+      "id": "incident-response-disaster-recovery.synchronized-clocks-for-forensic-timeline-reconstruction",
+      "outcome": "pass",
+      "confidence": "proxy",
+      "summary": "the checked files implement the control and no contradicting signal was found",
+      "evidence": [
+        {
+          "path": "Dockerfile",
+          "lines": "1-30",
+          "note": "runtime image and process user"
+        }
+      ],
+      "checks": [
+        {
+          "result": "pass"
+        },
+        {
+          "result": "pass"
+        }
+      ]
+    },
+    {
+      "id": "incident-response-disaster-recovery.forensic-telemetry-retained-for-realistic-dwell-time",
+      "outcome": "pass",
+      "confidence": "judgment",
+      "summary": "the checked files implement the control and no contradicting signal was found",
+      "evidence": [
+        {
+          "path": "docs/runbooks/incidents.md",
+          "lines": "1-120",
+          "note": "incident procedures and escalation"
+        }
+      ],
+      "checks": [
+        {
+          "result": "pass"
+        },
+        {
+          "result": "pass"
+        },
+        {
+          "result": "pass"
+        }
+      ]
+    },
+    {
+      "id": "incident-response-disaster-recovery.blast-radius-limiting",
+      "outcome": "pass",
+      "confidence": "computable",
+      "summary": "the checked files implement the control and no contradicting signal was found",
+      "evidence": [
+        {
+          "path": "package.json",
+          "lines": "1-48",
+          "note": "manifest, scripts and dependency ranges reviewed"
+        }
+      ],
+      "checks": [
+        {
+          "result": "pass"
+        },
+        {
+          "result": "pass"
+        }
+      ]
+    },
+    {
+      "id": "incident-response-disaster-recovery.disaster-recovery-objectives-rto-rpo-are-defined-and-tested",
+      "outcome": "pass",
+      "confidence": "proxy",
+      "summary": "the checked files implement the control and no contradicting signal was found",
+      "evidence": [
+        {
+          "path": "src/server.ts",
+          "lines": "12-64",
+          "note": "server bootstrap and middleware registration"
+        }
+      ],
+      "checks": [
+        {
+          "result": "pass"
+        },
+        {
+          "result": "pass"
+        },
+        {
+          "result": "pass"
+        }
+      ]
+    }
+  ]
+}

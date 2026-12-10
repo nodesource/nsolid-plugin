@@ -2,6 +2,7 @@ import { describe, it, beforeEach, afterEach } from 'node:test'
 import assert from 'node:assert/strict'
 import { spawn, spawnSync } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
+import { once } from 'node:events'
 import { chmodSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { delimiter, dirname, join, sep } from 'node:path'
@@ -566,6 +567,62 @@ describe('ensureMcpRemoteRuntime()', () => {
     )
     // Termination was confirmed (no terminationError): staging is inert-free.
     assert.deepStrictEqual(runtimeParentEntries(), [], 'staging cleaned after confirmed termination')
+  })
+
+  // Windows can refuse the cleanup with EBUSY right after the npm tree is killed. A read-only
+  // staging directory makes the same cleanup failure happen on Unix (root ignores the mode).
+  it('keeps the timeout error when staging cleanup then fails', { skip: process.platform === 'win32' || process.getuid?.() === 0 }, async () => {
+    let staging: string | undefined
+    const runner: NpmRunner = {
+      async run (_command, _args, { cwd }) {
+        staging = cwd
+        writeFileSync(join(cwd, 'partial.tgz'), '')
+        chmodSync(cwd, 0o500)
+        return { status: null, stderr: '', timedOut: true }
+      },
+    }
+    try {
+      await assert.rejects(
+        ensureMcpRemoteRuntime({ runner, timeoutMs: 50 }),
+        (err: unknown) => {
+          const message = (err as Error).message
+          assert.match(message, /timed out after \d+s/)
+          assert.ok(staging && message.includes(`Cleanup could not remove ${staging} (`), 'names the tree left behind')
+          return true
+        }
+      )
+      // The leftover tree keeps its sidecar, so a later setup can prove it's an orphan and reclaim it
+      assert.ok(staging && existsSync(staging), 'staging tree left behind')
+      assert.ok(existsSync(`${staging}.owner.json`), 'sidecar kept with the tree')
+    } finally {
+      if (staging) chmodSync(staging, 0o700)
+    }
+  })
+
+  // On Windows a directory that is still a dying process's cwd fails the first rmdir with EBUSY,
+  // which Node 22's rmSync rethrows at once. Elsewhere the removal succeeds on the first try.
+  it('cleans staging that a process killed on timeout still holds as its cwd', async () => {
+    let exited: Promise<unknown> | undefined
+    const runner: NpmRunner = {
+      async run (_command, _args, { cwd }) {
+        const child = spawn(process.execPath, ['-e', 'setTimeout(() => {}, 300)'], { cwd, stdio: 'ignore' })
+        exited = once(child, 'exit')
+        return { status: null, stderr: '', timedOut: true }
+      },
+    }
+    try {
+      await assert.rejects(
+        ensureMcpRemoteRuntime({ runner, timeoutMs: 50 }),
+        (err: unknown) => {
+          assert.match((err as Error).message, /timed out after \d+s/)
+          assert.doesNotMatch((err as Error).message, /Cleanup could not remove/)
+          return true
+        }
+      )
+      assert.deepStrictEqual(runtimeParentEntries(), [], 'staging cleaned once the process let go of it')
+    } finally {
+      await exited
+    }
   })
 
   it('surfaces a spawn error distinctly and cleans staging (no installer started)', async () => {

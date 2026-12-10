@@ -19,7 +19,7 @@ This skill reads N|Solid data through the N|Solid MCP server (`nsolid`). Most N|
 
 ### 2. Branch by Event Type
 - **Performance** (a blocked event loop, event loop lag, high CPU; console `process-blocked`):
-  - Call `event_stacks` with the `agentId` or `app` and `from`/`to` around the event: where the loop blocked, grouped by frame, with how often and how long.
+  - Call `event_stacks` with the `agentId` or `app` and `from`/`to` around the event: where the loop blocked, grouped by frame, with how often and how long. To read a frame, follow the workspace-first source lookup under **Errors** below, including the bundled-position rule for mapped frames.
   - Call `query_metric` for `cpu_percent`, `loop_estimated_lag` and `used_heap_size` with `agentIds: ["<agentId>"]` (a list) or `app`, and `from`/`to` around the event time.
   - Call `list_assets` with the `agentId` for nearby profiles, the alert's diagnostic and continuous profiles included. If one covers the event, read it with `profile_hotspots` (CPU) or `heap_summary` (heap).
 - **Security** (a finding alert; console `new-vulnerability-found`):
@@ -42,7 +42,7 @@ This skill reads N|Solid data through the N|Solid MCP server (`nsolid`). Most N|
     node "<skill-dir>/workspace-delta.cjs" <json-file-or-stdin>
     ```
     with `{"targetAppName": "<app>", "runtimePath": "<the frame's script>", "lineHint": <its line>, "contextLines": 40}`. It checks the workspace is that app and maps container paths such as `/app/server.js` to workspace files. `event_stacks` gives the latest process's main module (`latest.main`), which shows where the app was deployed.
-  - Only when the workspace isn't the app and the process still runs, call `get_source_code` with the stack's process (`latest.agentId` from `event_stacks`, or the event's `agentId`), its `threadId` (`latest.threadId` when the stack ran on a worker thread, or the event's), and the frame's `path`, exactly as the stack gives it, and `line`; a plain stack trace alone is not enough to fetch code. It is offered only with N|Solid's source-code permission, an admin one, on a tenant where the source viewer is on, and never over a browser sign-in to the MCP server (a sign-in carries read and operate permissions at most). When the tool is missing or refuses, say which (a sign-in, no permission, or the feature is off for the tenant) and ask for the file or read it from the checkout instead.
+  - Only when the workspace isn't the app and the process still runs, call `get_source_code` with the stack's process (`latest.agentId` from `event_stacks`, or the event's `agentId`), its `threadId` (`latest.threadId` when the stack ran on a worker thread, or the event's), and the frame's script as `path`, exactly as the stack gives it, and `line`; a plain stack trace alone is not enough to fetch code. For a sourcemap-resolved frame with `bundled at <script>:<line>:<column>`, pass that bundled script as `path`, its bundled `line`, and its `scriptId` when present (including `0`), not the original-source location, which has no V8 script. Without a bundled position, keep the frame's exact script and line; do not guess or rewrite paths. It is offered only with N|Solid's source-code permission, an admin one, on a tenant where the source viewer is on, and never over a browser sign-in to the MCP server (a sign-in carries read and operate permissions at most). When the tool is missing or refuses, say which (a sign-in, no permission, or the feature is off for the tenant) and ask for the file or read it from the checkout instead.
 
 ### 3. Recommend the Right Next Step
 - If the issue needs deeper work, point to the most relevant follow-up skill: `ns-cpu-spike-analysis`, `ns-memory-spike-analysis`, `ns-analyze-vulnerabilities`, or `ns-analyze-tracing`.
@@ -53,6 +53,16 @@ This skill reads N|Solid data through the N|Solid MCP server (`nsolid`). Most N|
   2. Evidence inspected from the event payload and any tool calls.
   3. Root cause hypothesis.
   4. Most pragmatic next step.
+  5. What would have prevented this, when the route in step 2 matches a symptom: run the bundled script with it (use the absolute path of the directory where you read this SKILL.md), and include its output as it is:
+     ```
+     node "<skill-dir>/checklist-prevention.cjs" <symptom> --app "<app>" --tenant "<tenant>"
+     ```
+     - **Performance**: `high-cpu-or-rising-event-loop-delay`.
+     - **Lifecycle**, when an `OOMKilled` status or a kernel out-of-memory message shows the out-of-memory killer ended the process: `process-oom-killed-unexpectedly`.
+     - **Lifecycle**, when memory climbed to the end (a `lost` process, or a `SIGKILL`) but nothing confirms the out-of-memory killer: name it only as a hypothesis, since host loss, an operator's `kill -9`, an orchestrator or a forced shutdown fits too, and use `high-or-climbing-memory-usage`. Without a memory climb either, leave the section out.
+     - **Lifecycle**, when it aborted with the heap at its limit (`SIGABRT`, "JavaScript heap out of memory"): `javascript-heap-out-of-memory-crash`.
+
+     `--app` is the event's app. The script shows the latest audit's verdicts only when that audit is the app's: the app it recorded from N|Solid, or else the one app the repository named at the commit the audit recorded (its `nsolid.mappedApp` VS Code setting, else `package.json`'s `nsolid.app` or `NSOLID_APP` in its env or compose files, else `package.json`'s `name`), never the app the checkout names now. When those files had uncommitted changes as the audit ran, or it didn't record which files had, that commit may not name the app it saw, so no verdicts show. Names compare exactly, so pass the app as N|Solid names it. `--tenant` is the tenant you passed to N|Solid's tools, by id (when you used the default, `list_tenants` gives its id). The audit's live results count only when it ran them against that tenant: otherwise each verdict is the source check's, which judges the code and so holds for any tenant. When the app's repository is checked out somewhere other than this workspace, point `--repo` at it. Otherwise it lists the items without verdicts and says why. Leave the section out for other routes, or if the script fails.
 
 ### 5. Write the Report to Disk
 - Ask the user if they want to save the report to disk.

@@ -41,10 +41,30 @@ export const MCP_REMOTE_RUNTIME_PARENT_SEGMENTS = ['.agents', 'nsolid-plugin', '
  */
 export const PLUGIN_VERSION = defaultBundle.version
 
+/**
+ * The plugin manifests' license: the same expression as every package.json that
+ * ships the plugin, since the skills carry the checklist module (MIT code,
+ * CC BY-ND 4.0 content) and its decision pack (CC BY 4.0). Guarded by
+ * packages/core/test/unit/checklist-license.test.ts.
+ */
+export const PLUGIN_LICENSE = 'MIT AND CC-BY-ND-4.0 AND CC-BY-4.0'
+
 // Keep in sync with packages/core/src/types.ts (guarded by a unit test).
 export const HARNESS_VALUES = ['claude', 'codex', 'opencode', 'antigravity', 'pi']
 
 export const CODEX_MCP_STARTUP_TIMEOUT_SEC = 60
+
+// Codex defaults tool_timeout_sec to 60, which a single max-length capture
+// already consumes. The nsolid server's capture tools wait on N|Solid API
+// reads, each bounded by its 120s client timeout:
+//   CPU profile:   duration + 45s command + 30s analysis polling, then at most
+//                  one late metadata read and one hotspots read (2 x 120s)
+//   heap sampling: duration + 45s
+//   heap tracking: duration + 120s
+//   heap snapshot: 180s command + one 120s metadata read
+// The longest is CPU at 60 + 45 + 30 + 240 = 375s; 420s leaves headroom. It is
+// not a hard wall-clock guarantee: network and server latency still vary.
+export const CODEX_NSOLID_TOOL_TIMEOUT_SEC = 420
 
 function getBundle (bundle) {
   return bundle ?? defaultBundle
@@ -65,7 +85,7 @@ export function generateClaudePluginJson (pluginPkgVersion, bundle) {
     author: { name: 'NodeSource' },
     homepage: 'https://nodesource.com',
     repository: 'https://github.com/NodeSource/nsolid-plugin',
-    license: 'MIT',
+    license: PLUGIN_LICENSE,
     skills: b.skills.map((skill) => `./skills/${skill.name}`),
     mcpServers: './.mcp.json',
   }
@@ -107,7 +127,7 @@ export function generateCodexPluginJson (pluginPkgVersion, bundle) {
     author: { name: 'NodeSource', url: 'https://nodesource.com' },
     homepage: 'https://nodesource.com',
     repository: 'https://github.com/NodeSource/nsolid-plugin',
-    license: 'MIT',
+    license: PLUGIN_LICENSE,
     keywords: ['nodesource', 'nsolid', 'nodejs', 'performance', 'security'],
     skills: './skills/',
     mcpServers: './.mcp.json',
@@ -122,19 +142,20 @@ export function generateCodexPluginJson (pluginPkgVersion, bundle) {
 
 export function generateCodexMcpJson (bundle) {
   const b = getBundle(bundle)
-  const bootstrap = generateCodexBootstrap()
+  const bootstrap = generateCodexBootstrap(b.version)
   const mcpServers = {}
   for (const server of b.mcpServers) {
     mcpServers[server.name] = {
       command: 'node',
       args: ['-e', bootstrap, server.name],
       startup_timeout_sec: CODEX_MCP_STARTUP_TIMEOUT_SEC,
+      ...(server.name === 'nsolid' && { tool_timeout_sec: CODEX_NSOLID_TOOL_TIMEOUT_SEC }),
     }
   }
   return stableJson({ mcpServers })
 }
 
-export function generateCodexBootstrap () {
+export function generateCodexBootstrap (version = PLUGIN_VERSION) {
   // Fail closed: only trust wrappers positively identified as this plugin's
   // install root (a path segment matching `nsolid-plugin`). Never fall back to
   // an unrelated discovered scripts/mcp-wrapper.js.
@@ -142,8 +163,15 @@ export function generateCodexBootstrap () {
   // only at fixed dev candidate paths. Recursively walking cwd made startup
   // exceed codex's 60s timeout when codex launched the servers from the
   // user's home directory (QA-05).
+  // Codex keeps each installed version in its own cache folder
+  // (cache/<marketplace>/nsolid-plugin/<version>/) and gives the server no
+  // plugin root, so the walk can find several wrappers. Only the wrapper of
+  // this release runs: its PLUGIN_VERSION must equal the version baked in
+  // here. An older wrapper may not know NSOLID_MCP_AUTH and would send the
+  // API token to a server that signs people in with OAuth.
+  if (!/^[\w.+-]+$/.test(version)) throw new Error(`Invalid plugin version for the Codex bootstrap: ${version}`)
   // eslint-disable-next-line no-template-curly-in-string -- codegen: ${path.sep} must stay literal in the generated bootstrap string, it is evaluated at runtime in the host process
-  return "const fs=require('node:fs');const os=require('node:os');const path=require('node:path');const {pathToFileURL}=require('node:url');const serverName=process.argv[1];const rel=['scripts','mcp-wrapper.js'];const roots=[path.join(os.homedir(),'.codex','plugins','cache')];const candidates=[];for(const root of roots){try{const stack=[root];while(stack.length){const dir=stack.pop();if(!fs.existsSync(dir))continue;const direct=path.join(dir,...rel);if(fs.existsSync(direct))candidates.push(direct);for(const entry of fs.readdirSync(dir,{withFileTypes:true})){if(entry.isDirectory())stack.push(path.join(dir,entry.name))}}}catch{}}for(const dev of [path.join(process.cwd(),...rel),path.join(process.cwd(),'nsolid-plugin',...rel)]){try{if(fs.existsSync(dev))candidates.push(dev)}catch{}}const wrapper=candidates.find((p)=>p.includes(`${path.sep}nsolid-plugin${path.sep}`));if(!wrapper){console.error('[nsolid-plugin] Could not locate Codex MCP wrapper. Reinstall with: codex plugin marketplace add NodeSource/nsolid-plugin && codex plugin add nsolid-plugin@nodesource');process.exit(1)}process.argv=[process.execPath,wrapper,serverName,'codex'];import(pathToFileURL(wrapper).href)"
+  return "const fs=require('node:fs');const os=require('node:os');const path=require('node:path');const {pathToFileURL}=require('node:url');const serverName=process.argv[1];const version='" + version + "';const rel=['scripts','mcp-wrapper.js'];const roots=[path.join(os.homedir(),'.codex','plugins','cache')];const candidates=[];for(const root of roots){try{const stack=[root];while(stack.length){const dir=stack.pop();if(!fs.existsSync(dir))continue;const direct=path.join(dir,...rel);if(fs.existsSync(direct))candidates.push(direct);for(const entry of fs.readdirSync(dir,{withFileTypes:true})){if(entry.isDirectory())stack.push(path.join(dir,entry.name))}}}catch{}}for(const dev of [path.join(process.cwd(),...rel),path.join(process.cwd(),'nsolid-plugin',...rel)]){try{if(fs.existsSync(dev))candidates.push(dev)}catch{}}const wrapper=candidates.find((p)=>{if(!p.includes(`${path.sep}nsolid-plugin${path.sep}`))return false;try{const m=/^const PLUGIN_VERSION = (.+)$/m.exec(fs.readFileSync(p,'utf8'));return !!m&&JSON.parse(m[1])===version}catch{return false}});if(!wrapper){console.error('[nsolid-plugin] Could not locate the Codex MCP wrapper of nsolid-plugin '+version+'. Reinstall with: codex plugin marketplace add NodeSource/nsolid-plugin --ref nsolid-console-7 && codex plugin add nsolid-plugin@nodesource');process.exit(1)}process.argv=[process.execPath,wrapper,serverName,'codex'];import(pathToFileURL(wrapper).href)"
 }
 
 export function generateAntigravityBootstrap () {
@@ -216,31 +244,63 @@ const server = SERVER_DEFINITIONS[serverName].credentials === 'nsolid'
 await runMcpRemote(server.url, server.headers)
 
 // N|Solid servers have settings of their own, not NodeSource credentials: the
-// MCP URL and an N|Solid API token, from the environment or NSOLID_AUTH_FILE.
-// Without a token, mcp-remote signs the person in with OAuth when the server
-// asks (a server in OAuth mode refuses API tokens).
+// MCP URL, an N|Solid API token and how MCP signs in (NSOLID_MCP_AUTH /
+// "mcpAuth": "oauth" or "token"), from the environment or NSOLID_AUTH_FILE,
+// the environment winning. Without NSOLID_MCP_AUTH or a "mcpAuth" property,
+// the token is sent when there is one (the legacy behavior). Under OAuth no
+// token is sent and mcp-remote signs the person in when the server asks (a
+// server in OAuth mode refuses API tokens); the token stays for the skills'
+// scripts. The same rules as packages/core/src/auth/nsolid-settings.ts, which
+// configures direct installs.
 function readNsolidSettings () {
   let file = {}
   if (existsSync(NSOLID_AUTH_FILE)) {
+    // A broken file is an error even when the environment sets everything: it
+    // may hold the "mcpAuth" the person meant. The parser's message is not
+    // repeated, as it quotes the file, which may hold a token.
     try {
       file = JSON.parse(readFileSync(NSOLID_AUTH_FILE, 'utf8'))
-    } catch (err) {
-      fail(\`N|Solid settings in \${NSOLID_AUTH_FILE} are unreadable: \${err.message}\`)
+    } catch {
+      fail(\`N|Solid settings in \${NSOLID_AUTH_FILE} are unreadable: \${NSOLID_AUTH_FILE} is not valid JSON\`)
+    }
+    if (!file || typeof file !== 'object' || Array.isArray(file)) {
+      fail(\`N|Solid settings in \${NSOLID_AUTH_FILE} are unreadable: \${NSOLID_AUTH_FILE} must be a JSON object\`)
     }
   }
   const mcpUrl = process.env.NSOLID_MCP_URL || file.mcpUrl
-  const token = process.env.NSOLID_API_TOKEN || file.token
+  const rawToken = process.env.NSOLID_API_TOKEN || file.token
   if (typeof mcpUrl !== 'string' || !mcpUrl) {
-    fail(\`N|Solid is not configured: set NSOLID_MCP_URL (and NSOLID_API_TOKEN, unless the server signs people in with OAuth), or write \${NSOLID_AUTH_FILE} with "mcpUrl" (and "token")\`)
+    fail(\`N|Solid is not configured: set NSOLID_MCP_URL and either NSOLID_MCP_AUTH=oauth (a server that signs people in) or NSOLID_API_TOKEN, or write \${NSOLID_AUTH_FILE} with "mcpUrl" and "mcpAuth" or "token"\`)
   }
-  return { mcpUrl, token: typeof token === 'string' && token ? token : undefined }
+  const token = typeof rawToken === 'string' && rawToken ? rawToken : undefined
+  return { mcpUrl, token, mcpAuth: resolveNsolidMcpAuth(process.env.NSOLID_MCP_AUTH, file, token) }
+}
+
+// An empty NSOLID_MCP_AUTH counts as unset; a "mcpAuth" property counts
+// whatever its value (null and "" are invalid). Invalid values fail closed
+// rather than guess, and are not echoed (a token pasted into the wrong
+// setting must not reach the harness's logs).
+function resolveNsolidMcpAuth (envValue, file, token) {
+  const fromEnv = typeof envValue === 'string' && envValue !== ''
+  const fromFile = !fromEnv && Object.hasOwn(file, 'mcpAuth')
+  if (!fromEnv && !fromFile) return token ? 'token' : 'oauth'
+  const source = fromEnv ? 'NSOLID_MCP_AUTH' : '"mcpAuth"'
+  const raw = fromEnv ? envValue : file.mcpAuth
+  const mode = typeof raw === 'string' ? raw.trim().toLowerCase() : undefined
+  if (mode !== 'oauth' && mode !== 'token') {
+    fail(\`N|Solid MCP sign-in is misconfigured: \${source} must be "oauth" or "token"\`)
+  }
+  if (mode === 'token' && !token) {
+    fail(\`N|Solid MCP sign-in is misconfigured: \${source} is "token" but no N|Solid API token is set: set NSOLID_API_TOKEN or "token"\`)
+  }
+  return mode
 }
 
 function resolveNsolidServer (name, settings) {
   const definition = SERVER_DEFINITIONS[name]
   const variables = {
     NSOLID_MCP_URL: settings.mcpUrl,
-    ...(settings.token ? { NSOLID_API_TOKEN: settings.token } : {}),
+    ...(settings.mcpAuth === 'token' ? { NSOLID_API_TOKEN: settings.token } : {}),
   }
   const url = expandTemplate(definition.url, variables)
   let parsed
@@ -257,7 +317,8 @@ function resolveNsolidServer (name, settings) {
   const headers = Object.fromEntries(Object.entries(definition.headers ?? {}).flatMap(([key, value]) => {
     if (typeof value !== 'string') fail(\`Invalid header for the N|Solid MCP server: \${name}\`)
     const expanded = expandTemplate(value, variables)
-    // A header naming a setting left unset (the token, under OAuth) is left out.
+    // A header naming a setting left unset (the token, under OAuth) is left out,
+    // so mcp-remote gets no Authorization header to send.
     return expanded.includes('$' + '{') ? [] : [[key, expanded]]
   }))
   return { url, headers }

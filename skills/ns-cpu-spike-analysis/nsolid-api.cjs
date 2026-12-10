@@ -8,6 +8,7 @@
 //   2. ~/.agents/.nsolid-auth.json: { "apiUrl": "...", "token": "...", "tenant": "..." }
 // The token is an N|Solid API token. Reports need the "read" scope; downloading a
 // heap snapshot needs "operate", and pulled source code "nsolid:source-code".
+// A link from the MCP server's download_asset tool needs no token (downloadLink).
 //
 // Data read here goes to files, never to the agent's context.
 
@@ -30,8 +31,9 @@ function readConfig () {
   if (fs.existsSync(CONFIG_FILE)) {
     try {
       file = JSON.parse(fs.readFileSync(CONFIG_FILE, 'utf8'))
-    } catch (err) {
-      throw new Error(`${CONFIG_FILE} is not valid JSON: ${err.message}`)
+    } catch {
+      // The parser's message quotes the input, which may hold the token.
+      throw new Error(`${CONFIG_FILE} is not valid JSON`)
     }
   }
   const apiUrl = process.env.NSOLID_API_URL || file.apiUrl
@@ -65,6 +67,44 @@ async function failure (res, what) {
   return new Error(`${what}: ${message}`)
 }
 
+/** Streams a file to `dest` (through a temporary file, so a failed download leaves nothing). */
+async function save (res, dest) {
+  const partial = `${dest}.partial`
+  try {
+    await pipeline(Readable.fromWeb(res.body), fs.createWriteStream(partial))
+    fs.renameSync(partial, dest)
+  } catch (err) {
+    fs.rmSync(partial, { force: true })
+    throw err
+  }
+  return fs.statSync(dest).size
+}
+
+/**
+ * Downloads from a link the `download_asset` tool gave: it needs no token, works
+ * once, and expires after a few minutes. The link is the credential, so plain
+ * http only to this machine, as for the API URL, and no error repeats it.
+ */
+async function downloadLink (link, dest) {
+  let url
+  try {
+    url = new URL(link)
+  } catch {
+    throw new Error('the download link is not a URL')
+  }
+  if (url.protocol !== 'https:' && !(url.protocol === 'http:' && LOCAL_HOSTS.has(url.hostname))) {
+    throw new Error('the download link must use https (plain http only for localhost)')
+  }
+  const res = await fetch(url, { headers: { ...CLIENT_HEADERS, 'accept-encoding': 'identity' } })
+  if (!res.ok) throw await failure(res, 'the download link (ask download_asset for a new one)')
+  // The server spends the link before it sends the file, so one that breaks off needs a new link too.
+  try {
+    return await save(res, dest)
+  } catch (err) {
+    throw new Error(`the download broke off (ask download_asset for a new one): ${err.message}`)
+  }
+}
+
 function createClient (config = readConfig()) {
   const auth = { authorization: `Bearer ${config.token}`, ...CLIENT_HEADERS }
 
@@ -74,20 +114,11 @@ function createClient (config = readConfig()) {
     return res.json()
   }
 
-  /** Streams a file to `dest` (through a temporary file, so a failed download leaves nothing). */
   async function download (pathname, dest) {
     // identity: the API decompresses, so the file on disk is the file itself.
     const res = await fetch(config.apiUrl + pathname, { headers: { ...auth, 'accept-encoding': 'identity' } })
     if (!res.ok) throw await failure(res, pathname)
-    const partial = `${dest}.partial`
-    try {
-      await pipeline(Readable.fromWeb(res.body), fs.createWriteStream(partial))
-      fs.renameSync(partial, dest)
-    } catch (err) {
-      fs.rmSync(partial, { force: true })
-      throw err
-    }
-    return fs.statSync(dest).size
+    return save(res, dest)
   }
 
   /** The tenant to read: configured, or the token's only one. */
@@ -110,4 +141,4 @@ function slug (value, fallback = 'unknown') {
   return s || fallback
 }
 
-module.exports = { CLIENT_HEADERS, CONFIG_FILE, readConfig, createClient, slug }
+module.exports = { CLIENT_HEADERS, CONFIG_FILE, readConfig, createClient, downloadLink, slug }

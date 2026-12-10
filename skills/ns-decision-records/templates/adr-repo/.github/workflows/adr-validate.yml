@@ -1,0 +1,49 @@
+name: ADR checks
+
+on:
+  pull_request:
+    # labeled/unlabeled so adding `publish-proposed` re-evaluates the decision gate
+    types: [opened, synchronize, reopened, labeled, unlabeled]
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    name: ADR format and consistency
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Validate ADRs
+        run: node tools/adrctl.mjs validate --strict
+
+  decided:
+    # Merge gate: an ADR pull request merges once the decision makers have set the
+    # status to accepted or rejected. Add the `publish-proposed` label to merge a
+    # proposal for wider visibility instead. Make this a required status check.
+    name: ADR decision reached
+    if: github.event_name == 'pull_request' && !contains(github.event.pull_request.labels.*.name, 'publish-proposed')
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Fail while any changed ADR is still proposed
+        env:
+          BASE_REF: ${{ github.base_ref }}
+        run: |
+          # adrctl reads the status with its front-matter parser (quotes, case, spacing).
+          mapfile -d '' files < <(git diff -z --name-only --diff-filter=AMR "origin/${BASE_REF}...HEAD" -- '{{dir}}/[0-9]*.md')
+          if [ "${#files[@]}" -eq 0 ]; then
+            echo "no ADR files changed"
+            exit 0
+          fi
+          node tools/adrctl.mjs validate --require-decided "${files[@]}"

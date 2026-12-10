@@ -1,0 +1,58 @@
+lockfileVersion: '9.0'
+
+settings:
+  autoInstallPeers: true
+  excludeLinksFromLockfile: false
+
+importers:
+
+  .:
+    dependencies:
+      '@fastify/static':
+        specifier: ^7.0.4
+        version: 7.0.4
+      fastify:
+        specifier: ^4.28.1
+        version: 4.28.1
+
+packages:
+
+  '@fastify/static@7.0.4':
+    resolution: {tarball: https://registry.npmjs.org/@fastify/static/-/static-7.0.4.tgz}
+
+  cookie@0.7.2:
+    resolution: {tarball: https://registry.npmjs.org/cookie/-/cookie-0.7.2.tgz}
+    engines: {node: '>= 0.6'}
+
+  fastify@4.28.1:
+    resolution: {tarball: https://registry.npmjs.org/fastify/-/fastify-4.28.1.tgz}
+
+  minimatch@3.1.2:
+    resolution: {tarball: https://registry.npmjs.org/minimatch/-/minimatch-3.1.2.tgz}
+
+  minimatch@9.0.6:
+    resolution: {tarball: https://registry.npmjs.org/minimatch/-/minimatch-9.0.6.tgz}
+    engines: {node: '>=16 || 14 >=14.17'}
+
+  proxy-addr@2.0.7:
+    resolution: {tarball: https://registry.npmjs.org/proxy-addr/-/proxy-addr-2.0.7.tgz}
+    engines: {node: '>= 0.10'}
+
+snapshots:
+
+  '@fastify/static@7.0.4':
+    dependencies:
+      minimatch: 9.0.6
+
+  cookie@0.7.2: {}
+
+  fastify@4.28.1:
+    dependencies:
+      cookie: 0.7.2
+      proxy-addr: 2.0.7
+
+  minimatch@3.1.2: {}
+
+  minimatch@9.0.6: {}
+
+  proxy-addr@2.0.7: {}

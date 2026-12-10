@@ -1,0 +1,3935 @@
+{
+  "tools": [
+    {
+      "name": "list_tenants",
+      "title": "List tenants",
+      "description": "Tenants this connection can access, and whether it may run actions (scope \"operate\").",
+      "inputSchema": {
+        "type": "object",
+        "properties": {}
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "openWorldHint": false
+      },
+      "execution": {
+        "taskSupport": "forbidden"
+      }
+    },
+    {
+      "name": "list_apps",
+      "title": "List apps",
+      "description": "Applications reporting to the collector, with agent counts by status and the app, N|Solid and Node.js versions in use.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "tenant": {
+            "description": "Tenant id (default \"t\").",
+            "type": "string"
+          },
+          "seenSince": {
+            "description": "Only agents seen since (default 7 days ago): ISO-8601, epoch ms, or relative like \"-15m\", \"-6h\", \"-7d\", \"now\".",
+            "type": "string"
+          }
+        },
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "additionalProperties": false
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "openWorldHint": false
+      },
+      "execution": {
+        "taskSupport": "forbidden"
+      }
+    },
+    {
+      "name": "expression_help",
+      "title": "Expression language help",
+      "description": "How to write the filters (`where`) that find_agents, fleet_snapshot, search_spans, search_logs, list_events and list_vulnerabilities take: the syntax, and every field with its type and operators, for one context.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "context": {
+            "description": "agent: stored agents and their packages (default). fleet: the live snapshot, with metrics. selector: desired configs. span, log, event: the telemetry searches. finding: vulnerability findings (list_vulnerabilities, finding alert rules). behavior: new behaviors of apps’ packages (list_behaviors, behavior alert rules).",
+            "type": "string",
+            "enum": [
+              "agent",
+              "fleet",
+              "selector",
+              "span",
+              "log",
+              "event",
+              "finding",
+              "behavior"
+            ]
+          }
+        },
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "additionalProperties": false
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "openWorldHint": false
+      },
+      "execution": {
+        "taskSupport": "forbidden"
+      }
+    },
+    {
+      "name": "find_agents",
+      "title": "Find agents",
+      "description": "Agents (one per N|Solid process) filtered by app, status, tag, a substring of id/hostname/app, or any expression (`where`). Each restart creates a new agent.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "tenant": {
+            "description": "Tenant id (default \"t\").",
+            "type": "string"
+          },
+          "where": {
+            "description": "An expression, e.g. `app == \"checkout\" && \"canary\" in tags`, `pkg(\"lodash\") < \"4.17.21\"`, `nodeVersion < \"22\" && status == \"connected\"`, `hostname.endsWith(\".prod\")`. Fields: agentId, app, appVersion (version), main, nodeEnv, user, hostname, platform, arch, cpuModel, cpuCores (int), nodeVersion (version), nsolidVersion (version), tags (list), pid (int), status (connected|disconnected|exited), exitCode (int), exitSignal, processStart (timestamp), firstSeen (timestamp), lastSeen (timestamp), configState (converged|pending|drift|failed), pkg(\"name\"). See expression_help for the syntax.",
+            "type": "string"
+          },
+          "view": {
+            "description": "A saved view (list_views); combines with where.",
+            "type": "string"
+          },
+          "app": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "connected",
+              "disconnected",
+              "exited"
+            ]
+          },
+          "tag": {
+            "type": "string"
+          },
+          "query": {
+            "description": "Substring of the agent id, hostname or app.",
+            "type": "string"
+          },
+          "limit": {
+            "description": "Default 50.",
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 200
+          }
+        },
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "additionalProperties": false
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "openWorldHint": false
+      },
+      "execution": {
+        "taskSupport": "forbidden"
+      }
+    },
+    {
+      "name": "fleet_snapshot",
+      "title": "Live fleet snapshot",
+      "description": "Connected agents with their latest core metrics (CPU, memory, event loop, HTTP and GC latency), live. Filter with an expression that can mix metrics and agent fields, sort by a metric, or aggregate per app or host. For history use query_metric.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "tenant": {
+            "description": "Tenant id (default \"t\").",
+            "type": "string"
+          },
+          "where": {
+            "description": "E.g. `cpu_percent > 80`, `loop_estimated_lag > 100ms && app == \"checkout\"`, `rss > 1GiB`, `http_server.p99 > 500ms`, `workers > 0` (runs worker threads). Metric fields (the process's and its main thread's): workers (int), vulnerabilities (int), advisories (list), clockSkew (duration, ms), spanClockSkew (duration, ms), cpu_percent (number), rss (bytes), load_1m (number), free_mem (bytes), total_mem (bytes), uptime (duration, s), used_heap_size (bytes), total_heap_size (bytes), heap_size_limit (bytes), external_memory (bytes), loop_utilization (number), loop_estimated_lag (duration, ms), active_handles (number), active_requests (number), http_server.p50 (duration, ms), http_server.p99 (duration, ms), http_client.p50 (duration, ms), http_client.p99 (duration, ms), dns.p99 (duration, ms), gc_dur_us.p99 (duration, us). Plus the find_agents fields; see expression_help with context \"fleet\".",
+            "type": "string"
+          },
+          "view": {
+            "description": "A saved view (list_views); combines with where.",
+            "type": "string"
+          },
+          "sort": {
+            "description": "A metric field, highest first, e.g. cpu_percent.",
+            "type": "string"
+          },
+          "groupBy": {
+            "type": "string",
+            "enum": [
+              "app",
+              "hostname"
+            ]
+          },
+          "limit": {
+            "description": "Default 25.",
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 200
+          }
+        },
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "additionalProperties": false
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "openWorldHint": false
+      },
+      "execution": {
+        "taskSupport": "forbidden"
+      }
+    },
+    {
+      "name": "get_agent",
+      "title": "Get agent",
+      "description": "One agent in detail: versions, host, process info, current configuration, startup timings, latest session and whether it is live now. Once its process has ended, its tombstone too: how and when it ended, its exit error and stack, its metrics over its life, events, files and advisories.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "tenant": {
+            "description": "Tenant id (default \"t\").",
+            "type": "string"
+          },
+          "agentId": {
+            "type": "string",
+            "description": "Agent id (40 hex characters; see find_agents)."
+          }
+        },
+        "required": [
+          "agentId"
+        ],
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "additionalProperties": false
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "openWorldHint": false
+      },
+      "execution": {
+        "taskSupport": "forbidden"
+      }
+    },
+    {
+      "name": "agent_packages",
+      "title": "Agent packages",
+      "description": "An agent's installed npm packages (name@version), from its latest inventory.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "tenant": {
+            "description": "Tenant id (default \"t\").",
+            "type": "string"
+          },
+          "agentId": {
+            "type": "string",
+            "description": "Agent id (40 hex characters; see find_agents)."
+          },
+          "query": {
+            "description": "Substring of the package name.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "agentId"
+        ],
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "additionalProperties": false
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "openWorldHint": false
+      },
+      "execution": {
+        "taskSupport": "forbidden"
+      }
+    },
+    {
+      "name": "list_threads",
+      "title": "List threads",
+      "description": "A process's JavaScript threads: the main thread (0) and its worker threads, each with its name, whether it still runs, its latest event loop utilization, idle share and lag, heap used and limit, external memory, and HTTP requests per second served and made. Each thread has its own heap and event loop, so a busy or leaking worker shows here while the main thread looks fine. Chart one with query_metric (thread), and profile or snapshot one with take_cpu_profile, take_heap_sampling or take_heap_snapshot (threadId).",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "tenant": {
+            "description": "Tenant id (default \"t\").",
+            "type": "string"
+          },
+          "agentId": {
+            "type": "string",
+            "description": "Agent id (40 hex characters; see find_agents)."
+          },
+          "from": {
+            "description": "Start (default 15 minutes before to): ISO-8601, epoch ms, or relative like \"-15m\", \"-6h\", \"-7d\", \"now\".",
+            "type": "string"
+          },
+          "to": {
+            "description": "End (default now, or the end of a process that is gone): ISO-8601, epoch ms, or relative like \"-15m\", \"-6h\", \"-7d\", \"now\".",
+            "type": "string"
+          }
+        },
+        "required": [
+          "agentId"
+        ],
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "additionalProperties": false
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "openWorldHint": false
+      },
+      "execution": {
+        "taskSupport": "forbidden"
+      }
+    },
+    {
+      "name": "find_package",
+      "title": "Find package",
+      "description": "Which agents have an npm package installed, grouped by version. Use it for vulnerable or suspicious dependency questions.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "tenant": {
+            "description": "Tenant id (default \"t\").",
+            "type": "string"
+          },
+          "name": {
+            "type": "string",
+            "description": "Package name, e.g. \"lodash\" or \"@scope/pkg\"."
+          },
+          "version": {
+            "description": "Exact version.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "additionalProperties": false
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "openWorldHint": false
+      },
+      "execution": {
+        "taskSupport": "forbidden"
+      }
+    },
+    {
+      "name": "list_events",
+      "title": "List agent events",
+      "description": "Timeline of agent events, newest first: connect, disconnect, loop_blocked/loop_unblocked (event-loop stalls with stacks), exit (its code, the signal that ended it, and its error and stack: an uncaught error, or what aborted it), lost (a process gone 15 minutes with no exit reported: killed, out of memory on a stock agent, or its host failed; placed when it was last heard from), reconfigure, packages_changed (dependency diffs).",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "tenant": {
+            "description": "Tenant id (default \"t\").",
+            "type": "string"
+          },
+          "where": {
+            "description": "An expression, e.g. `type == \"loop_blocked\" && blockedFor > 1s`, `type == \"exit\" && exitCode != 0`, `exitSignal == \"SIGABRT\"`. Fields: type (connect|disconnect|loop_blocked|loop_unblocked|exit|lost|reconfigure|packages_changed), agentId, app, blockedFor (duration), exitCode (int), exitSignal, error, stack, threadId (int), requestId.",
+            "type": "string"
+          },
+          "agentId": {
+            "type": "string"
+          },
+          "app": {
+            "type": "string"
+          },
+          "types": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "connect",
+                "disconnect",
+                "loop_blocked",
+                "loop_unblocked",
+                "exit",
+                "lost",
+                "reconfigure",
+                "packages_changed"
+              ]
+            }
+          },
+          "search": {
+            "description": "Words the events hold, any case, each one: in the app, process id, error, signal, stack (a function or script name) or details (a package that changed). E.g. `ECONNREFUSED` or `demo-app.cjs`.",
+            "type": "string",
+            "maxLength": 200
+          },
+          "from": {
+            "description": "Start (default 7 days ago): ISO-8601, epoch ms, or relative like \"-15m\", \"-6h\", \"-7d\", \"now\".",
+            "type": "string"
+          },
+          "to": {
+            "description": "End (default now): ISO-8601, epoch ms, or relative like \"-15m\", \"-6h\", \"-7d\", \"now\".",
+            "type": "string"
+          },
+          "limit": {
+            "description": "Default 30.",
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 100
+          }
+        },
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "additionalProperties": false
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "openWorldHint": false
+      },
+      "execution": {
+        "taskSupport": "forbidden"
+      }
+    },
+    {
+      "name": "event_histogram",
+      "title": "Agent events over time",
+      "description": "How many agent events of each type came per time bucket, with list_events’ filters: how often loops blocked, processes exited or were lost over a day or a month, whatever the count. Buckets without events are left out.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "tenant": {
+            "description": "Tenant id (default \"t\").",
+            "type": "string"
+          },
+          "where": {
+            "description": "An event expression. Fields: type (connect|disconnect|loop_blocked|loop_unblocked|exit|lost|reconfigure|packages_changed), agentId, app, blockedFor (duration), exitCode (int), exitSignal, error, stack, threadId (int), requestId.",
+            "type": "string"
+          },
+          "agentId": {
+            "type": "string"
+          },
+          "app": {
+            "type": "string"
+          },
+          "types": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "connect",
+                "disconnect",
+                "loop_blocked",
+                "loop_unblocked",
+                "exit",
+                "lost",
+                "reconfigure",
+                "packages_changed"
+              ]
+            }
+          },
+          "search": {
+            "description": "Words the events hold, as list_events.",
+            "type": "string",
+            "maxLength": 200
+          },
+          "from": {
+            "description": "Start (default 1 day ago): ISO-8601, epoch ms, or relative like \"-15m\", \"-6h\", \"-7d\", \"now\".",
+            "type": "string"
+          },
+          "to": {
+            "description": "End (default now): ISO-8601, epoch ms, or relative like \"-15m\", \"-6h\", \"-7d\", \"now\".",
+            "type": "string"
+          },
+          "step": {
+            "description": "Bucket width, e.g. \"5m\", \"1h\". Default: about 120 buckets.",
+            "type": "string"
+          }
+        },
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "additionalProperties": false
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "openWorldHint": false
+      },
+      "execution": {
+        "taskSupport": "forbidden"
+      }
+    },
+    {
+      "name": "list_ended_processes",
+      "title": "List ended processes",
+      "description": "Processes that ended, the latest first, from their tombstones: how (exited, with its code, the signal that ended it and its error, SIGABRT and the fatal error when it aborted, as on running out of memory; or lost: gone without a word, as when killed, or aborted under an agent too old to report it), when, how long each lived, its metrics over its life (average, highest, last), its events (blocked loops and the longest block) and the files taken of it. For why processes died or restart; get_agent has one's exit stack.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "tenant": {
+            "description": "Tenant id (default \"t\").",
+            "type": "string"
+          },
+          "app": {
+            "type": "string"
+          },
+          "host": {
+            "type": "string"
+          },
+          "ending": {
+            "type": "string",
+            "enum": [
+              "exited",
+              "lost"
+            ]
+          },
+          "from": {
+            "description": "Ended at or after (default 1 day ago): ISO-8601, epoch ms, or relative like \"-15m\", \"-6h\", \"-7d\", \"now\".",
+            "type": "string"
+          },
+          "to": {
+            "description": "Ended before (default now): ISO-8601, epoch ms, or relative like \"-15m\", \"-6h\", \"-7d\", \"now\".",
+            "type": "string"
+          },
+          "limit": {
+            "description": "Default 20.",
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 100
+          },
+          "byApp": {
+            "description": "Count by app instead: how many processes of each app ended, and how its latest did. Takes from and to only.",
+            "type": "boolean"
+          }
+        },
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "additionalProperties": false
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "openWorldHint": false
+      },
+      "execution": {
+        "taskSupport": "forbidden"
+      }
+    },
+    {
+      "name": "event_stacks",
+      "title": "Event stacks",
+      "description": "Where event loops blocked, or what processes exited with, grouped by stack, the most frequent first: how often each happened, how long the loop stayed blocked (longest, in all), in how many processes of which apps, and when first and last. Blocked loops group by frame (function, script, line, column), exits by their error's stack. For which code stalls the event loop, or which error keeps killing processes. Frames run innermost first, with scripts named as the running process saw them (/app/server.js in a container): read the app's own frames in its source checkout. `latest.main`, the latest process's main module, shows where the app was deployed, so /app/server.js is server.js in a checkout of what ran from /app.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "tenant": {
+            "description": "Tenant id (default \"t\").",
+            "type": "string"
+          },
+          "type": {
+            "description": "Blocked loops (default) or exits.",
+            "type": "string",
+            "enum": [
+              "loop_blocked",
+              "exit"
+            ]
+          },
+          "agentId": {
+            "description": "One process only.",
+            "type": "string"
+          },
+          "app": {
+            "type": "string"
+          },
+          "where": {
+            "description": "An event expression, e.g. `blockedFor > 1s`, `exitSignal == \"SIGABRT\"`. Fields: type (connect|disconnect|loop_blocked|loop_unblocked|exit|lost|reconfigure|packages_changed), agentId, app, blockedFor (duration), exitCode (int), exitSignal, error, stack, threadId (int), requestId.",
+            "type": "string"
+          },
+          "search": {
+            "description": "Words the events hold, any case, each one: e.g. a function or script in the stack (`parseOrders`, `routes/orders.js`), or an error.",
+            "type": "string",
+            "maxLength": 200
+          },
+          "from": {
+            "description": "Start (default 1 day ago): ISO-8601, epoch ms, or relative like \"-15m\", \"-6h\", \"-7d\", \"now\".",
+            "type": "string"
+          },
+          "to": {
+            "description": "End (default now): ISO-8601, epoch ms, or relative like \"-15m\", \"-6h\", \"-7d\", \"now\".",
+            "type": "string"
+          },
+          "limit": {
+            "description": "Stacks; default 10.",
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 50
+          }
+        },
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "additionalProperties": false
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "openWorldHint": false
+      },
+      "execution": {
+        "taskSupport": "forbidden"
+      }
+    },
+    {
+      "name": "list_metrics",
+      "title": "List metrics",
+      "description": "Metrics reported in the last day, with what each measures, kind (gauge, sum, summary), unit, scope (process or per-thread) and the default aggregation.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "tenant": {
+            "description": "Tenant id (default \"t\").",
+            "type": "string"
+          },
+          "app": {
+            "type": "string"
+          },
+          "agentId": {
+            "type": "string"
+          }
+        },
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "additionalProperties": false
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "openWorldHint": false
+      },
+      "execution": {
+        "taskSupport": "forbidden"
+      }
+    },
+    {
+      "name": "query_metric",
+      "title": "Query metric",
+      "description": "A metric over time, per group, summarized (min/avg/max/latest) with a downsampled series. Counters default to a per-second rate; latency summaries (e.g. http_server) to the p99. Names are N|Solid snake_case (used_heap_size, cpu_percent, loop_utilization) or their camelCase forms (heapUsed).",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "tenant": {
+            "description": "Tenant id (default \"t\").",
+            "type": "string"
+          },
+          "metric": {
+            "type": "string"
+          },
+          "from": {
+            "description": "Start (default 1 hour ago): ISO-8601, epoch ms, or relative like \"-15m\", \"-6h\", \"-7d\", \"now\".",
+            "type": "string"
+          },
+          "to": {
+            "description": "End (default now): ISO-8601, epoch ms, or relative like \"-15m\", \"-6h\", \"-7d\", \"now\".",
+            "type": "string"
+          },
+          "step": {
+            "description": "Bucket width like \"1m\" or \"1h\" (default: picked from the range).",
+            "type": "string"
+          },
+          "agg": {
+            "type": "string",
+            "enum": [
+              "avg",
+              "min",
+              "max",
+              "sum",
+              "last",
+              "count",
+              "rate"
+            ]
+          },
+          "groupBy": {
+            "description": "Default \"agent\".",
+            "type": "string",
+            "enum": [
+              "none",
+              "agent",
+              "app",
+              "host",
+              "thread"
+            ]
+          },
+          "where": {
+            "description": "Only the processes that match this fleet expression now, e.g. `app == \"web\" && cpu_percent > 50` (see expression_help).",
+            "type": "string"
+          },
+          "app": {
+            "type": "string"
+          },
+          "agentIds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "hosts": {
+            "description": "Only the processes on these hosts, connected or not.",
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "field": {
+            "description": "For latency summaries.",
+            "type": "string",
+            "enum": [
+              "p50",
+              "p99",
+              "count",
+              "sum"
+            ]
+          },
+          "thread": {
+            "description": "For per-thread metrics: one thread (0 is the main thread; workers from list_threads). Default: the main thread, or every thread with groupBy \"thread\".",
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "maxSeries": {
+            "description": "Default 10.",
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 50
+          }
+        },
+        "required": [
+          "metric"
+        ],
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "additionalProperties": false
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "openWorldHint": false
+      },
+      "execution": {
+        "taskSupport": "forbidden"
+      }
+    },
+    {
+      "name": "search_spans",
+      "title": "Search spans",
+      "description": "Trace spans, newest first (or slowest first), filtered by service, span name, agent, status, duration or attributes. Use rootOnly for one span per request.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "tenant": {
+            "description": "Tenant id (default \"t\").",
+            "type": "string"
+          },
+          "from": {
+            "description": "Start (default 1 hour ago): ISO-8601, epoch ms, or relative like \"-15m\", \"-6h\", \"-7d\", \"now\".",
+            "type": "string"
+          },
+          "to": {
+            "description": "End (default now): ISO-8601, epoch ms, or relative like \"-15m\", \"-6h\", \"-7d\", \"now\".",
+            "type": "string"
+          },
+          "where": {
+            "description": "An expression, e.g. `status == \"error\" && duration > 500ms`, `attr[\"http.method\"] == \"POST\" && name.startsWith(\"GET /api\")`, `kind == \"client\" && root == false`. Fields: name, kind (unspecified|internal|server|client|producer|consumer), service, duration (duration), status (unset|ok|error), statusMessage, traceId, spanId, agentId, threadId (int), type, root (bool), attr (map), resource (map).",
+            "type": "string"
+          },
+          "service": {
+            "type": "string"
+          },
+          "name": {
+            "description": "Exact span name.",
+            "type": "string"
+          },
+          "agentId": {
+            "type": "string"
+          },
+          "rootOnly": {
+            "type": "boolean"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "unset",
+              "ok",
+              "error"
+            ]
+          },
+          "minDurationMs": {
+            "type": "number",
+            "exclusiveMinimum": 0
+          },
+          "attributes": {
+            "description": "Exact attribute matches.",
+            "type": "object",
+            "propertyNames": {
+              "type": "string"
+            },
+            "additionalProperties": {
+              "type": "string"
+            }
+          },
+          "order": {
+            "description": "Newest first (default) or slowest first.",
+            "type": "string",
+            "enum": [
+              "newest",
+              "slowest"
+            ]
+          },
+          "limit": {
+            "description": "Default 20.",
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 50
+          }
+        },
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "additionalProperties": false
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "openWorldHint": false
+      },
+      "execution": {
+        "taskSupport": "forbidden"
+      }
+    },
+    {
+      "name": "span_histogram",
+      "title": "Spans over time",
+      "description": "Requests and their latency over time, with search_spans’ filters: per time bucket, how many spans, how many failed, and their p50 and p99 duration. With rootOnly, one span per request. Buckets without spans are left out.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "tenant": {
+            "description": "Tenant id (default \"t\").",
+            "type": "string"
+          },
+          "from": {
+            "description": "Start (default 1 hour ago): ISO-8601, epoch ms, or relative like \"-15m\", \"-6h\", \"-7d\", \"now\".",
+            "type": "string"
+          },
+          "to": {
+            "description": "End (default now): ISO-8601, epoch ms, or relative like \"-15m\", \"-6h\", \"-7d\", \"now\".",
+            "type": "string"
+          },
+          "step": {
+            "description": "Bucket width, e.g. \"1m\", \"1h\". Default: about 120 buckets.",
+            "type": "string"
+          },
+          "where": {
+            "description": "A span expression. Fields: name, kind (unspecified|internal|server|client|producer|consumer), service, duration (duration), status (unset|ok|error), statusMessage, traceId, spanId, agentId, threadId (int), type, root (bool), attr (map), resource (map).",
+            "type": "string"
+          },
+          "service": {
+            "type": "string"
+          },
+          "name": {
+            "description": "Exact span name.",
+            "type": "string"
+          },
+          "agentId": {
+            "type": "string"
+          },
+          "rootOnly": {
+            "type": "boolean"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "unset",
+              "ok",
+              "error"
+            ]
+          },
+          "minDurationMs": {
+            "type": "number",
+            "exclusiveMinimum": 0
+          },
+          "attributes": {
+            "description": "Exact attribute matches.",
+            "type": "object",
+            "propertyNames": {
+              "type": "string"
+            },
+            "additionalProperties": {
+              "type": "string"
+            }
+          }
+        },
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "additionalProperties": false
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "openWorldHint": false
+      },
+      "execution": {
+        "taskSupport": "forbidden"
+      }
+    },
+    {
+      "name": "get_trace",
+      "title": "Get trace",
+      "description": "One trace: who called whom (its services, what they called that sent no spans of their own such as databases, outside hosts and DNS, and the calls between them with counts, times and failures), then every span as an indented tree with durations, services and errors. With attributes, each span’s attributes and error message under it (or only the keys asked for).",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "tenant": {
+            "description": "Tenant id (default \"t\").",
+            "type": "string"
+          },
+          "traceId": {
+            "type": "string"
+          },
+          "attributes": {
+            "description": "Show each span’s attributes (http.route, db.statement, ...); default false.",
+            "type": "boolean"
+          },
+          "attributeKeys": {
+            "description": "Only these attribute keys; implies attributes.",
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "traceId"
+        ],
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "additionalProperties": false
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "openWorldHint": false
+      },
+      "execution": {
+        "taskSupport": "forbidden"
+      }
+    },
+    {
+      "name": "search_logs",
+      "title": "Search logs",
+      "description": "Log records from nsolid.logger, newest first, by text, minimum severity, agent or trace.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "tenant": {
+            "description": "Tenant id (default \"t\").",
+            "type": "string"
+          },
+          "from": {
+            "description": "Start (default 1 hour ago): ISO-8601, epoch ms, or relative like \"-15m\", \"-6h\", \"-7d\", \"now\".",
+            "type": "string"
+          },
+          "to": {
+            "description": "End (default now): ISO-8601, epoch ms, or relative like \"-15m\", \"-6h\", \"-7d\", \"now\".",
+            "type": "string"
+          },
+          "where": {
+            "description": "An expression, e.g. `level >= \"warn\" && body.contains(\"timeout\")` (case-sensitive), `attr[\"user\"] == \"u1\"`. Fields: level (trace|debug|info|warn|error|fatal), severity (int), severityText, body, service, agentId, traceId, spanId, attr (map).",
+            "type": "string"
+          },
+          "query": {
+            "description": "Case-insensitive substring of the message.",
+            "type": "string"
+          },
+          "severity": {
+            "description": "Minimum severity.",
+            "type": "string",
+            "enum": [
+              "trace",
+              "debug",
+              "info",
+              "warn",
+              "error",
+              "fatal"
+            ]
+          },
+          "agentId": {
+            "type": "string"
+          },
+          "traceId": {
+            "type": "string"
+          },
+          "limit": {
+            "description": "Default 30.",
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 100
+          }
+        },
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "additionalProperties": false
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "openWorldHint": false
+      },
+      "execution": {
+        "taskSupport": "forbidden"
+      }
+    },
+    {
+      "name": "list_assets",
+      "title": "List profiles and snapshots",
+      "description": "CPU profiles, heap profiles and heap snapshots, newest first. Continuous profiles appear as origin \"continuous\". Files are kept for the tenant's retention (expiresInDays; asset_usage shows the tier), continuous profiles a day unless an alert keeps them longer (keptForAlert); after that the status is \"expired\", and profile_hotspots still works for analyzed CPU profiles. Pinned files stay until unpinned. Deleted assets are left out unless status is \"deleted\"; undoUntil says when restore_asset can still undo the deletion.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "tenant": {
+            "description": "Tenant id (default \"t\").",
+            "type": "string"
+          },
+          "agentId": {
+            "type": "string"
+          },
+          "status": {
+            "description": "completed, failed, expired or deleted. Default: all except deleted.",
+            "type": "string",
+            "enum": [
+              "completed",
+              "failed",
+              "expired",
+              "deleted"
+            ]
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "cpu_profile",
+              "heap_profile",
+              "heap_sampling",
+              "heap_snapshot",
+              "source_code"
+            ]
+          },
+          "pinned": {
+            "description": "Only pinned assets (true) or unpinned ones (false).",
+            "type": "boolean"
+          },
+          "limit": {
+            "description": "Default 20.",
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 100
+          }
+        },
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "additionalProperties": false
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "openWorldHint": false
+      },
+      "execution": {
+        "taskSupport": "forbidden"
+      }
+    },
+    {
+      "name": "download_asset",
+      "title": "Download asset",
+      "description": "A link to an asset's file (a CPU profile, heap profile, heap sampling, heap snapshot or pulled source), for tools that work on the file itself, such as a snapshot parser. Fetch the `url` without a token within 5 minutes (`expiresAt`); it works once, so a failed download needs a new link. The file is too large for a tool result. Heap snapshots and allocation timelines (heap_profile) need the operate tier, and pulled source nsolid:source-code. Making the link and using it are in the audit log.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "tenant": {
+            "description": "Tenant id (default \"t\").",
+            "type": "string"
+          },
+          "assetId": {
+            "type": "string",
+            "description": "From list_assets."
+          }
+        },
+        "required": [
+          "assetId"
+        ],
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "additionalProperties": false
+      },
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "openWorldHint": false
+      },
+      "execution": {
+        "taskSupport": "forbidden"
+      }
+    },
+    {
+      "name": "asset_usage",
+      "title": "Asset usage",
+      "description": "The tenant's tier and what it has used: how long files are kept, pinned files against the pinned budget, the continuous profiles alerts keep around their firings against their own budget, and this month's profiles and snapshots against the monthly allowance. Once the allowance is used, commands that make files are refused until the month ends.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "tenant": {
+            "description": "Tenant id (default \"t\").",
+            "type": "string"
+          }
+        },
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "additionalProperties": false
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "openWorldHint": false
+      },
+      "execution": {
+        "taskSupport": "forbidden"
+      }
+    },
+    {
+      "name": "profile_hotspots",
+      "title": "Profile hotspots",
+      "description": "A CPU profile's hottest functions, with the npm package (and version) each belongs to: (app) is the application's own code, (node) Node.js internals, (v8) the engine, (idle) waiting.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "tenant": {
+            "description": "Tenant id (default \"t\").",
+            "type": "string"
+          },
+          "assetId": {
+            "type": "string",
+            "description": "From list_assets or take_cpu_profile."
+          },
+          "sort": {
+            "description": "Self time (default) or inclusive time.",
+            "type": "string",
+            "enum": [
+              "self",
+              "total"
+            ]
+          },
+          "package": {
+            "description": "Only this package.",
+            "type": "string"
+          },
+          "limit": {
+            "description": "Default 20.",
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 100
+          }
+        },
+        "required": [
+          "assetId"
+        ],
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "additionalProperties": false
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "openWorldHint": false
+      },
+      "execution": {
+        "taskSupport": "forbidden"
+      }
+    },
+    {
+      "name": "list_continuous_profiling",
+      "title": "Continuous profiling coverage",
+      "description": "Which processes profile their CPU all the time, and from when to when: eBPF (sampled by the kernel, kept in the profiling backend) and continuous V8 CPU profiling (from the profile rows, kept 14 days by default). Newest sample first. Ended processes stay listed: `since` keeps the recent ones, and `last` says how recent each is. Read what they found with continuous_cpu and continuous_hotspots; reconfigure_agent or set_desired_config turns either on (ebpfProfiling, contCpuProfile), never both on one process.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "tenant": {
+            "description": "Tenant id (default \"t\").",
+            "type": "string"
+          },
+          "profiler": {
+            "description": "Default both.",
+            "type": "string",
+            "enum": [
+              "ebpf",
+              "v8"
+            ]
+          },
+          "agentId": {
+            "description": "Only this process; with eBPF, also its threads.",
+            "type": "string"
+          },
+          "since": {
+            "description": "Only processes sampled since then: \"-5m\" for those profiling now: ISO-8601, epoch ms, or relative like \"-15m\", \"-6h\", \"-7d\", \"now\".",
+            "type": "string"
+          },
+          "limit": {
+            "description": "Default 50.",
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 200
+          }
+        },
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "additionalProperties": false
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "openWorldHint": false
+      },
+      "execution": {
+        "taskSupport": "forbidden"
+      }
+    },
+    {
+      "name": "continuous_cpu",
+      "title": "Continuous CPU",
+      "description": "CPU over a time range from continuous profiling, for one process or a whole app. ebpf: estimated cores busy per bucket (1 is one core), and each process's share for an app; `cores` averages the span it was sampled (sampledFrom to sampledTo), and the last bucket, still arriving, is left out; at most 24 hours at a time. v8: self time by package or function from the V8 profiles in the range, counted only while they ran. list_continuous_profiling says what has coverage; continuous_hotspots says which functions.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "tenant": {
+            "description": "Tenant id (default \"t\").",
+            "type": "string"
+          },
+          "profiler": {
+            "type": "string",
+            "enum": [
+              "ebpf",
+              "v8"
+            ],
+            "description": "ebpf: what the kernel sampled from outside the process, native and JavaScript frames, without packages. v8: continuous V8 CPU profiles (and any taken by hand), by package."
+          },
+          "agentId": {
+            "description": "One process. Pass this or app.",
+            "type": "string"
+          },
+          "app": {
+            "description": "Every process of an app, merged. Pass this or agentId.",
+            "type": "string"
+          },
+          "from": {
+            "description": "Start (default 1 hour before to): ISO-8601, epoch ms, or relative like \"-15m\", \"-6h\", \"-7d\", \"now\".",
+            "type": "string"
+          },
+          "to": {
+            "description": "End (default now): ISO-8601, epoch ms, or relative like \"-15m\", \"-6h\", \"-7d\", \"now\".",
+            "type": "string"
+          },
+          "thread": {
+            "description": "Which thread. One process: a thread id, 0 the main one; by default ebpf reads the main thread and v8 every thread. A whole app: every thread by default; 0 means its main threads, any other number its worker threads, except for continuous_cpu's v8, which takes only 0 for an app.",
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "by": {
+            "description": "v8 only; default package.",
+            "type": "string",
+            "enum": [
+              "package",
+              "function"
+            ]
+          }
+        },
+        "required": [
+          "profiler"
+        ],
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "additionalProperties": false
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "openWorldHint": false
+      },
+      "execution": {
+        "taskSupport": "forbidden"
+      }
+    },
+    {
+      "name": "continuous_hotspots",
+      "title": "Continuous hotspots",
+      "description": "The hottest functions over a time range from continuous profiling, for one process or a whole app, every profile in the range merged: self and total share of the CPU, time, and the heaviest call path to each (its last frames). A recursive function counts once in its total. ebpf frames are native and JavaScript, named by the kernel and debug symbols, without packages or files here: continuous_function gives an eBPF function's file and lines; at most 24 hours at a time. v8 frames carry their npm package (and version): (app) is the application's own code, (node) Node.js internals, (v8) the engine. An app's v8 hotspots add up hourly rollups, so they start at the hour `from` falls in (its day, past the hourly retention); a process's read the exact range. For one profile, use profile_hotspots.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "tenant": {
+            "description": "Tenant id (default \"t\").",
+            "type": "string"
+          },
+          "profiler": {
+            "type": "string",
+            "enum": [
+              "ebpf",
+              "v8"
+            ],
+            "description": "ebpf: what the kernel sampled from outside the process, native and JavaScript frames, without packages. v8: continuous V8 CPU profiles (and any taken by hand), by package."
+          },
+          "agentId": {
+            "description": "One process. Pass this or app.",
+            "type": "string"
+          },
+          "app": {
+            "description": "Every process of an app, merged. Pass this or agentId.",
+            "type": "string"
+          },
+          "from": {
+            "description": "Start (default 1 hour before to): ISO-8601, epoch ms, or relative like \"-15m\", \"-6h\", \"-7d\", \"now\".",
+            "type": "string"
+          },
+          "to": {
+            "description": "End (default now): ISO-8601, epoch ms, or relative like \"-15m\", \"-6h\", \"-7d\", \"now\".",
+            "type": "string"
+          },
+          "thread": {
+            "description": "Which thread. One process: a thread id, 0 the main one; by default ebpf reads the main thread and v8 every thread. A whole app: every thread by default; 0 means its main threads, any other number its worker threads, except for continuous_cpu's v8, which takes only 0 for an app.",
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "sort": {
+            "description": "Self time (default) or inclusive time.",
+            "type": "string",
+            "enum": [
+              "self",
+              "total"
+            ]
+          },
+          "package": {
+            "description": "v8 only: only this package.",
+            "type": "string"
+          },
+          "limit": {
+            "description": "Default 20.",
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 100
+          }
+        },
+        "required": [
+          "profiler"
+        ],
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "additionalProperties": false
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "openWorldHint": false
+      },
+      "execution": {
+        "taskSupport": "forbidden"
+      }
+    },
+    {
+      "name": "continuous_function",
+      "title": "Continuous function",
+      "description": "Where an eBPF-profiled function spends its CPU in its source: each file and start line it was compiled from, with its hottest lines, along its heaviest call path in the range. Pass the function as continuous_hotspots names it (profiler ebpf). Lines come from debug symbols; frames without them have none. At most 24 hours at a time.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "tenant": {
+            "description": "Tenant id (default \"t\").",
+            "type": "string"
+          },
+          "agentId": {
+            "description": "One process. Pass this or app.",
+            "type": "string"
+          },
+          "app": {
+            "description": "Every process of an app, merged. Pass this or agentId.",
+            "type": "string"
+          },
+          "from": {
+            "description": "Start (default 1 hour before to): ISO-8601, epoch ms, or relative like \"-15m\", \"-6h\", \"-7d\", \"now\".",
+            "type": "string"
+          },
+          "to": {
+            "description": "End (default now): ISO-8601, epoch ms, or relative like \"-15m\", \"-6h\", \"-7d\", \"now\".",
+            "type": "string"
+          },
+          "thread": {
+            "description": "Which thread. One process: a thread id, 0 the main one; by default ebpf reads the main thread and v8 every thread. A whole app: every thread by default; 0 means its main threads, any other number its worker threads, except for continuous_cpu's v8, which takes only 0 for an app.",
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "function": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 4096,
+            "description": "Its name, as continuous_hotspots gives it."
+          }
+        },
+        "required": [
+          "function"
+        ],
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "additionalProperties": false
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "openWorldHint": false
+      },
+      "execution": {
+        "taskSupport": "forbidden"
+      }
+    },
+    {
+      "name": "compare_release_hotspots",
+      "title": "Compare release hotspots",
+      "description": "Where a release moved an app's CPU, function by function, with the heaviest call path to each: each function's share of the busy CPU (self and total) in both releases and the change in points, the largest change first. The same profiles as compare_releases, as one differential flame graph, so a path only one release ran still shows; functions match across releases by package, file and name. Default: the newest release against the one before. Each function also carries compare_releases' test of its change (`tested`): its share of each profile's busy samples, averaged over the profiles, before and after, and how sure the change is (Welch's t across profiles). The shares above pool every sample of a release instead, so the two can differ, most where a few busy profiles weigh more than the rest: read confidence against `tested`. No test with a thread, which it doesn't split.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "tenant": {
+            "description": "Tenant id (default \"t\").",
+            "type": "string"
+          },
+          "app": {
+            "type": "string"
+          },
+          "version": {
+            "description": "The release to judge. Default: the newest.",
+            "type": "string"
+          },
+          "base": {
+            "description": "The one to judge it against. Default: the one before.",
+            "type": "string"
+          },
+          "origin": {
+            "description": "Which CPU profiles: continuous ones (the fair baseline), all of them, or auto (default): continuous ones when both releases have enough.",
+            "type": "string",
+            "enum": [
+              "auto",
+              "continuous",
+              "all"
+            ]
+          },
+          "thread": {
+            "description": "Default both.",
+            "type": "string",
+            "enum": [
+              "main",
+              "worker"
+            ]
+          },
+          "sort": {
+            "description": "Rank by the change in self share (default) or in total share.",
+            "type": "string",
+            "enum": [
+              "self",
+              "total"
+            ]
+          },
+          "limit": {
+            "description": "Default 15.",
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 100
+          }
+        },
+        "required": [
+          "app"
+        ],
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "additionalProperties": false
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "openWorldHint": false
+      },
+      "execution": {
+        "taskSupport": "forbidden"
+      }
+    },
+    {
+      "name": "heap_summary",
+      "title": "Heap summary",
+      "description": "What a heap asset holds, without downloading it. Heap sampling: the live bytes each function allocated, by package and version. Heap snapshot, or the allocation timeline take_heap_profile tracks: objects and bytes by class and node type (no string contents). Snapshots past the server's size limit or budget are not summarized (`skipped` says why); download those for local tools.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "tenant": {
+            "description": "Tenant id (default \"t\").",
+            "type": "string"
+          },
+          "assetId": {
+            "type": "string",
+            "description": "From list_assets, take_heap_sampling, take_heap_profile or take_heap_snapshot."
+          },
+          "limit": {
+            "description": "Default 25.",
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 200
+          }
+        },
+        "required": [
+          "assetId"
+        ],
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "additionalProperties": false
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "openWorldHint": false
+      },
+      "execution": {
+        "taskSupport": "forbidden"
+      }
+    },
+    {
+      "name": "heap_diff",
+      "title": "Heap diff",
+      "description": "Which classes grew between two heap snapshots, largest growth in bytes first. Take two snapshots of one process some minutes apart: classes that keep growing are what leaks look like.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "tenant": {
+            "description": "Tenant id (default \"t\").",
+            "type": "string"
+          },
+          "assetId": {
+            "type": "string",
+            "description": "The later snapshot."
+          },
+          "baseId": {
+            "type": "string",
+            "description": "The earlier snapshot."
+          },
+          "limit": {
+            "description": "Default 25.",
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 200
+          }
+        },
+        "required": [
+          "assetId",
+          "baseId"
+        ],
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "additionalProperties": false
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "openWorldHint": false
+      },
+      "execution": {
+        "taskSupport": "forbidden"
+      }
+    },
+    {
+      "name": "list_commands",
+      "title": "List commands",
+      "description": "Commands sent to agents (by the collector, desired configs or people), newest first, with outcomes.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "tenant": {
+            "description": "Tenant id (default \"t\").",
+            "type": "string"
+          },
+          "agentId": {
+            "type": "string"
+          },
+          "limit": {
+            "description": "Default 20.",
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 100
+          }
+        },
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "additionalProperties": false
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "openWorldHint": false
+      },
+      "execution": {
+        "taskSupport": "forbidden"
+      }
+    },
+    {
+      "name": "list_desired_configs",
+      "title": "List desired configs",
+      "description": "Configurations the driver keeps matching agents at, merged by priority. Ones with expiresAt are overrides.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "tenant": {
+            "description": "Tenant id (default \"t\").",
+            "type": "string"
+          }
+        },
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "additionalProperties": false
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "openWorldHint": false
+      },
+      "execution": {
+        "taskSupport": "forbidden"
+      }
+    },
+    {
+      "name": "desired_config_history",
+      "title": "Desired config history",
+      "description": "A desired configuration's 50 newest saves and deletes, with its settings, selector, priority, expiry, actor and time. Read this before changing a config; deleted configs keep their history.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "tenant": {
+            "description": "Tenant id (default \"t\").",
+            "type": "string"
+          },
+          "name": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9._-]{1,100}$"
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "additionalProperties": false
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "openWorldHint": false
+      },
+      "execution": {
+        "taskSupport": "forbidden"
+      }
+    },
+    {
+      "name": "agent_sessions",
+      "title": "Agent sessions",
+      "description": "An agent's command-stream sessions, newest first: connection and close times, reasons, gateway, peer, host and N|Solid version. Use this to diagnose drops and reconnects. At most 200 sessions.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "tenant": {
+            "description": "Tenant id (default \"t\").",
+            "type": "string"
+          },
+          "agentId": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_-]{1,128}$",
+            "description": "Agent id (the N|Solid agent id, 40 hex characters)."
+          },
+          "limit": {
+            "description": "Default 20.",
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 200
+          }
+        },
+        "required": [
+          "agentId"
+        ],
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "additionalProperties": false
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "openWorldHint": false
+      },
+      "execution": {
+        "taskSupport": "forbidden"
+      }
+    },
+    {
+      "name": "preview_desired_config",
+      "title": "Preview desired config",
+      "description": "What saving a desired config would change on connected agents, without saving it. Takes the same inputs as set_desired_config.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "tenant": {
+            "description": "Tenant id (default \"t\").",
+            "type": "string"
+          },
+          "name": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9._-]{1,100}$"
+          },
+          "where": {
+            "description": "Which agents, as an expression over what an agent is, e.g. `app == \"checkout\" && nodeVersion >= \"22\"`. Fields: agentId, app, appVersion (version), main, nodeEnv, user, hostname, platform, arch, cpuModel, cpuCores (int), nodeVersion (version), nsolidVersion (version), tags (list). Instead of app, tags and agentId.",
+            "type": "string"
+          },
+          "app": {
+            "type": "string"
+          },
+          "tags": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "agentId": {
+            "description": "One agent only: an override for that process.",
+            "type": "string"
+          },
+          "allAgents": {
+            "description": "Required, and true, to target every agent when no app, tags or agentId is given.",
+            "type": "boolean"
+          },
+          "settings": {
+            "type": "object",
+            "properties": {
+              "interval": {
+                "description": "Metrics interval, ms.",
+                "type": "integer",
+                "minimum": 100,
+                "maximum": 9007199254740991
+              },
+              "blockedLoopThreshold": {
+                "description": "ms before a loop counts as blocked.",
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 9007199254740991
+              },
+              "tracingEnabled": {
+                "type": "boolean"
+              },
+              "traceSampleRate": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 1
+              },
+              "contCpuProfile": {
+                "description": "Continuous V8 CPU profiling.",
+                "type": "boolean"
+              },
+              "ebpfProfiling": {
+                "description": "Continuous eBPF CPU profiling, which samples without V8 overhead. Needs an N|Solid with eBPF support and the privileges for it; a process that lacks either reports it unsupported, and turning it on there shows as drift.",
+                "type": "boolean"
+              },
+              "pauseMetrics": {
+                "type": "boolean"
+              },
+              "promiseTracking": {
+                "type": "boolean"
+              },
+              "redactSnapshots": {
+                "description": "Leave string contents out of heap snapshots and heap profiles. N|Solid turns this on when an agent connects; false makes later snapshots carry the application's strings, which can include secrets and personal data.",
+                "type": "boolean"
+              },
+              "assetsEnabled": {
+                "type": "boolean"
+              },
+              "tags": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              }
+            },
+            "additionalProperties": false
+          },
+          "priority": {
+            "description": "Higher wins when configs disagree.",
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          },
+          "expiresInMinutes": {
+            "description": "Makes it an override: it stops applying then and agents go back.",
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 10080
+          }
+        },
+        "required": [
+          "name",
+          "settings"
+        ],
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "additionalProperties": false
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "openWorldHint": false
+      },
+      "execution": {
+        "taskSupport": "forbidden"
+      }
+    },
+    {
+      "name": "agent_config",
+      "title": "Agent config",
+      "description": "One agent's settings: what it reports, what it should have and which config set each key, what is still to apply, and whether it has converged.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "tenant": {
+            "description": "Tenant id (default \"t\").",
+            "type": "string"
+          },
+          "agentId": {
+            "type": "string",
+            "description": "Agent id (40 hex characters; see find_agents)."
+          }
+        },
+        "required": [
+          "agentId"
+        ],
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "additionalProperties": false
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "openWorldHint": false
+      },
+      "execution": {
+        "taskSupport": "forbidden"
+      }
+    },
+    {
+      "name": "package_calls",
+      "title": "Package calls",
+      "description": "Which packages call which in an app, from its CPU profiles: caller and callee with versions, the first function entered, and the share of CPU samples. Built-ins appear as node:<module>, so 'callee: node:child_process' shows which packages spawn processes. A version change shows as a new row.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "tenant": {
+            "description": "Tenant id (default \"t\").",
+            "type": "string"
+          },
+          "app": {
+            "type": "string"
+          },
+          "from": {
+            "description": "Default 1 day ago; ISO-8601 or relative like -7d.",
+            "type": "string"
+          },
+          "to": {
+            "type": "string"
+          },
+          "caller": {
+            "type": "string"
+          },
+          "callee": {
+            "type": "string"
+          },
+          "limit": {
+            "description": "Default 30.",
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 200
+          }
+        },
+        "required": [
+          "app"
+        ],
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "additionalProperties": false
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "openWorldHint": false
+      },
+      "execution": {
+        "taskSupport": "forbidden"
+      }
+    },
+    {
+      "name": "list_releases",
+      "title": "List releases",
+      "description": "An app's versions, newest first: when each was first seen or deployed, its commit and link, and how many connected agents run it.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "tenant": {
+            "description": "Tenant id (default \"t\").",
+            "type": "string"
+          },
+          "app": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "app"
+        ],
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "additionalProperties": false
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "openWorldHint": false
+      },
+      "execution": {
+        "taskSupport": "forbidden"
+      }
+    },
+    {
+      "name": "list_sourcemaps",
+      "title": "List sourcemaps",
+      "description": "The sourcemaps uploaded for an app: sets per version (empty version: for versions without their own) and part (one server-side rendering pack, say; empty: the whole app). A newer upload for a version and part takes over (replacedAt), and profiles that ran before it keep the earlier set. Profiles of a version with maps name minified frames from the original sources; profile_hotspots says how many it named. No set for the running version explains minified names (single letters, a bundle's file).",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "tenant": {
+            "description": "Tenant id (default \"t\").",
+            "type": "string"
+          },
+          "app": {
+            "description": "Default: every app.",
+            "type": "string"
+          }
+        },
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "additionalProperties": false
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "openWorldHint": false
+      },
+      "execution": {
+        "taskSupport": "forbidden"
+      }
+    },
+    {
+      "name": "get_sourcemap_set",
+      "title": "Sourcemap set",
+      "description": "One uploaded sourcemap set and its maps: generated paths, bytes and original file counts, without source contents. maps is the whole set count; entries lists at most 200 maps. path narrows entries; mapsMatched counts all matches and mapsOmitted counts matches left out of entries.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "tenant": {
+            "description": "Tenant id (default \"t\").",
+            "type": "string"
+          },
+          "setId": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+            "description": "From list_sourcemaps."
+          },
+          "path": {
+            "description": "Only map paths containing this text.",
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "required": [
+          "setId"
+        ],
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "additionalProperties": false
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "openWorldHint": false
+      },
+      "execution": {
+        "taskSupport": "forbidden"
+      }
+    },
+    {
+      "name": "compare_releases",
+      "title": "Compare releases",
+      "description": "What a release changed in an app's CPU, from its CPU profiles: packages (or functions) whose share grew or shrank against another release, the largest first, each with how sure the change is (Welch's t across profiles) and its package versions on both sides. Default: the newest release against the one before. Answers \"why did the last deploy get slower?\" Each release also says how busy its profiled threads were and which Node.js it ran (an upgrade moves (node) and (v8) on its own).",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "tenant": {
+            "description": "Tenant id (default \"t\").",
+            "type": "string"
+          },
+          "app": {
+            "type": "string"
+          },
+          "version": {
+            "description": "The release to judge. Default: the newest.",
+            "type": "string"
+          },
+          "base": {
+            "description": "The one to judge it against. Default: the one before.",
+            "type": "string"
+          },
+          "by": {
+            "description": "Default package.",
+            "type": "string",
+            "enum": [
+              "package",
+              "function"
+            ]
+          },
+          "measure": {
+            "description": "busy (default): share of busy CPU, which traffic volume does not move. time: share of all samples, so a function that got costlier shows even when something else grew more (at similar load).",
+            "type": "string",
+            "enum": [
+              "busy",
+              "time"
+            ]
+          },
+          "limit": {
+            "description": "Default 15.",
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 100
+          }
+        },
+        "required": [
+          "app"
+        ],
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "additionalProperties": false
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "openWorldHint": false
+      },
+      "execution": {
+        "taskSupport": "forbidden"
+      }
+    },
+    {
+      "name": "compare_release_calls",
+      "title": "Compare release calls",
+      "description": "What a release changed in an app's behaviour, from its CPU profiles: calls from the app or a package into another package or a Node.js built-in that are new, gone, or grew or shrank against another release; and the packages added, removed and upgraded, from its processes' inventories. A new call into a built-in that runs programs, compiles code, starts threads or uses the network comes first however rare, with the caller's version: a dependency starting to do that after an upgrade is how a compromised package shows at run time. Default: the newest release against the one before.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "tenant": {
+            "description": "Tenant id (default \"t\").",
+            "type": "string"
+          },
+          "app": {
+            "type": "string"
+          },
+          "version": {
+            "description": "The release to judge. Default: the newest.",
+            "type": "string"
+          },
+          "base": {
+            "description": "The one to judge it against. Default: the one before.",
+            "type": "string"
+          },
+          "limit": {
+            "description": "Default 20.",
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 100
+          }
+        },
+        "required": [
+          "app"
+        ],
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "additionalProperties": false
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "openWorldHint": false
+      },
+      "execution": {
+        "taskSupport": "forbidden"
+      }
+    },
+    {
+      "name": "list_views",
+      "title": "List saved views",
+      "description": "Named expressions the tenant keeps (e.g. \"prod-canaries\"). Pass one as `view` to find_agents or fleet_snapshot.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "tenant": {
+            "description": "Tenant id (default \"t\").",
+            "type": "string"
+          }
+        },
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "additionalProperties": false
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "openWorldHint": false
+      },
+      "execution": {
+        "taskSupport": "forbidden"
+      }
+    },
+    {
+      "name": "list_alerts",
+      "title": "List alerts",
+      "description": "Alerts, firing first: which rule, on which agent or app (group), its state since when, when it last fired and resolved, the value it last saw (in the metric’s unit; an event rule’s blocked time or exit code), how many evaluations held or events matched in this episode, when the condition last held, and whether someone acknowledged or silenced it. get_alert adds its evidence, history and notifications.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "tenant": {
+            "description": "Tenant id (default \"t\").",
+            "type": "string"
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "pending",
+              "firing",
+              "resolved"
+            ]
+          },
+          "rule": {
+            "type": "string"
+          },
+          "limit": {
+            "description": "Default 30.",
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 100
+          }
+        },
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "additionalProperties": false
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "openWorldHint": false
+      },
+      "execution": {
+        "taskSupport": "forbidden"
+      }
+    },
+    {
+      "name": "get_alert",
+      "title": "Get alert",
+      "description": "One alert in full: its evidence (the event that fired it, the diagnostic command and asset), its history of transitions, and its notifications.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "tenant": {
+            "description": "Tenant id (default \"t\").",
+            "type": "string"
+          },
+          "fingerprint": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "fingerprint"
+        ],
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "additionalProperties": false
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "openWorldHint": false
+      },
+      "execution": {
+        "taskSupport": "forbidden"
+      }
+    },
+    {
+      "name": "list_behaviors",
+      "title": "List new behaviors",
+      "description": "What the behavioral watch found: an app’s npm package doing something in CPU profiles that it did not before, after the app had a history without it. kind capability: calling into Node.js built-ins of a capability (process: runs programs; code: compiles code; network; threads; fs) for the first time. kind package: running at all for the first time. versionChange: it arrived with a new version of the package while earlier versions never did it, which is how a compromised package shows at run time, so it weighs a step more. kind regression: a package (the app’s own code as (app), a Node.js module as node:<module>) taking more of the busy CPU in a release than in the release before, at high confidence across profiles, by a point or more; `cpu` has both shares, the releases and the Node.js versions each ran (compare_releases shows the rest of that release). kind drift: package versions an app release took on with no new release, one record per inventory that brought them, headed by the most telling (`drift.changes` lists them all): processes of the release started after its first hour run it while none of its earlier processes did (how a rebuilt image of the same version brings in a new dependency version, a compromised one included), or it changed on disk under a running process; `drift` says which, the release, platform, whether a process loaded it, and its processes. Sampling only sees code on the CPU: each says how many profiles showed it, and how many before did not. Open ones, most severe first, unless state says otherwise; accept_behavior takes one into the app’s baseline.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "tenant": {
+            "description": "Tenant id (default \"t\").",
+            "type": "string"
+          },
+          "app": {
+            "type": "string"
+          },
+          "where": {
+            "description": "A behavior expression, e.g. `severity >= \"high\"` or `versionChange` (expression_help with context behavior lists the fields).",
+            "type": "string"
+          },
+          "severity": {
+            "description": "At least this.",
+            "type": "string",
+            "enum": [
+              "low",
+              "medium",
+              "high",
+              "critical"
+            ]
+          },
+          "kind": {
+            "description": "Only this kind.",
+            "type": "string",
+            "enum": [
+              "capability",
+              "package",
+              "regression",
+              "drift"
+            ]
+          },
+          "state": {
+            "description": "open (default): new; accepted; baseline: what the app did from the start; cleared: regressions the release’s later profiles no longer show.",
+            "type": "string",
+            "enum": [
+              "open",
+              "accepted",
+              "baseline",
+              "cleared"
+            ]
+          },
+          "limit": {
+            "description": "Default 50.",
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 500
+          }
+        },
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "additionalProperties": false
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "openWorldHint": false
+      },
+      "execution": {
+        "taskSupport": "forbidden"
+      }
+    },
+    {
+      "name": "accept_behavior",
+      "title": "Accept behavior",
+      "description": "Takes a new behavior (list_behaviors) into its app’s baseline: the watch won’t raise it again for that app, and alerts on it resolve. Accept only what is expected, such as a dependency the team added on purpose.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "tenant": {
+            "description": "Tenant id (default \"t\").",
+            "type": "string"
+          },
+          "behaviorId": {
+            "type": "string",
+            "description": "From list_behaviors."
+          }
+        },
+        "required": [
+          "behaviorId"
+        ],
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "additionalProperties": false
+      },
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": false
+      },
+      "execution": {
+        "taskSupport": "forbidden"
+      }
+    },
+    {
+      "name": "list_vulnerabilities",
+      "title": "List vulnerabilities",
+      "description": "Vulnerability findings: OSV advisories (and malicious-package reports) matched in each app’s installed packages, and Node.js core advisories (NODE-CORE-…, package `node`) that affect the runtime version its processes run. The end of life of the Node.js line it runs is a finding too (kind end-of-life): NODE-EOL-<line>-SOON (low) in the 90 days before, NODE-EOL-<line> (high) once ended, fixed by the newest release of the line to move to. Most severe first; knownExploited when CISA lists its CVE as exploited in the wild; with runtime evidence: installed, loaded (required by the app, or the runtime itself) or running (seen in CPU profiles). Each vulnerable package says which of the app's own dependencies bring it in (via …), or that the app depends on it directly; get_vulnerability gives the whole chains. Open findings unless state says otherwise, leaving out those the tenant stated don't affect their app (VEX: not affected, a false positive, fixed in place); vex says what was stated about the others (an accepted risk, under investigation, or needs review, and why).",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "tenant": {
+            "description": "Tenant id (default \"t\").",
+            "type": "string"
+          },
+          "where": {
+            "description": "A finding expression, e.g. `severity >= \"high\" && evidence >= \"loaded\"`, `\"lodash\" in packages`, `\"express\" in via` (brought in by the app's dependency express), or `knownExploited` (its CVE is in CISA's Known Exploited Vulnerabilities catalog); expression_help with context finding lists the fields.",
+            "type": "string"
+          },
+          "app": {
+            "type": "string"
+          },
+          "severity": {
+            "description": "At least this.",
+            "type": "string",
+            "enum": [
+              "low",
+              "medium",
+              "high",
+              "critical"
+            ]
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "open",
+              "resolved"
+            ]
+          },
+          "limit": {
+            "description": "Default 50.",
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 200
+          }
+        },
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "additionalProperties": false
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "openWorldHint": false
+      },
+      "execution": {
+        "taskSupport": "forbidden"
+      }
+    },
+    {
+      "name": "get_vulnerability",
+      "title": "Get vulnerability",
+      "description": "One advisory in full: its details, references and affected version ranges, every app it was found in, and the processes (agents) that have it, by installed copy: where it is installed, whether it was loaded, and how it got there (from each of the app's own dependencies that leads to it, the shortest chain down to it: the dependency to upgrade or replace is the first). A Node.js core advisory gives its vulnerable and patched node-semver ranges and platforms instead; a line’s end of life (NODE-EOL-…), the whole line.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "tenant": {
+            "description": "Tenant id (default \"t\").",
+            "type": "string"
+          },
+          "advisory": {
+            "type": "string",
+            "description": "GHSA-…, MAL-…, or NODE-CORE-… for the Node.js runtime"
+          }
+        },
+        "required": [
+          "advisory"
+        ],
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "additionalProperties": false
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "openWorldHint": false
+      },
+      "execution": {
+        "taskSupport": "forbidden"
+      }
+    },
+    {
+      "name": "get_sbom",
+      "title": "Runtime SBOM",
+      "description": "A process's or an app's runtime SBOM: what its processes actually installed and loaded (CycloneDX 1.6). By default a summary: how many packages and how many were loaded, the app's own dependencies (the packages nothing else requires), packages installed at several versions, and the advisories they match (malicious first, then by severity) with the copies they affect and the fix. With `package`, each installed copy of it: its path, whether it was loaded, its advisories, what requires it, and the shortest chain from the app (why it is there). `format: \"cyclonedx\"` returns the document itself when it fits a context window; a larger one is better downloaded from the API.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "tenant": {
+            "description": "Tenant id (default \"t\").",
+            "type": "string"
+          },
+          "app": {
+            "description": "An app: its connected processes, together.",
+            "type": "string"
+          },
+          "agentId": {
+            "type": "string",
+            "description": "Agent id (40 hex characters; see find_agents)."
+          },
+          "package": {
+            "description": "One package, e.g. qs or @babel/core.",
+            "type": "string",
+            "maxLength": 214
+          },
+          "format": {
+            "description": "Default summary.",
+            "type": "string",
+            "enum": [
+              "summary",
+              "cyclonedx"
+            ]
+          }
+        },
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "additionalProperties": false
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "openWorldHint": false
+      },
+      "execution": {
+        "taskSupport": "forbidden"
+      }
+    },
+    {
+      "name": "list_runtimes",
+      "title": "List Node.js runtimes",
+      "description": "The Node.js versions the tenant’s processes run (seen in the last day), riskiest first: whether each version’s release line has reached its end of life or will within 90 days (and which line to move to), the core advisories that affect it (from the Node.js security team), and the lowest release of its line that fixes them all.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "tenant": {
+            "description": "Tenant id (default \"t\").",
+            "type": "string"
+          }
+        },
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "additionalProperties": false
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "openWorldHint": false
+      },
+      "execution": {
+        "taskSupport": "forbidden"
+      }
+    },
+    {
+      "name": "vulnerability_data",
+      "title": "Vulnerability data freshness",
+      "description": "Whether the advisories findings are matched against are current: the OSV mirror’s source, how many advisories it holds, the newest record synced, when it last checked and fully imported, and the last sync’s error until one succeeds; and the Node.js runtime’s sources (core advisories, release schedule, release index), each with when it last checked and changed. Findings are re-derived every minute from these.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {},
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "additionalProperties": false
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "openWorldHint": false
+      },
+      "execution": {
+        "taskSupport": "forbidden"
+      }
+    },
+    {
+      "name": "list_alert_starters",
+      "title": "Starter alert rules",
+      "description": "The same starter alert rules the web editor offers: id, title, why, and spec in set_alert_rule’s terms. Pass a chosen spec to set_alert_rule with the tenant after reviewing existing rules, name, scope and channels. Names already in use are replaced. Starters watch every app or process, record alerts without notifications (channels is empty), and take no diagnostics. Listing saves nothing.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {},
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "additionalProperties": false
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "openWorldHint": false
+      },
+      "execution": {
+        "taskSupport": "forbidden"
+      }
+    },
+    {
+      "name": "list_alert_rules",
+      "title": "List alert rules",
+      "description": "Alert rules, each in set_alert_rule’s terms: whether it is on, its severity, scope and description; what it watches (a metric’s name, aggregation, condition, grouping, forMinutes and keepFiringForMinutes; an event, finding or behavior rule’s where, and an event rule’s grouping and resolveAfterMinutes); its channels; and the diagnostic it takes, for how long and within what budget. `health` proves a rule works before it ever fires: status ok (evaluated in the last 3 minutes), no-data (a metric rule that found no agent in scope reporting the metric), failing (lastError), stale (the rules worker stopped evaluating), waiting (not evaluated since saved) or off; evaluatedAt; the groups the last evaluation saw and how many held; and, for event rules, when an event was last checked against it and last matched.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "tenant": {
+            "description": "Tenant id (default \"t\").",
+            "type": "string"
+          }
+        },
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "additionalProperties": false
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "openWorldHint": false
+      },
+      "execution": {
+        "taskSupport": "forbidden"
+      }
+    },
+    {
+      "name": "list_alert_channels",
+      "title": "List alert channels",
+      "description": "Where alert rules can send notifications: each channel’s name (what set_alert_rule takes in `channels`), kind (webhook, slack, teams, pagerduty), whether it is enabled, and a masked hint of its address. Secrets are never shown; channels are made in the web UI or the API.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "tenant": {
+            "description": "Tenant id (default \"t\").",
+            "type": "string"
+          }
+        },
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "additionalProperties": false
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "openWorldHint": false
+      },
+      "execution": {
+        "taskSupport": "forbidden"
+      }
+    },
+    {
+      "name": "ack_alert",
+      "title": "Acknowledge alert",
+      "description": "Marks an alert acknowledged until its next episode.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "tenant": {
+            "description": "Tenant id (default \"t\").",
+            "type": "string"
+          },
+          "fingerprint": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "fingerprint"
+        ],
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "additionalProperties": false
+      },
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "execution": {
+        "taskSupport": "forbidden"
+      }
+    },
+    {
+      "name": "silence_alert",
+      "title": "Silence alert",
+      "description": "Stops notifications for one alert until a time; it keeps changing state meanwhile.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "tenant": {
+            "description": "Tenant id (default \"t\").",
+            "type": "string"
+          },
+          "fingerprint": {
+            "type": "string"
+          },
+          "minutes": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 10080
+          }
+        },
+        "required": [
+          "fingerprint",
+          "minutes"
+        ],
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "additionalProperties": false
+      },
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "execution": {
+        "taskSupport": "forbidden"
+      }
+    },
+    {
+      "name": "unsilence_alert",
+      "title": "End an alert silence",
+      "description": "Read get_alert first for silencedBy and silencedUntil. An absent or past deadline means there is no active silence to end. If that read is denied, explain that the silence context is unavailable; the same authorization rule applies. Confirm with the user before ending the silence unless they have explicitly authorized it. Future firing or resolved transitions may notify the rule's enabled channels, including PagerDuty; ending the silence sends no notification itself and keeps the alert's current state.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "tenant": {
+            "description": "Tenant id (default \"t\").",
+            "type": "string"
+          },
+          "fingerprint": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{32}$",
+            "description": "The alert: one per rule and group."
+          }
+        },
+        "required": [
+          "fingerprint"
+        ],
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "additionalProperties": false
+      },
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "execution": {
+        "taskSupport": "forbidden"
+      }
+    },
+    {
+      "name": "set_alert_rule",
+      "title": "Set alert rule",
+      "description": "Saves an alert rule, replacing a rule of that name whole: pass every field to keep (list_alert_rules shows a rule in these terms). A metric rule fires when its condition over the last complete minute of a metric (or windowMinutes; per agent or app; a ratio of two metrics with per) has held `forMinutes`; with values instead of name, it reads up to five metrics, named A to E, each its own way, and its condition chains them: `A > 80 && (B > 0.9 || C > 2GiB)`; an event rule fires on each matching agent event (or once count of them came within withinMinutes); a finding rule fires once for each vulnerability finding that matches and opens after the rule is saved; a behavior rule fires once for each new behavior of an app’s packages (list_behaviors) that matches and opens after the rule is saved, until it is accepted. Give one of metric, event, finding or behavior. Channels must exist: list_alert_channels names them. The reply has warnings, such as a metric no agent reported in the last 7 days.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "tenant": {
+            "description": "Tenant id (default \"t\").",
+            "type": "string"
+          },
+          "name": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9._-]{1,100}$"
+          },
+          "description": {
+            "description": "What the rule is for.",
+            "type": "string",
+            "maxLength": 500
+          },
+          "severity": {
+            "description": "Default warning.",
+            "type": "string",
+            "enum": [
+              "info",
+              "warning",
+              "critical"
+            ]
+          },
+          "enabled": {
+            "description": "Whether it is on. Default: unchanged for an existing rule, on for a new one. Off, it evaluates nothing and its open alerts resolve.",
+            "type": "boolean"
+          },
+          "scope": {
+            "description": "Which agents, as an agent expression, e.g. `app == \"checkout\"`.",
+            "type": "string"
+          },
+          "metric": {
+            "type": "object",
+            "properties": {
+              "name": {
+                "description": "E.g. loop_estimated_lag, cpu_percent, http_server; an app’s own metric as list_metrics names it (`orders.created` is stored as orders_created). Or give values for several.",
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 255
+              },
+              "values": {
+                "description": "Instead of name: up to five metrics, named A to E, each read its own way. The condition is over the letters and must use each one; agg, field, windowMinutes and per then go in each value.",
+                "type": "object",
+                "properties": {
+                  "A": {
+                    "type": "object",
+                    "properties": {
+                      "name": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 255,
+                        "description": "A metric, as for one: cpu_percent, loop_utilization, rss."
+                      },
+                      "agg": {
+                        "description": "Default max.",
+                        "type": "string",
+                        "enum": [
+                          "avg",
+                          "min",
+                          "max",
+                          "sum",
+                          "last",
+                          "rate",
+                          "change"
+                        ]
+                      },
+                      "field": {
+                        "description": "For latency summaries.",
+                        "type": "string",
+                        "enum": [
+                          "p50",
+                          "p99"
+                        ]
+                      },
+                      "windowMinutes": {
+                        "description": "Its window; default 1.",
+                        "type": "integer",
+                        "minimum": 1,
+                        "maximum": 1440
+                      },
+                      "per": {
+                        "description": "A second metric: the value is name / per, a plain number.",
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 255
+                      }
+                    },
+                    "required": [
+                      "name"
+                    ],
+                    "additionalProperties": false
+                  },
+                  "B": {
+                    "type": "object",
+                    "properties": {
+                      "name": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 255,
+                        "description": "A metric, as for one: cpu_percent, loop_utilization, rss."
+                      },
+                      "agg": {
+                        "description": "Default max.",
+                        "type": "string",
+                        "enum": [
+                          "avg",
+                          "min",
+                          "max",
+                          "sum",
+                          "last",
+                          "rate",
+                          "change"
+                        ]
+                      },
+                      "field": {
+                        "description": "For latency summaries.",
+                        "type": "string",
+                        "enum": [
+                          "p50",
+                          "p99"
+                        ]
+                      },
+                      "windowMinutes": {
+                        "description": "Its window; default 1.",
+                        "type": "integer",
+                        "minimum": 1,
+                        "maximum": 1440
+                      },
+                      "per": {
+                        "description": "A second metric: the value is name / per, a plain number.",
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 255
+                      }
+                    },
+                    "required": [
+                      "name"
+                    ],
+                    "additionalProperties": false
+                  },
+                  "C": {
+                    "type": "object",
+                    "properties": {
+                      "name": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 255,
+                        "description": "A metric, as for one: cpu_percent, loop_utilization, rss."
+                      },
+                      "agg": {
+                        "description": "Default max.",
+                        "type": "string",
+                        "enum": [
+                          "avg",
+                          "min",
+                          "max",
+                          "sum",
+                          "last",
+                          "rate",
+                          "change"
+                        ]
+                      },
+                      "field": {
+                        "description": "For latency summaries.",
+                        "type": "string",
+                        "enum": [
+                          "p50",
+                          "p99"
+                        ]
+                      },
+                      "windowMinutes": {
+                        "description": "Its window; default 1.",
+                        "type": "integer",
+                        "minimum": 1,
+                        "maximum": 1440
+                      },
+                      "per": {
+                        "description": "A second metric: the value is name / per, a plain number.",
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 255
+                      }
+                    },
+                    "required": [
+                      "name"
+                    ],
+                    "additionalProperties": false
+                  },
+                  "D": {
+                    "type": "object",
+                    "properties": {
+                      "name": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 255,
+                        "description": "A metric, as for one: cpu_percent, loop_utilization, rss."
+                      },
+                      "agg": {
+                        "description": "Default max.",
+                        "type": "string",
+                        "enum": [
+                          "avg",
+                          "min",
+                          "max",
+                          "sum",
+                          "last",
+                          "rate",
+                          "change"
+                        ]
+                      },
+                      "field": {
+                        "description": "For latency summaries.",
+                        "type": "string",
+                        "enum": [
+                          "p50",
+                          "p99"
+                        ]
+                      },
+                      "windowMinutes": {
+                        "description": "Its window; default 1.",
+                        "type": "integer",
+                        "minimum": 1,
+                        "maximum": 1440
+                      },
+                      "per": {
+                        "description": "A second metric: the value is name / per, a plain number.",
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 255
+                      }
+                    },
+                    "required": [
+                      "name"
+                    ],
+                    "additionalProperties": false
+                  },
+                  "E": {
+                    "type": "object",
+                    "properties": {
+                      "name": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 255,
+                        "description": "A metric, as for one: cpu_percent, loop_utilization, rss."
+                      },
+                      "agg": {
+                        "description": "Default max.",
+                        "type": "string",
+                        "enum": [
+                          "avg",
+                          "min",
+                          "max",
+                          "sum",
+                          "last",
+                          "rate",
+                          "change"
+                        ]
+                      },
+                      "field": {
+                        "description": "For latency summaries.",
+                        "type": "string",
+                        "enum": [
+                          "p50",
+                          "p99"
+                        ]
+                      },
+                      "windowMinutes": {
+                        "description": "Its window; default 1.",
+                        "type": "integer",
+                        "minimum": 1,
+                        "maximum": 1440
+                      },
+                      "per": {
+                        "description": "A second metric: the value is name / per, a plain number.",
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 255
+                      }
+                    },
+                    "required": [
+                      "name"
+                    ],
+                    "additionalProperties": false
+                  }
+                },
+                "additionalProperties": false
+              },
+              "agg": {
+                "description": "Default max. rate: a counter’s increase per second. change: how much the value moved over the window, signed (`rss` change over 60 minutes > 200MB).",
+                "type": "string",
+                "enum": [
+                  "avg",
+                  "min",
+                  "max",
+                  "sum",
+                  "last",
+                  "rate",
+                  "change"
+                ]
+              },
+              "field": {
+                "description": "For latency summaries.",
+                "type": "string",
+                "enum": [
+                  "p50",
+                  "p99"
+                ]
+              },
+              "windowMinutes": {
+                "description": "The window each evaluation judges, ending at the last complete minute; default 1.",
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 1440
+              },
+              "per": {
+                "description": "A second metric, read the same way: the value is name / per, a plain number (used_heap_size per heap_size_limit, 0.9 for 90%).",
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 255
+              },
+              "condition": {
+                "type": "string",
+                "description": "Over `value`, in the metric's unit: `value > 100ms`. With values, over the letters, each in its own metric's unit, chained with &&, || and !: `A > 80 && B > 0.9`. A letter with no value for a process or app makes its comparisons false."
+              },
+              "groupBy": {
+                "description": "Default agent.",
+                "type": "string",
+                "enum": [
+                  "agent",
+                  "app"
+                ]
+              },
+              "forMinutes": {
+                "description": "How long the condition must hold before it fires; default 0.",
+                "type": "number",
+                "minimum": 0,
+                "maximum": 1440
+              },
+              "keepFiringForMinutes": {
+                "description": "How long it keeps firing after the condition stops holding; default 0.",
+                "type": "number",
+                "minimum": 0,
+                "maximum": 1440
+              },
+              "noData": {
+                "description": "A group that reported in the last hour and has no value now: ok (default) resolves its alert; fire holds, an absence alert (\"the checkout app stopped reporting\"). A process that exited, or ended lost, is gone rather than silent: event rules alert on those (type == \"exit\", type == \"lost\").",
+                "type": "string",
+                "enum": [
+                  "ok",
+                  "fire"
+                ]
+              }
+            },
+            "required": [
+              "condition"
+            ],
+            "additionalProperties": false
+          },
+          "event": {
+            "type": "object",
+            "properties": {
+              "where": {
+                "type": "string",
+                "description": "E.g. `type == \"loop_blocked\" && blockedFor > 1s`, `type == \"exit\" && exitCode != 0`."
+              },
+              "groupBy": {
+                "description": "Default agent.",
+                "type": "string",
+                "enum": [
+                  "agent",
+                  "app"
+                ]
+              },
+              "resolveAfterMinutes": {
+                "description": "It resolves when no matching event came for this long; default 10.",
+                "type": "number",
+                "minimum": 1,
+                "maximum": 1440
+              },
+              "count": {
+                "description": "Fire only once this many matching events came within withinMinutes (3 exits in 10 minutes); pending until then. Default 1: each match fires.",
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 1000
+              },
+              "withinMinutes": {
+                "type": "number",
+                "minimum": 1,
+                "maximum": 1440
+              }
+            },
+            "required": [
+              "where"
+            ],
+            "additionalProperties": false
+          },
+          "finding": {
+            "type": "object",
+            "properties": {
+              "where": {
+                "type": "string",
+                "description": "Over the finding fields, e.g. `kind != \"end-of-life\" && severity >= \"high\" && evidence >= \"loaded\"`, `kind == \"malicious\"`, `kind == \"end-of-life\"` (a Node.js line ending, then ended). No scope: filter on app here."
+              }
+            },
+            "required": [
+              "where"
+            ],
+            "additionalProperties": false
+          },
+          "behavior": {
+            "type": "object",
+            "properties": {
+              "where": {
+                "type": "string",
+                "description": "Over the behavior fields, e.g. `severity >= \"high\"`, `versionChange`, `capability == \"network\" && app == \"checkout\"`. No scope: filter on app here."
+              }
+            },
+            "required": [
+              "where"
+            ],
+            "additionalProperties": false
+          },
+          "channels": {
+            "description": "Default none.",
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "diagnose": {
+            "description": "Taken from the process an alert starts firing on: rules grouped by agent only, not by app. A CPU profile is skipped on a process with continuous profiling on; the profiles around the alert are kept instead.",
+            "type": "string",
+            "enum": [
+              "profile",
+              "heap_sampling",
+              "snapshot"
+            ]
+          },
+          "diagnoseDurationMs": {
+            "description": "How long a profile or heap sampling runs; default 10000.",
+            "type": "integer",
+            "minimum": 1000,
+            "maximum": 600000
+          },
+          "diagnosePerAppPerHour": {
+            "description": "At most this many diagnostics per app per hour, over every rule of the tenant; default 2.",
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 60
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "additionalProperties": false
+      },
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "execution": {
+        "taskSupport": "forbidden"
+      }
+    },
+    {
+      "name": "set_alert_rule_enabled",
+      "title": "Switch alert rule on or off",
+      "description": "Switches an alert rule on or off, leaving the rest of it as it is. Off, it evaluates nothing and its open alerts resolve at the next evaluation; on again, it starts over.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "tenant": {
+            "description": "Tenant id (default \"t\").",
+            "type": "string"
+          },
+          "name": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9._-]{1,100}$"
+          },
+          "enabled": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "name",
+          "enabled"
+        ],
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "additionalProperties": false
+      },
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "execution": {
+        "taskSupport": "forbidden"
+      }
+    },
+    {
+      "name": "delete_alert_rule",
+      "title": "Delete alert rule",
+      "description": "Deletes an alert rule and its alerts. Its firing alerts resolve first, so their channels hear of it and an incident they opened closes. To stop a rule for a while, switch it off instead (set_alert_rule_enabled).",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "tenant": {
+            "description": "Tenant id (default \"t\").",
+            "type": "string"
+          },
+          "name": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9._-]{1,100}$"
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "additionalProperties": false
+      },
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "execution": {
+        "taskSupport": "forbidden"
+      }
+    },
+    {
+      "name": "list_alert_deliveries",
+      "title": "List alert deliveries",
+      "description": "The notification outbox, newest first: each notification of an alert (or a channel test) to a channel, whether it was sent, is still being tried, or gave up (dead), how many attempts it took, and the last error. status dead lists the deliveries that failed.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "tenant": {
+            "description": "Tenant id (default \"t\").",
+            "type": "string"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "pending",
+              "sent",
+              "dead"
+            ]
+          },
+          "limit": {
+            "description": "Default 30.",
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 200
+          }
+        },
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "additionalProperties": false
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "openWorldHint": false
+      },
+      "execution": {
+        "taskSupport": "forbidden"
+      }
+    },
+    {
+      "name": "test_alert_channel",
+      "title": "Test alert channel",
+      "description": "Sends a test notification to a channel (list_alert_channels) through the outbox, and waits up to 20 s for its delivery: sent, still being tried, or dead, with the last error.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "tenant": {
+            "description": "Tenant id (default \"t\").",
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "additionalProperties": false
+      },
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "openWorldHint": true
+      },
+      "execution": {
+        "taskSupport": "forbidden"
+      }
+    },
+    {
+      "name": "list_audit_events",
+      "title": "List audit events",
+      "description": "Who acted on or administered the tenant: every acting request, allowed or refused (and NodeSource support’s reads, and downloads of heap snapshots, heap profiles and source code), newest first: when, who (a person or a token), through which OAuth client, what operation on what, and how it ended.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "tenant": {
+            "description": "Tenant id (default \"t\").",
+            "type": "string"
+          },
+          "since": {
+            "description": "Since: ISO-8601, epoch ms, or relative like \"-15m\", \"-6h\", \"-7d\", \"now\".",
+            "type": "string"
+          },
+          "before": {
+            "description": "Before: page back from the oldest shown: ISO-8601, epoch ms, or relative like \"-15m\", \"-6h\", \"-7d\", \"now\".",
+            "type": "string"
+          },
+          "actor": {
+            "description": "A person's email or a token's name.",
+            "type": "string",
+            "maxLength": 320
+          },
+          "operation": {
+            "description": "An API operation, e.g. sendCommand.",
+            "type": "string",
+            "maxLength": 100
+          },
+          "limit": {
+            "description": "Default 50.",
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 500
+          }
+        },
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "additionalProperties": false
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "openWorldHint": false
+      },
+      "execution": {
+        "taskSupport": "forbidden"
+      }
+    },
+    {
+      "name": "take_cpu_profile",
+      "title": "Take CPU profile",
+      "description": "Profiles an agent's CPU for a while (light overhead), waits for it, and returns the hottest functions with their packages. The profile stays available to profile_hotspots and for download.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "tenant": {
+            "description": "Tenant id (default \"t\").",
+            "type": "string"
+          },
+          "agentId": {
+            "type": "string",
+            "description": "Agent id (40 hex characters; see find_agents)."
+          },
+          "durationMs": {
+            "description": "Default 10000.",
+            "type": "integer",
+            "minimum": 1000,
+            "maximum": 60000
+          },
+          "threadId": {
+            "description": "Worker thread id; default 0 (main).",
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          }
+        },
+        "required": [
+          "agentId"
+        ],
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "additionalProperties": false
+      },
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "openWorldHint": false
+      },
+      "execution": {
+        "taskSupport": "forbidden"
+      }
+    },
+    {
+      "name": "get_source_code",
+      "title": "Get source code",
+      "description": "Reads a script's source from a running process: the code it actually runs, which can differ from a checkout. Returns the numbered lines around `line`. Use it for the application's own frames from a profile (their url and scriptId); dependencies and Node.js internals are seldom worth reading.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "tenant": {
+            "description": "Tenant id (default \"t\").",
+            "type": "string"
+          },
+          "agentId": {
+            "type": "string",
+            "description": "Agent id (40 hex characters; see find_agents)."
+          },
+          "path": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 4000,
+            "description": "The script's URL or path, as a profile frame gives it."
+          },
+          "scriptId": {
+            "description": "The script's V8 id in that process. Default: looked up in the process's newest CPU profile.",
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "threadId": {
+            "description": "Worker thread id; default 0 (main).",
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "line": {
+            "description": "1-based line to center on.",
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 9007199254740991
+          },
+          "context": {
+            "description": "Lines either side of `line`; default 60.",
+            "type": "integer",
+            "minimum": 5,
+            "maximum": 400
+          }
+        },
+        "required": [
+          "agentId",
+          "path"
+        ],
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "additionalProperties": false
+      },
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "openWorldHint": false
+      },
+      "execution": {
+        "taskSupport": "forbidden"
+      }
+    },
+    {
+      "name": "take_heap_snapshot",
+      "title": "Take heap snapshot",
+      "description": "Captures a full heap snapshot. The application pauses while it is written, and snapshots of large heaps take hundreds of MB; prefer take_heap_sampling for allocation questions. String contents are redacted unless the agent's redactSnapshots setting was turned off. Returns the stored asset: heap_summary shows its classes, heap_diff compares two; downloading it through the API needs the operate scope.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "tenant": {
+            "description": "Tenant id (default \"t\").",
+            "type": "string"
+          },
+          "agentId": {
+            "type": "string",
+            "description": "Agent id (40 hex characters; see find_agents)."
+          },
+          "threadId": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          }
+        },
+        "required": [
+          "agentId"
+        ],
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "additionalProperties": false
+      },
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": false,
+        "openWorldHint": false
+      },
+      "execution": {
+        "taskSupport": "forbidden"
+      }
+    },
+    {
+      "name": "take_heap_sampling",
+      "title": "Take heap sampling profile",
+      "description": "Samples heap allocations for a while (low overhead) and stores the resulting heap profile; heap_summary on its assetId shows the live bytes each function allocated, by package.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "tenant": {
+            "description": "Tenant id (default \"t\").",
+            "type": "string"
+          },
+          "agentId": {
+            "type": "string",
+            "description": "Agent id (40 hex characters; see find_agents)."
+          },
+          "durationMs": {
+            "description": "Default 10000.",
+            "type": "integer",
+            "minimum": 1000,
+            "maximum": 60000
+          },
+          "threadId": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "sampleInterval": {
+            "description": "Average bytes between samples; the agent samples every 512 KiB by default.",
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 9007199254740991
+          },
+          "stackDepth": {
+            "description": "Deepest stack recorded per sample; the agent records 16 by default.",
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 128
+          }
+        },
+        "required": [
+          "agentId"
+        ],
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "additionalProperties": false
+      },
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "openWorldHint": false
+      },
+      "execution": {
+        "taskSupport": "forbidden"
+      }
+    },
+    {
+      "name": "take_heap_profile",
+      "title": "Track heap objects",
+      "description": "Tracks heap objects for a while: V8's allocation timeline, a heap snapshot that also records when each object was allocated and, with trackAllocations, the stack that allocated it. The application pauses at the end while the snapshot is written. take_heap_sampling answers most allocation questions at a fraction of the cost; use this when heap or allocation tracking is asked for. heap_summary on its assetId shows the objects it holds by class, and the file opens in Chrome DevTools' Memory panel.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "tenant": {
+            "description": "Tenant id (default \"t\").",
+            "type": "string"
+          },
+          "agentId": {
+            "type": "string",
+            "description": "Agent id (40 hex characters; see find_agents)."
+          },
+          "durationMs": {
+            "description": "Default 10000.",
+            "type": "integer",
+            "minimum": 1000,
+            "maximum": 60000
+          },
+          "threadId": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "trackAllocations": {
+            "description": "Also record the stack that allocated each object.",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "agentId"
+        ],
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "additionalProperties": false
+      },
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": false,
+        "openWorldHint": false
+      },
+      "execution": {
+        "taskSupport": "forbidden"
+      }
+    },
+    {
+      "name": "refresh_agent",
+      "title": "Refresh agent data",
+      "description": "Asks an agent to report its info, package inventory or startup timings again, then returns the agent.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "tenant": {
+            "description": "Tenant id (default \"t\").",
+            "type": "string"
+          },
+          "agentId": {
+            "type": "string",
+            "description": "Agent id (40 hex characters; see find_agents)."
+          },
+          "what": {
+            "type": "string",
+            "enum": [
+              "info",
+              "packages",
+              "startup_times"
+            ]
+          }
+        },
+        "required": [
+          "agentId",
+          "what"
+        ],
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "additionalProperties": false
+      },
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "execution": {
+        "taskSupport": "forbidden"
+      }
+    },
+    {
+      "name": "reconfigure_agent",
+      "title": "Reconfigure agent",
+      "description": "Changes settings of one running agent once; turning off metrics, tracing or assets stops that data. The driver sets back any key a desired config manages: to change one for a while, use set_desired_config with agentId and expiresInMinutes.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "tenant": {
+            "description": "Tenant id (default \"t\").",
+            "type": "string"
+          },
+          "agentId": {
+            "type": "string",
+            "description": "Agent id (40 hex characters; see find_agents)."
+          },
+          "settings": {
+            "type": "object",
+            "properties": {
+              "interval": {
+                "description": "Metrics interval, ms.",
+                "type": "integer",
+                "minimum": 100,
+                "maximum": 9007199254740991
+              },
+              "blockedLoopThreshold": {
+                "description": "ms before a loop counts as blocked.",
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 9007199254740991
+              },
+              "tracingEnabled": {
+                "type": "boolean"
+              },
+              "traceSampleRate": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 1
+              },
+              "contCpuProfile": {
+                "description": "Continuous V8 CPU profiling.",
+                "type": "boolean"
+              },
+              "ebpfProfiling": {
+                "description": "Continuous eBPF CPU profiling, which samples without V8 overhead. Needs an N|Solid with eBPF support and the privileges for it; a process that lacks either reports it unsupported, and turning it on there shows as drift.",
+                "type": "boolean"
+              },
+              "pauseMetrics": {
+                "type": "boolean"
+              },
+              "promiseTracking": {
+                "type": "boolean"
+              },
+              "redactSnapshots": {
+                "description": "Leave string contents out of heap snapshots and heap profiles. N|Solid turns this on when an agent connects; false makes later snapshots carry the application's strings, which can include secrets and personal data.",
+                "type": "boolean"
+              },
+              "assetsEnabled": {
+                "type": "boolean"
+              },
+              "tags": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              }
+            },
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "agentId",
+          "settings"
+        ],
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "additionalProperties": false
+      },
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "execution": {
+        "taskSupport": "forbidden"
+      }
+    },
+    {
+      "name": "set_desired_config",
+      "title": "Set desired config",
+      "description": "Saves settings that the driver keeps matching agents at: connected agents are reconfigured now, and new ones when they connect. Higher priority wins on conflicts. A key no config sets any more goes back to what the agent started with. Use agentId and expiresInMinutes for a temporary override of one agent. A config for every agent of the tenant needs allAgents: true. Returns a preview of the changes.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "tenant": {
+            "description": "Tenant id (default \"t\").",
+            "type": "string"
+          },
+          "name": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9._-]{1,100}$"
+          },
+          "where": {
+            "description": "Which agents, as an expression over what an agent is, e.g. `app == \"checkout\" && nodeVersion >= \"22\"`. Fields: agentId, app, appVersion (version), main, nodeEnv, user, hostname, platform, arch, cpuModel, cpuCores (int), nodeVersion (version), nsolidVersion (version), tags (list). Instead of app, tags and agentId.",
+            "type": "string"
+          },
+          "app": {
+            "type": "string"
+          },
+          "tags": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "agentId": {
+            "description": "One agent only: an override for that process.",
+            "type": "string"
+          },
+          "allAgents": {
+            "description": "Required, and true, to target every agent when no app, tags or agentId is given.",
+            "type": "boolean"
+          },
+          "settings": {
+            "type": "object",
+            "properties": {
+              "interval": {
+                "description": "Metrics interval, ms.",
+                "type": "integer",
+                "minimum": 100,
+                "maximum": 9007199254740991
+              },
+              "blockedLoopThreshold": {
+                "description": "ms before a loop counts as blocked.",
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 9007199254740991
+              },
+              "tracingEnabled": {
+                "type": "boolean"
+              },
+              "traceSampleRate": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 1
+              },
+              "contCpuProfile": {
+                "description": "Continuous V8 CPU profiling.",
+                "type": "boolean"
+              },
+              "ebpfProfiling": {
+                "description": "Continuous eBPF CPU profiling, which samples without V8 overhead. Needs an N|Solid with eBPF support and the privileges for it; a process that lacks either reports it unsupported, and turning it on there shows as drift.",
+                "type": "boolean"
+              },
+              "pauseMetrics": {
+                "type": "boolean"
+              },
+              "promiseTracking": {
+                "type": "boolean"
+              },
+              "redactSnapshots": {
+                "description": "Leave string contents out of heap snapshots and heap profiles. N|Solid turns this on when an agent connects; false makes later snapshots carry the application's strings, which can include secrets and personal data.",
+                "type": "boolean"
+              },
+              "assetsEnabled": {
+                "type": "boolean"
+              },
+              "tags": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              }
+            },
+            "additionalProperties": false
+          },
+          "priority": {
+            "description": "Higher wins when configs disagree.",
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          },
+          "expiresInMinutes": {
+            "description": "Makes it an override: it stops applying then and agents go back.",
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 10080
+          }
+        },
+        "required": [
+          "name",
+          "settings"
+        ],
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "additionalProperties": false
+      },
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "execution": {
+        "taskSupport": "forbidden"
+      }
+    },
+    {
+      "name": "delete_desired_config",
+      "title": "Delete desired config",
+      "description": "Deletes a desired config. Agents it applied to go back to their own settings for the keys only it set. Returns a preview of the changes.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "tenant": {
+            "description": "Tenant id (default \"t\").",
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "additionalProperties": false
+      },
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "execution": {
+        "taskSupport": "forbidden"
+      }
+    },
+    {
+      "name": "mark_release",
+      "title": "Mark release",
+      "description": "Records a deploy of an app version, with its commit and link, so behaviour changes can be tied to it.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "tenant": {
+            "description": "Tenant id (default \"t\").",
+            "type": "string"
+          },
+          "app": {
+            "type": "string"
+          },
+          "version": {
+            "type": "string"
+          },
+          "commit": {
+            "type": "string"
+          },
+          "url": {
+            "type": "string"
+          },
+          "notes": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "app",
+          "version"
+        ],
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "additionalProperties": false
+      },
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "execution": {
+        "taskSupport": "forbidden"
+      }
+    },
+    {
+      "name": "save_view",
+      "title": "Save view",
+      "description": "Saves a named expression for the tenant, so people and tools can refer to it by name. Replaces a view of the same name.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "tenant": {
+            "description": "Tenant id (default \"t\").",
+            "type": "string"
+          },
+          "name": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9._-]{1,100}$"
+          },
+          "where": {
+            "type": "string",
+            "description": "The expression (see expression_help)."
+          },
+          "context": {
+            "description": "fleet when the expression uses metrics (default agent).",
+            "type": "string",
+            "enum": [
+              "agent",
+              "fleet"
+            ]
+          },
+          "description": {
+            "type": "string",
+            "maxLength": 500
+          }
+        },
+        "required": [
+          "name",
+          "where"
+        ],
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "additionalProperties": false
+      },
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "execution": {
+        "taskSupport": "forbidden"
+      }
+    },
+    {
+      "name": "delete_view",
+      "title": "Delete view",
+      "description": "Deletes a saved view.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "tenant": {
+            "description": "Tenant id (default \"t\").",
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "additionalProperties": false
+      },
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "execution": {
+        "taskSupport": "forbidden"
+      }
+    },
+    {
+      "name": "restore_asset",
+      "title": "Restore a deleted asset",
+      "description": "Confirm with the user before restoring unless they have explicitly authorized it: the file may have been deleted because of its contents. Undoes a deletion before undoUntil (list_assets with status \"deleted\"). After that, the API returns 410: the asset cannot be restored. A pinned asset comes back unpinned if its pinned budget is full, with at least one day before its file goes. Restoring an asset that is not deleted changes nothing.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "tenant": {
+            "description": "Tenant id (default \"t\").",
+            "type": "string"
+          },
+          "assetId": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+          }
+        },
+        "required": [
+          "assetId"
+        ],
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "additionalProperties": false
+      },
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "execution": {
+        "taskSupport": "forbidden"
+      }
+    },
+    {
+      "name": "pin_asset",
+      "title": "Pin asset",
+      "description": "Keeps a profile's or snapshot's file past the tenant's retention, until unpinned: for evidence worth keeping, such as the profile of an incident. Pinned files count toward the tenant's pinned budget (asset_usage).",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "tenant": {
+            "description": "Tenant id (default \"t\").",
+            "type": "string"
+          },
+          "assetId": {
+            "type": "string",
+            "description": "From list_assets."
+          }
+        },
+        "required": [
+          "assetId"
+        ],
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "additionalProperties": false
+      },
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "execution": {
+        "taskSupport": "forbidden"
+      }
+    },
+    {
+      "name": "unpin_asset",
+      "title": "Unpin asset",
+      "description": "Returns a pinned asset to the tenant's retention: its file is deleted when that ends, or a day from now if it already has.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "tenant": {
+            "description": "Tenant id (default \"t\").",
+            "type": "string"
+          },
+          "assetId": {
+            "type": "string",
+            "description": "From list_assets (pinned: true)."
+          }
+        },
+        "required": [
+          "assetId"
+        ],
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "additionalProperties": false
+      },
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "execution": {
+        "taskSupport": "forbidden"
+      }
+    }
+  ]
+}

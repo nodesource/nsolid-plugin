@@ -1,0 +1,51 @@
+name: ADR index
+
+# Regenerates {{dir}}/README.md after merges, so proposals never conflict on the index.
+# If branch protection blocks pushes from GitHub Actions, allow the github-actions bot
+# to bypass it or switch this job to open a pull request instead.
+
+on:
+  push:
+    branches: [main]
+    paths: ["{{dir}}/**"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: adr-index
+  cancel-in-progress: false
+
+jobs:
+  index:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Regenerate and push the index
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          # Retry: another merge may land on main while this runs.
+          for attempt in 1 2 3; do
+            git fetch --quiet origin main
+            git reset --quiet --hard origin/main
+            node tools/adrctl.mjs index
+            git add -- "{{dir}}/README.md" # also when index created the file
+            if git diff --cached --quiet; then
+              echo "index up to date"
+              exit 0
+            fi
+            git commit -qm "Update ADR index [skip ci]"
+            if git push --quiet origin HEAD:main; then
+              exit 0
+            fi
+            echo "push rejected (main moved); retrying"
+            sleep 5
+          done
+          exit 1
