@@ -64,19 +64,38 @@ The checklist module is `@nodesource/checklist`, published on npm from
    together so Pi's dependency resolves to the local `nsolid-plugin` tarball. Confirm
    `npx nsolid-plugin checklist` resolves the module instead of answering
    `CHECKLIST_UNAVAILABLE`. This step publishes nothing.
-9. **Publish, once the launch is authorized.** Only from this branch's head
-   (see "One branch publishes: this one"), in the clean clone of
-   step 7. Core first, with pnpm 10, under the `console7` dist-tag only:
+9. **Publish, once the launch is authorized.** Merge into `nsolid-console-7`, then tag
+   the merge commit `v<version>` and push the tag:
    ```bash
-   npx pnpm@10 --filter ./packages/core publish --tag console7 --no-git-checks
-   npx pnpm@10 --filter ./packages/pi-plugin publish --tag console7 --no-git-checks
+   git tag v<version> <commit>
+   git push origin v<version>
    ```
+   The tag runs `.github/workflows/publish.yml`. It checks that the tag matches both
+   packages' version and that the commit is on `nsolid-console-7`, runs step 6's checks,
+   packs (step 7), checks the packed manifests, runs step 8's install smoke test and keeps
+   the tarballs as the run's `packages-<version>` artifact. Then it stages both packages on
+   npm under the `console7` dist-tag, with provenance: `nsolid-plugin` first, then
+   `nsolid-pi-plugin`. A staged package isn't installable yet. A maintainer approves each
+   one with 2FA, `nsolid-plugin` first, under Staged Packages on npmjs.com, or with
+   `npm stage list` and `npm stage approve <stage-id>`. Then check that
+   `npm view nsolid-plugin dist-tags` and `npm view nsolid-pi-plugin dist-tags` show the new
+   version under `console7` and `latest` unchanged.
+
+   The workflow has no npm token. npm's trusted publishing accepts it because each
+   package's trusted publisher on npmjs.com names this repository and `publish.yml`. An
+   owner of each package sets that up once, on npmjs.com: the package's settings, Trusted
+   publishing, GitHub Actions, repository `nodesource/nsolid-plugin`, workflow
+   `publish.yml`, allowed to stage only.
+
+   npm takes each version once, so don't re-run a run that staged `nsolid-plugin` and then
+   failed. Publish the rest by hand from the run's artifact with a maintainer's npm login:
+   `npm publish ./nsolid-pi-plugin-<version>.tgz --access public --tag console7`. It has no
+   provenance attestation. If the run failed before staging anything, fix the cause, delete
+   the tag, and tag the fixed commit with the next version.
+
    Never publish a Console 7 build under `latest` or `next`, and always pass
    `--tag console7`. Both packages set `publishConfig.tag` to `console7` as a second
-   guard. It only holds with pnpm 10 and older: they hand the tarball to `npm publish`,
-   which honors the field. pnpm 11 and later publish on their own and ignore it. Then
-   check that `npm view nsolid-plugin dist-tags` and `npm view nsolid-pi-plugin dist-tags`
-   show the new version under `console7` and `latest` unchanged.
+   guard, and the workflow checks it.
 
 ### `release:check`
 

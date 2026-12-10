@@ -1,0 +1,118 @@
+name: publish
+
+# A v<version> tag on a Console 7 build, such as v2.0.0-console7.0, stages nsolid-plugin and
+# nsolid-pi-plugin at that version on npm, under the console7 dist-tag, with provenance
+# attestations. Each is installable once a maintainer approves it with 2FA, under Staged Packages
+# on npmjs.com or with `npm stage approve`: nsolid-plugin first. There's no npm token: npm's
+# trusted publishing accepts this workflow because each package's trusted publisher on npmjs.com
+# names this repository and this file (publish.yml), and that publisher may only stage.
+# docs/console7-release.md, step 9, has the rest.
+on:
+  push:
+    tags: ['v*-console7.*']
+
+permissions:
+  contents: read
+  # Trusted publishing and the provenance attestations both use GitHub's OIDC token.
+  id-token: write
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5
+        with:
+          persist-credentials: false
+          # The whole history, to check that the tagged commit is on nsolid-console-7.
+          fetch-depth: 0
+      # pnpm 10: pnpm pack turns nsolid-pi-plugin's workspace:* dependency into the version.
+      - uses: pnpm/action-setup@f40ffcd9367d9f12939873eb1018b921a783ffaa
+        with:
+          version: 10
+      # Node 24 ships npm 11, which staged publishing needs (11.15.0 or later).
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '24'
+          registry-url: 'https://registry.npmjs.org'
+      - name: The tag matches both packages' version, and the commit is on nsolid-console-7
+        run: |
+          version="${GITHUB_REF_NAME#v}"
+          for dir in packages/core packages/pi-plugin; do
+            actual="$(node -p "require('./$dir/package.json').version")"
+            if [ "$actual" != "$version" ]; then
+              echo "::error::$dir/package.json says $actual, the tag says $version"
+              exit 1
+            fi
+          done
+          git fetch --no-tags --quiet origin nsolid-console-7
+          if ! git merge-base --is-ancestor "$GITHUB_SHA" FETCH_HEAD; then
+            echo "::error::$GITHUB_REF_NAME is not on nsolid-console-7, and only that branch publishes a Console 7 build"
+            exit 1
+          fi
+          echo "VERSION=$version" >> "$GITHUB_ENV"
+      - run: pnpm install --frozen-lockfile
+      # Step 6 of docs/console7-release.md.
+      - run: pnpm release:check
+      - run: pnpm --dir packages/core run skills:check
+      - run: pnpm plugin:check
+      - run: pnpm lint
+      - run: pnpm typecheck
+      - run: pnpm build
+      - run: pnpm test
+        env:
+          NSOLID_TEST_CORE_ALREADY_BUILT: '1'
+      # Step 7. The prepack scripts build and materialize the skills.
+      - name: Pack
+        run: |
+          mkdir "$RUNNER_TEMP/out"
+          pnpm --dir packages/core pack --pack-destination "$RUNNER_TEMP/out"
+          pnpm --dir packages/pi-plugin pack --pack-destination "$RUNNER_TEMP/out"
+          ls -l "$RUNNER_TEMP/out"
+      - name: Check the packed manifests
+        working-directory: ${{ runner.temp }}/out
+        run: |
+          tar -xOzf "nsolid-plugin-$VERSION.tgz" package/package.json > core.json
+          tar -xOzf "nsolid-pi-plugin-$VERSION.tgz" package/package.json > pi.json
+          node - <<'EOF'
+          const fs = require('node:fs')
+          const version = process.env.VERSION
+          const core = JSON.parse(fs.readFileSync('core.json', 'utf8'))
+          const pi = JSON.parse(fs.readFileSync('pi.json', 'utf8'))
+          const fail = (message) => { console.log(`::error::${message}`); process.exitCode = 1 }
+          for (const m of [core, pi]) {
+            if (m.version !== version) fail(`${m.name} is ${m.version}, not ${version}`)
+            if (m.publishConfig?.tag !== 'console7') fail(`${m.name}'s publishConfig.tag is ${m.publishConfig?.tag}, not console7`)
+            // npm refuses a provenance attestation whose repository doesn't match this one.
+            if (!/github\.com\/nodesource\/nsolid-plugin(\.git)?$/i.test(m.repository?.url ?? '')) fail(`${m.name}'s repository.url is ${m.repository?.url}`)
+            for (const field of ['dependencies', 'optionalDependencies', 'peerDependencies']) {
+              for (const [name, spec] of Object.entries(m[field] ?? {})) {
+                if (/^(workspace|file|link):/.test(spec)) fail(`${m.name} ${field}.${name} is ${spec}`)
+              }
+            }
+          }
+          if (pi.dependencies?.['nsolid-plugin'] !== version) fail(`nsolid-pi-plugin depends on nsolid-plugin ${pi.dependencies?.['nsolid-plugin']}, not ${version}`)
+          if (!/^\d+\.\d+\.\d+$/.test(core.dependencies?.['@nodesource/checklist'] ?? '')) fail(`nsolid-plugin depends on @nodesource/checklist ${core.dependencies?.['@nodesource/checklist']}, not an exact version`)
+          EOF
+      # Step 8: both tarballs installed together outside the repository, where the checklist
+      # module must resolve.
+      - name: Install smoke test
+        working-directory: ${{ runner.temp }}
+        run: |
+          mkdir smoke && cd smoke
+          npm init -y > /dev/null
+          npm install --no-audit --no-fund ../out/*.tgz
+          npx --no-install nsolid-plugin checklist version
+      # Kept before staging, so a stage npm refuses can still be done by hand from the same files.
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: packages-${{ env.VERSION }}
+          path: ${{ runner.temp }}/out/*.tgz
+      # nsolid-plugin first: nsolid-pi-plugin depends on it. Always --tag console7, never latest or next.
+      # ./ makes npm read a file: <name>.tgz alone is a GitHub owner/repo shorthand.
+      - name: Stage nsolid-plugin
+        working-directory: ${{ runner.temp }}/out
+        run: npm stage publish "./nsolid-plugin-$VERSION.tgz" --access public --provenance --tag console7
+      - name: Stage nsolid-pi-plugin
+        working-directory: ${{ runner.temp }}/out
+        run: npm stage publish "./nsolid-pi-plugin-$VERSION.tgz" --access public --provenance --tag console7
