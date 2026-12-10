@@ -265,6 +265,25 @@ describe('direct install of the N|Solid MCP server: MCP auth mode', () => {
     assert.strictEqual(toml.model, 'synthetic')
     assert.deepStrictEqual(toml.mcp_servers.nsolid.headers, { 'X-Custom': 'keep-me' })
   })
+
+  it('Codex (TOML): OAuth fails, naming the entry, when Codex\'s own token keys remain', async () => {
+    // Codex reads bearer_token_env_var and http_headers, never `headers`.
+    const configPath = join(tmpDir, '.codex', 'config.toml')
+    mkdirSync(join(tmpDir, '.codex'), { recursive: true })
+    writeFileSync(configPath, [
+      '[mcp_servers.nsolid]',
+      'url = "https://nsolid.example.test/mcp"',
+      'bearer_token_env_var = "NSOLID_API_TOKEN"',
+      'http_headers = { Authorization = "Bearer stale-token" }',
+      '',
+    ].join('\n'))
+    writeSettings({ mcpUrl: 'https://nsolid.example.test/mcp', token: 'synthetic-token', mcpAuth: 'oauth' })
+    const result = await runInstall('codex')
+    assert.strictEqual(result.success, false)
+    assert.deepStrictEqual(result.errors, [
+      `N|Solid MCP is not on OAuth yet: [mcp_servers.nsolid] in ${configPath} can still send the API token (bearer_token_env_var, http_headers.Authorization). Remove them, then run setup again.`,
+    ])
+  })
 })
 
 describe('direct install of the N|Solid MCP server: reinstalls, tracking and hints', () => {

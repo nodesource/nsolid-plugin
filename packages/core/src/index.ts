@@ -42,6 +42,7 @@ import {
 import { getAdapter } from './harnesses/index.js'
 import type { HarnessAdapter } from './harnesses/index.js'
 import { removeNativePlugin } from './harnesses/native-plugin-uninstaller.js'
+import { codexOAuthConflicts } from './harnesses/codex-adapter.js'
 import { findPiPluginSkillRoots } from './harnesses/pi-plugin-detector.js'
 import { readJsonFile } from './utils/config.js'
 import { getSkillsDir, getAuthFilePath } from './utils/path.js'
@@ -225,6 +226,14 @@ export async function setup (options: SetupOptions): Promise<SetupResult> {
     return result
   }
 
+  if (options.harness === 'codex') {
+    const conflicts = codexOAuthConflicts(nsolidServerNames(bundle))
+    if (conflicts.length > 0) {
+      result.errors.push(...conflicts.map((c) => `N|Solid MCP is not on OAuth yet: ${c}`))
+      return result
+    }
+  }
+
   result.success = true
   progress.done(`Setup complete — credentials and MCP bridge ready for ${options.harness} plugin MCPs`)
   return result
@@ -394,6 +403,9 @@ export async function install (options: InstallOptions): Promise<InstallResult> 
       const pluginErr = toPluginError(err, 'MCP_CONFIG_WRITE_FAILED', { harness: options.harness, path: mcpConfigPath ?? undefined })
       result.errors.push(`MCP configuration failed: ${pluginErr.message}`)
     }
+    if (options.harness === 'codex') {
+      result.errors.push(...codexOAuthConflicts(nsolidServerNames(bundle)).map((c) => `N|Solid MCP is not on OAuth yet: ${c}`))
+    }
   } else if (adapter.supportsMcp() && bundle.mcpServers.length > 0 && !canConfigureMcp) {
     progress.step('MCP servers', `skipped — run nsolid-plugin setup --harness ${options.harness} first`)
   } else if (!adapter.supportsMcp() && bundle.mcpServers.length > 0) {
@@ -471,6 +483,10 @@ async function warnPiOAuthHeaders (
     )
     logger.warn('install.pi.oauthHeaders', { server: name, headers: names })
   }
+}
+
+function nsolidServerNames (bundle: BundleDescriptor): string[] {
+  return bundle.mcpServers.filter((s) => s.credentials === 'nsolid').map((s) => s.name)
 }
 
 /**

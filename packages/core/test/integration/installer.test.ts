@@ -515,6 +515,95 @@ describe('install()', () => {
     assert.strictEqual(existsSync(join(tmpDir, '.codex', 'config.toml')), false)
   })
 
+  describe('setup for Codex switched to OAuth for the N|Solid MCP server', () => {
+    const NSOLID_ENV = ['NSOLID_MCP_URL', 'NSOLID_API_TOKEN', 'NSOLID_MCP_AUTH'] as const
+    const savedEnv: Record<string, string | undefined> = {}
+    beforeEach(() => {
+      for (const name of NSOLID_ENV) {
+        savedEnv[name] = process.env[name]
+        delete process.env[name]
+      }
+    })
+    afterEach(() => {
+      for (const name of NSOLID_ENV) {
+        if (savedEnv[name] === undefined) delete process.env[name]
+        else process.env[name] = savedEnv[name]
+      }
+    })
+
+    const PLUGIN_TABLE = ['[plugins."nsolid-plugin@nodesource"]', 'enabled = true', '']
+    function writeCodexConfig (lines: string[]): string {
+      const configPath = join(tmpDir, '.codex', 'config.toml')
+      mkdirSync(join(tmpDir, '.codex'), { recursive: true })
+      writeFileSync(configPath, [...PLUGIN_TABLE, ...lines].join('\n'))
+      return configPath
+    }
+    function writeNsolidSettings (settings: Record<string, unknown>): void {
+      mkdirSync(join(tmpDir, '.agents'), { recursive: true })
+      writeFileSync(join(tmpDir, '.agents', '.nsolid-auth.json'), JSON.stringify(settings))
+    }
+    async function runCodexSetup () {
+      const { setup } = await import('../../src/index.js')
+      const bundlePath = writeBundle(createBundle({
+        auth: { type: 'oauth', provider: 'nodesource', accountsUrl: 'https://accounts.nodesource.com' },
+        // eslint-disable-next-line no-template-curly-in-string -- the bundle's own placeholders
+        mcpServers: [{ name: 'nsolid', url: '${NSOLID_MCP_URL}', headers: { Authorization: 'Bearer ${NSOLID_API_TOKEN}' }, credentials: 'nsolid' }],
+      }))
+      seedCredentials()
+      seedMcpRemoteRuntime()
+      globalThis.fetch = OK_FETCH
+      return await setup({ harness: 'codex', bundlePath, skillsSource: createSkillSource('ns-test-skill'), progress: SILENT_PROGRESS, browserLauncher: captureBrowserLauncher })
+    }
+
+    it('succeeds for an existing install whose config gives the server no token', async () => {
+      writeCodexConfig(['[mcp_servers.other]', 'url = "https://other.example.test/mcp"', 'bearer_token_env_var = "OTHER_TOKEN"', ''])
+      writeNsolidSettings({ mcpUrl: 'https://nsolid.example.test/mcp', token: 'synthetic-token', mcpAuth: 'oauth' })
+      const result = await runCodexSetup()
+      assert.strictEqual(result.success, true, result.errors.join('\n'))
+    })
+
+    it('fails, naming the entry and its keys, when config.toml still gives the server the token', async () => {
+      const configPath = writeCodexConfig([
+        '[mcp_servers.nsolid]',
+        'url = "https://nsolid.example.test/mcp"',
+        'bearer_token_env_var = "NSOLID_API_TOKEN"',
+        'http_headers = { authorization = "Bearer synthetic-token", X-Custom = "keep-me" }',
+        'env_http_headers = { Authorization = "NSOLID_AUTH_HEADER" }',
+        '',
+      ])
+      const before = readFileSync(configPath, 'utf8')
+      writeNsolidSettings({ mcpUrl: 'https://nsolid.example.test/mcp', token: 'synthetic-token', mcpAuth: 'oauth' })
+      const result = await runCodexSetup()
+      assert.strictEqual(result.success, false)
+      const message = result.errors.join('\n')
+      assert.match(message, /N\|Solid MCP is not on OAuth yet: \[mcp_servers\.nsolid\] in .*config\.toml can still send the API token/)
+      assert.match(message, /bearer_token_env_var, http_headers\.authorization, env_http_headers\.Authorization\)/)
+      assert.ok(!message.includes('synthetic-token'), 'never quotes the token')
+      assert.strictEqual(readFileSync(configPath, 'utf8'), before, 'the person\'s entry is left as it was')
+    })
+
+    it('fails when the entry\'s env picks token mode for the wrapper', async () => {
+      writeCodexConfig(['[mcp_servers.nsolid]', 'command = "node"', 'args = ["wrapper.js", "nsolid", "codex"]', 'env = { NSOLID_MCP_AUTH = "token" }', ''])
+      writeNsolidSettings({ mcpUrl: 'https://nsolid.example.test/mcp', token: 'synthetic-token', mcpAuth: 'oauth' })
+      const result = await runCodexSetup()
+      assert.strictEqual(result.success, false)
+      assert.match(result.errors.join('\n'), /\[mcp_servers\.nsolid\] .* \(env\.NSOLID_MCP_AUTH\)/)
+    })
+
+    it('fails when NSOLID_MCP_AUTH=oauth is only in the shell, which Codex does not pass on; the file fixes it', async () => {
+      writeCodexConfig([])
+      writeNsolidSettings({ mcpUrl: 'https://nsolid.example.test/mcp', token: 'synthetic-token' })
+      process.env.NSOLID_MCP_AUTH = 'oauth'
+      const result = await runCodexSetup()
+      assert.strictEqual(result.success, false)
+      assert.match(result.errors.join('\n'), /NSOLID_MCP_AUTH=oauth is set in this shell only\. Codex starts nsolid without it, .* Set "mcpAuth": "oauth" in that file\./)
+
+      writeNsolidSettings({ mcpUrl: 'https://nsolid.example.test/mcp', token: 'synthetic-token', mcpAuth: 'oauth' })
+      const fixed = await runCodexSetup()
+      assert.strictEqual(fixed.success, true, fixed.errors.join('\n'))
+    })
+  })
+
   it('setup for Pi writes MCP config but skips user-level skills when package owns skills', async () => {
     const { setup } = await import('../../src/index.js')
     const { readJsonFile } = await import('../../src/utils/config.js')

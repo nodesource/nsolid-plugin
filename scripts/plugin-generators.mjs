@@ -142,7 +142,7 @@ export function generateCodexPluginJson (pluginPkgVersion, bundle) {
 
 export function generateCodexMcpJson (bundle) {
   const b = getBundle(bundle)
-  const bootstrap = generateCodexBootstrap()
+  const bootstrap = generateCodexBootstrap(b.version)
   const mcpServers = {}
   for (const server of b.mcpServers) {
     mcpServers[server.name] = {
@@ -155,7 +155,7 @@ export function generateCodexMcpJson (bundle) {
   return stableJson({ mcpServers })
 }
 
-export function generateCodexBootstrap () {
+export function generateCodexBootstrap (version = PLUGIN_VERSION) {
   // Fail closed: only trust wrappers positively identified as this plugin's
   // install root (a path segment matching `nsolid-plugin`). Never fall back to
   // an unrelated discovered scripts/mcp-wrapper.js.
@@ -163,8 +163,15 @@ export function generateCodexBootstrap () {
   // only at fixed dev candidate paths. Recursively walking cwd made startup
   // exceed codex's 60s timeout when codex launched the servers from the
   // user's home directory (QA-05).
+  // Codex keeps each installed version in its own cache folder
+  // (cache/<marketplace>/nsolid-plugin/<version>/) and gives the server no
+  // plugin root, so the walk can find several wrappers. Only the wrapper of
+  // this release runs: its PLUGIN_VERSION must equal the version baked in
+  // here. An older wrapper may not know NSOLID_MCP_AUTH and would send the
+  // API token to a server that signs people in with OAuth.
+  if (!/^[\w.+-]+$/.test(version)) throw new Error(`Invalid plugin version for the Codex bootstrap: ${version}`)
   // eslint-disable-next-line no-template-curly-in-string -- codegen: ${path.sep} must stay literal in the generated bootstrap string, it is evaluated at runtime in the host process
-  return "const fs=require('node:fs');const os=require('node:os');const path=require('node:path');const {pathToFileURL}=require('node:url');const serverName=process.argv[1];const rel=['scripts','mcp-wrapper.js'];const roots=[path.join(os.homedir(),'.codex','plugins','cache')];const candidates=[];for(const root of roots){try{const stack=[root];while(stack.length){const dir=stack.pop();if(!fs.existsSync(dir))continue;const direct=path.join(dir,...rel);if(fs.existsSync(direct))candidates.push(direct);for(const entry of fs.readdirSync(dir,{withFileTypes:true})){if(entry.isDirectory())stack.push(path.join(dir,entry.name))}}}catch{}}for(const dev of [path.join(process.cwd(),...rel),path.join(process.cwd(),'nsolid-plugin',...rel)]){try{if(fs.existsSync(dev))candidates.push(dev)}catch{}}const wrapper=candidates.find((p)=>p.includes(`${path.sep}nsolid-plugin${path.sep}`));if(!wrapper){console.error('[nsolid-plugin] Could not locate Codex MCP wrapper. Reinstall with: codex plugin marketplace add NodeSource/nsolid-plugin && codex plugin add nsolid-plugin@nodesource');process.exit(1)}process.argv=[process.execPath,wrapper,serverName,'codex'];import(pathToFileURL(wrapper).href)"
+  return "const fs=require('node:fs');const os=require('node:os');const path=require('node:path');const {pathToFileURL}=require('node:url');const serverName=process.argv[1];const version='" + version + "';const rel=['scripts','mcp-wrapper.js'];const roots=[path.join(os.homedir(),'.codex','plugins','cache')];const candidates=[];for(const root of roots){try{const stack=[root];while(stack.length){const dir=stack.pop();if(!fs.existsSync(dir))continue;const direct=path.join(dir,...rel);if(fs.existsSync(direct))candidates.push(direct);for(const entry of fs.readdirSync(dir,{withFileTypes:true})){if(entry.isDirectory())stack.push(path.join(dir,entry.name))}}}catch{}}for(const dev of [path.join(process.cwd(),...rel),path.join(process.cwd(),'nsolid-plugin',...rel)]){try{if(fs.existsSync(dev))candidates.push(dev)}catch{}}const wrapper=candidates.find((p)=>{if(!p.includes(`${path.sep}nsolid-plugin${path.sep}`))return false;try{const m=/^const PLUGIN_VERSION = (.+)$/m.exec(fs.readFileSync(p,'utf8'));return !!m&&JSON.parse(m[1])===version}catch{return false}});if(!wrapper){console.error('[nsolid-plugin] Could not locate the Codex MCP wrapper of nsolid-plugin '+version+'. Reinstall with: codex plugin marketplace add NodeSource/nsolid-plugin --ref nsolid-console-7 && codex plugin add nsolid-plugin@nodesource');process.exit(1)}process.argv=[process.execPath,wrapper,serverName,'codex'];import(pathToFileURL(wrapper).href)"
 }
 
 export function generateAntigravityBootstrap () {

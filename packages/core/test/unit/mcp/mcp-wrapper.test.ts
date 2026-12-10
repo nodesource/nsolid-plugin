@@ -300,6 +300,47 @@ describe('MCP wrapper runtime contract', () => {
     }
   })
 
+  describe('Codex bootstrap with several plugin versions in the cache', () => {
+    // Codex caches each version as cache/<marketplace>/nsolid-plugin/<version>/
+    // and may keep old ones. The walk is depth first and pops the last folder
+    // read first, so on a sorted file system "zz-old" is found before
+    // "nodesource": the old wrapper came first before the version check.
+    function cacheWithWrappers (versions: Record<string, string>): string {
+      const home = mkdtempSync(join(tmpdir(), 'nsolid-codex-cache-'))
+      temporaryPaths.push(home)
+      for (const [marketplace, version] of Object.entries(versions)) {
+        const scripts = join(home, '.codex', 'plugins', 'cache', marketplace, 'nsolid-plugin', version, 'scripts')
+        mkdirSync(scripts, { recursive: true })
+        writeFileSync(join(scripts, 'mcp-wrapper.js'), `const PLUGIN_VERSION = ${JSON.stringify(version)}\nconsole.log('wrapper ' + PLUGIN_VERSION + ' ' + process.argv.slice(2).join(' '))\n`)
+      }
+      return home
+    }
+    const runBootstrap = (home: string) => spawnSync(process.execPath, ['-e', generateCodexBootstrap(), 'nsolid'], {
+      cwd: home, encoding: 'utf8', env: { ...process.env, HOME: home, USERPROFILE: home },
+    })
+
+    it('runs the wrapper of its own version, not an older one found first', () => {
+      const home = cacheWithWrappers({ 'zz-old': '1.2.0', nodesource: GENERATOR_PLUGIN_VERSION })
+      const result = runBootstrap(home)
+      assert.strictEqual(result.status, 0, result.stderr)
+      assert.strictEqual(result.stdout.trim(), `wrapper ${GENERATOR_PLUGIN_VERSION} nsolid codex`)
+    })
+
+    it('fails closed when only other versions are cached', () => {
+      const home = cacheWithWrappers({ nodesource: '1.2.0', 'zz-old': `${GENERATOR_PLUGIN_VERSION}-other` })
+      const result = runBootstrap(home)
+      assert.notStrictEqual(result.status, 0)
+      assert.strictEqual(result.stdout, '', 'no wrapper ran')
+      assert.match(result.stderr, new RegExp(`Could not locate the Codex MCP wrapper of nsolid-plugin ${GENERATOR_PLUGIN_VERSION.replace(/\./g, '\\.')}\\.`))
+    })
+
+    it('bakes in the version of the bundle it is generated for', () => {
+      const generated = JSON.parse(generateCodexMcpJson({ ...JSON.parse(readFileSync(join(repoRoot, 'bundle.json'), 'utf8')), version: '9.9.9' }))
+      assert.ok(generated.mcpServers.nsolid.args[1].includes("const version='9.9.9';"))
+      assert.throws(() => generateCodexBootstrap("1.0.0';process.exit(0);'"), /Invalid plugin version/)
+    })
+  })
+
   it('keeps the harness lists in sync across core, generator and the generated wrapper', () => {
     // The generator's list feeds the wrapper's HARNESS_NAMES literal; core's
     // HARNESS_VALUES drives --harness validation. They must not diverge.
