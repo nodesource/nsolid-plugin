@@ -149,6 +149,8 @@ npx -y nsolid-plugin@console7 setup --harness codex
 
 Codex is marketplace-owned. A NodeSource-owned Git/local marketplace can be used as fallback if OpenAI curation is unavailable. Authentication remains explicit through `nsolid-plugin setup --harness codex` (or `npx -y nsolid-plugin@console7 setup --harness codex`).
 
+Codex starts MCP servers without your shell's environment variables, so `NSOLID_MCP_AUTH` set in the shell never reaches them. To sign Codex in to N|Solid with OAuth, set `"mcpAuth": "oauth"` in `~/.agents/.nsolid-auth.json`, then run `nsolid-plugin setup --harness codex`. Setup fails, and names each key of `[mcp_servers.nsolid]` in `~/.codex/config.toml` that could still send the API token (`bearer_token`, `bearer_token_env_var`, `http_headers_helper`, an `Authorization` header in `http_headers` or `env_http_headers`, or an `NSOLID_MCP_AUTH` other than `oauth` in its `env`). Remove those keys and run setup again.
+
 ### OpenCode
 
 ```bash
