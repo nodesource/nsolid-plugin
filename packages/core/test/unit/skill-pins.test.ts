@@ -109,7 +109,7 @@ describe('findPinMismatches', () => {
       writeSkillFile(
         skillsDir,
         'ns-example/helper.cjs',
-        "'Run: npx -y nsolid-plugin setup --harness <harness>'\n'npx -y nsolid-plugin@1.0.3 setup'\n'npx nsolid-plugin-private x'\n"
+        "'Run: npx -y nsolid-plugin setup --harness <harness>'\n'npx -y nsolid-plugin@1.0.3 setup'\n'npx nsolid-plugin-extras x'\n"
       )
       assert.deepEqual(findPinMismatches(skillsDir, '1.0.3'), [
         { file: 'ns-example/helper.cjs', line: 1, found: null, text: 'npx -y nsolid-plugin' },

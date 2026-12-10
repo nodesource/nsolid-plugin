@@ -9,7 +9,7 @@ import { join } from 'node:path'
 
 const SCANNED = /\.(md|cjs|mjs|js)$/
 const PIN = /nsolid-plugin@([^\s`'"()<>[\]]+)/g
-// `npx -y nsolid-plugin setup`, but not `nsolid-plugin@...` or `nsolid-plugin-private`.
+// `npx -y nsolid-plugin setup`, but not `nsolid-plugin@...` or `nsolid-plugin-extras`.
 const UNPINNED_NPX = /\bnpx\b(?:\s+-\S+)*\s+nsolid-plugin(?![@\w-])/g
 // Prose like `nsolid-plugin@1.0.3.` ends a sentence; the period isn't part of the version.
 const TRAILING_PUNCTUATION = /[.,;:!?]+$/

@@ -1,30 +1,15 @@
 # Console 7 release
 
-How a Console 7 build of the plugin is checked, packed and published. It started as the
-private preparation for [nsolid-plugin-private#3](https://github.com/nodesource/nsolid-plugin-private/issues/3),
-whose launch content is merged into this branch.
+How a Console 7 build of the plugin is checked, packed and published.
 
 ## One branch publishes: this one
 
 Only this branch, `nsolid-console-7`, publishes a Console 7 build. Its head is what gets
 checked (step 6), packed (step 7), smoke-tested (step 8) and published (step 9), and
-`v<version>` is tagged on that commit. The private repository never publishes to npm and
-never tags a Console 7 version.
-
-Why:
-
-- **One version must name one skill set.** Both repositories pack to tarballs with the same
-  names and version (`nsolid-plugin-<version>.tgz`, `nsolid-pi-plugin-<version>.tgz`), so
-  only one of them may publish it.
-- **The two install paths must agree.** Claude Code, Codex and Antigravity install
-  skills from this repository. Their MCP wrapper's repair command,
-  `npx -y nsolid-plugin@<version> setup`, runs the npm package. If npm held the private
-  repository's build, the native plugin and the CLI that repairs it would come from
-  different trees under one version.
-- **npm takes each version once.** A publish from the private repository would use up the
-  version, and this branch's build could not have it.
-- **One tag, one tree.** Otherwise there are two `v<version>` tags, one per repository, on
-  different trees.
+`v<version>` is tagged on that commit. Claude Code, Codex and Antigravity install the
+plugin from this branch, and their MCP wrapper's repair command,
+`npx -y nsolid-plugin@<version> setup`, runs the npm package, so both must come from
+the same tree. npm takes each version once.
 
 ## GA checklist
 
@@ -105,8 +90,8 @@ Keep this check limited to its existing manifest rules. For future one-off GA
 requirements, add a checklist item here rather than another script.
 
 A passing `release:check` only means those local checks pass. It does not show that the
-module is published to the registry, that the launch is authorized, that public and
-private branches are reconciled, or that the release is ready to deploy.
+module is published to the registry, that the launch is authorized, or that the release
+is ready to deploy.
 
 ## Before and after publishing
 
@@ -120,7 +105,7 @@ private branches are reconciled, or that the release is ready to deploy.
     marketplace or `agy plugin install`), not a tarball. A tarball smoke test proves
     nothing for them: smoke each with its own native install from a local checkout or
     local marketplace of the release commit.
-- **Publish evidence.** After the authorized publish, record in issue #3: the
+- **Publish evidence.** After the authorized publish, record in the release PR: the
   `npm view <package>@<version>` output for the plugin and for the checklist module
   (version, integrity, `engines`, `dependencies`), `npm view nsolid-plugin dist-tags` and
   `npm view nsolid-pi-plugin dist-tags` showing the build on `console7` and `latest`
