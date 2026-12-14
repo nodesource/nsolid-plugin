@@ -1,6 +1,6 @@
 {
   "name": "nsolid-plugin",
-  "version": "1.2.0",
+  "version": "2.0.0-console7.0",
   "description": "NodeSource AI skills for N|Solid performance and security",
   "skills": [
     {
@@ -58,10 +58,14 @@
       "requiresMcp": ["nsolid"]
     },
     {
+      "name": "ns-audit-checklist",
+      "path": "skills/ns-audit-checklist",
+      "description": "Audit a Node.js repository against NodeSource's production-readiness checklist, with N|Solid live checks when connected"
+    },
+    {
       "name": "ns-audit-dependencies",
       "path": "skills/ns-audit-dependencies",
-      "description": "Audit project dependencies for known vulnerabilities and quality issues",
-      "requiresMcp": ["ncm"]
+      "description": "Audit project dependencies for known vulnerabilities and quality issues"
     },
     {
       "name": "ns-benchmark-run",
@@ -80,6 +84,11 @@
       "path": "skills/ns-cpu-spike-analysis",
       "description": "Profile CPU usage of running production processes to identify bottlenecks",
       "requiresMcp": ["nsolid"]
+    },
+    {
+      "name": "ns-decision-records",
+      "path": "skills/ns-decision-records",
+      "description": "Record and track architecture decisions (ADRs): detect existing ADR tooling, set up shared or local ADRs, and seed proposals from the production-readiness decision pack"
     },
     {
       "name": "ns-download-asset",

@@ -46,6 +46,7 @@ import {
   generateCodexPluginJson,
   generateMcpWrapper,
   loadBundle,
+  PLUGIN_LICENSE,
   stableJson,
 } from './plugin-generators.mjs'
 
@@ -94,7 +95,7 @@ function buildExpectedFiles () {
         author: { name: 'NodeSource' },
         homepage: 'https://nodesource.com',
         repository: 'https://github.com/NodeSource/nsolid-plugin',
-        license: 'MIT',
+        license: PLUGIN_LICENSE,
         category: 'developer-tools',
         tags: ['nodesource', 'nsolid', 'nodejs', 'performance', 'security'],
       },

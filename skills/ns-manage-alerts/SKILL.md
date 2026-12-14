@@ -6,12 +6,13 @@ description: >-
 
 This skill works through the N|Solid MCP server (`nsolid`). Most N|Solid tools take a `tenant`: when the token can use one tenant it is the default; otherwise call `list_tenants` (it takes no `tenant`) once and use the tenant the user names. Saving rules, acknowledging or silencing alerts and ending a silence need the `nsolid:manage-alerts` permission; without it those tools are missing, and the skill can still review and draft.
 
-When `list_alert_rules` comes back cut, too large or with an error, a name missing from it is not proof the name is free: don't claim a rule is absent from a partial list, and don't save under that name as a new rule until the exact name is verified unused.
+`list_alert_rules` takes only `tenant` and returns a bare array without a limit or cursor; a name missing from a cut or failed result is unverified, not proof the name is free or the service is uncovered.
 
 ## Start a Newly Connected Service's Baseline
 
-When setting up alerts for a newly connected service, call `list_alert_starters`
-(it takes no `tenant`). It returns the same starters the web editor offers, each with an id, title,
+When setting up alerts for a newly connected service, call `list_alert_starters`.
+It takes no arguments; do not pass `tenant`.
+It returns the same starters the web editor offers, each with an id, title,
 reason (`why`) and a `spec` in `set_alert_rule`'s terms. Read the current list;
 do not keep copies of starter definitions or reconstruct their thresholds.
 
@@ -51,7 +52,8 @@ do not keep copies of starter definitions or reconstruct their thresholds.
   - **Silence:** `noData: "fire"` makes a group that reported in the last hour and has gone quiet hold, instead of resolving. "Tell me when checkout stops reporting" is `cpu_percent`, `value < 0` (never true on a value), `noData: "fire"`, `forMinutes: 5`, `groupBy: "app"`, scoped to the app. A process that exited, or was lost, is gone rather than quiet: use an event rule for those.
   - Agents report every 5 s by default. For agents set to report less often than once a minute, make the window at least that long.
 - **Event rule**: something that happens ("a process crashes", "the loop blocks over a second"). `event.where` over agent events: `type == "exit" && exitCode != 0`, `exitSignal == "SIGABRT"`, `type == "loop_blocked" && blockedFor > 1s`, `type == "lost"` (a process gone 15 minutes without an exit: SIGKILL, the out-of-memory killer, its host lost; the alert comes 15 minutes after it was last heard from). `resolveAfterMinutes` closes it after a quiet spell. `count` with `withinMinutes` fires only once that many matching events of a group came within the window ("3 exits in 10 minutes": `count: 3`, `withinMinutes: 10`); until then it is pending.
-- **Finding rule**: new vulnerability findings. `finding.where`, e.g. `severity >= "high" && evidence >= "loaded"`, `knownExploited` (CISA lists its CVE as exploited in the wild), `kind == "malicious"`, `kind == "end-of-life"`, `"express" in via`. Only findings that open after the rule is saved alert.
+- **Finding rule**: new vulnerability findings. `finding.where`, e.g. `severity >= "high" && evidence >= "loaded"`, `knownExploited` (CISA lists its CVE as exploited in the wild), `kind == "malicious"`, `kind == "end-of-life"`, `"express" in via`, or `vex == "none"` for findings nobody has judged yet. Only findings that open after the rule is saved alert.
+  - A finding the tenant stated doesn't affect the app (not affected, a false positive, fixed in place), or an accepted risk, never alerts. An alert open when such a statement is made resolves, and its summary says who made it and why. A finding that needs review (an accepted risk's review date came, or a statement made on one version met another) alerts again.
 - **Behavior rule**: a dependency doing something new, a release regression, or dependency drift. `behavior.where`, e.g. `kind == "capability" && severity >= "high"`, `kind == "regression" && severity >= "medium"`, `kind == "drift" && severity >= "high"`, `versionChange`.
 - `expression_help` (contexts `agent`, `event`, `finding`, `behavior`; it takes no `tenant`) lists every field when the request needs one this skill doesn't name.
 
@@ -91,8 +93,8 @@ Before saving, show the user what the rule would have done:
 - To stop a rule for a while, `set_alert_rule_enabled` with `enabled: false` switches it off and keeps it (its open alerts resolve). `delete_alert_rule` deletes it and its alerts, only when the user asks for that.
 
 ## Triage
-- `list_alerts` (firing first; `state: "firing"` for only those) shows each alert's rule, what it is about, the value, and whether someone acknowledged or silenced it.
-- `get_alert` with the `fingerprint`: the event or value that fired it, the diagnostic its rule took (an `assetId`: read it with `profile_hotspots` or `heap_summary`), the continuous profiles kept from around it, its history and its notifications.
+- `list_alerts` (firing first; `state: "firing"` for only those) shows each alert's rule, what it is about, the value, and whether someone acknowledged or silenced it. An alert of a rule on several metrics has no `value`: its summary gives each letter's (`A cpu_percent avg over 5m is 92.1, B loop_utilization max is 0.95`).
+- `get_alert` with the `fingerprint`: the event or value that fired it (each letter's in `evidence.values`), the diagnostic its rule took (an `assetId`: read it with `profile_hotspots` or `heap_summary`), the continuous profiles kept from around it, its history and its notifications.
 - Hand the investigation to the skill that fits: `ns-cpu-spike-analysis`, `ns-memory-spike-analysis`, `ns-analyze-event`, `ns-analyze-vulnerabilities` or `ns-analyze-behaviors`.
 - `ack_alert` marks it acknowledged until it fires again; `silence_alert` with `minutes` stops its notifications for a while (it still changes state). Do either only when the user asks.
 - `unsilence_alert` ends a silence early, only when the user asks. Read `get_alert` first for who silenced it (`silencedBy`) and until when (`silencedUntil`): none, or a time already past, means there is no silence to end, so say so instead. If `get_alert` is refused, say the silence's details are unavailable, and still get the same go-ahead. Confirm before ending it unless the user already explicitly asked to end that alert's silence. Ending a silence sends no notification and keeps the alert's state; its next firing or resolution may notify the rule's enabled channels again, PagerDuty included: tell the user.

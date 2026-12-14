@@ -1,0 +1,696 @@
+{
+  "checklist_version": "0.1.0-dev.1",
+  "items": [
+    {
+      "id": "secrets-management.no-hardcoded-secrets",
+      "description": "A secret committed to git is effectively permanent, even after a later commit \"removes\" it — the value sits in every clone's full history, recoverable by anyone who ever had or gets read access to the repo, an accidental public fork, or a leaked CI log that happened to print it. No credentials, API…",
+      "regulatory_frameworks": [
+        "PCI-DSS"
+      ],
+      "compliance": [
+        "PCI-DSS 3.2.1 §3.5–3.6",
+        "SOC 2 CC6.1",
+        "ISO 27001 A.9.4.3."
+      ],
+      "observe": {
+        "mechanisms": [
+          "CI Gate",
+          "Scheduled Check"
+        ],
+        "text": "**CI Gate** on every push, plus a **Scheduled Check** — a periodic full-history rescan, since scanner rule updates catch previously-missed secret patterns that a point-in-time scan wouldn't have flagged."
+      }
+    },
+    {
+      "id": "secrets-management.secrets-rotation-cadence",
+      "description": "Beyond \"no secrets in source,\" every credential (DB passwords, API keys, signing keys) has an owner and a rotation schedule, and rotation is automated where the secrets manager supports it — a secret that's never rotated is a secret that, once leaked, stays valid forever.",
+      "regulatory_frameworks": [
+        "PCI-DSS"
+      ],
+      "compliance": [
+        "PCI-DSS 3.6.4",
+        "SOC 2 CC6.1."
+      ],
+      "observe": {
+        "mechanisms": [
+          "Scheduled Check"
+        ],
+        "text": "**Scheduled Check** — job flags any secret past its rotation window."
+      }
+    },
+    {
+      "id": "secrets-management.secret-cache-ttl-and-rotation-retry",
+      "description": "A managed datastore or secrets manager that auto-rotates a credential on a schedule (e.g. a database’s managed master-password rotation) is only safe if every consumer actually re-fetches the current value periodically — a credential read once at process startup and cached indefinitely (or baked in…",
+      "regulatory_frameworks": [],
+      "compliance": [],
+      "observe": {
+        "mechanisms": [
+          "Runtime Metric + Alert"
+        ],
+        "text": "**Runtime Metric + Alert** — track authentication-failure rate against the credentialed resource and secret-cache age; alert on any authentication-failure spike that isn’t immediately followed by an automatic recovery within one retry cycle."
+      }
+    },
+    {
+      "id": "secrets-management.secrets-fetched-via-iam-scoped-runtime-access",
+      "description": "Using a secrets manager (Vault, AWS Secrets Manager, etc.) only delivers its full value if the running application actually reads from it at runtime through a narrowly-scoped access role — pasting the same secret value into a hosting platform’s plaintext environment-variable console defeats much of…",
+      "regulatory_frameworks": [
+        "PCI-DSS"
+      ],
+      "compliance": [
+        "SOC 2 CC6.1",
+        "PCI-DSS 3.5"
+      ],
+      "observe": {
+        "mechanisms": [
+          "Scheduled Check"
+        ],
+        "text": "**Scheduled Check** — a periodic audit compares the set of secrets the application actually reads against the set delivered via plaintext platform env vars, flagging any secret-shaped value found in the latter."
+      }
+    },
+    {
+      "id": "secrets-management.dependency-environment-variable-scoping",
+      "description": "Every module a Node process `require`s or `import`s runs with the same ambient access to `process.env` as the application's own code — a compromised or malicious transitive dependency can read a cloud provider's access key, an npm publish token, or a CI deploy credential exactly as easily as legiti…",
+      "regulatory_frameworks": [],
+      "compliance": [
+        "SOC 2 CC6.1"
+      ],
+      "observe": {
+        "mechanisms": [
+          "CI Gate",
+          "Scheduled Check"
+        ],
+        "text": "**CI Gate** — `eslint-plugin-n`'s `no-process-env` rule (or the repo linter's equivalent) runs on every PR, scoped via a lint override to allow `process.env` access only inside the centralized config-loading module; a new direct read anywhere else fails the build immediately, rather than waiting to be caught by the next periodic audit. **Scheduled Check** — a periodic audit of which processes/environments have which secret-shaped environment variables set, cross-referenced against which of those processes actually need each one, flagging over-broad exposure (e.g. a build step that doesn't publish anything still holding a publish token)."
+      }
+    },
+    {
+      "id": "secrets-management.cryptographic-key-management-program",
+      "description": "An application secret (a database password, an API token) and a cryptographic key that encrypts other secrets or signs sensitive artifacts (a KMS master key, a code-signing key, a JWT-signing key) have different blast radii and different rotation mechanics — rotating an application secret is usuall…",
+      "regulatory_frameworks": [
+        "PCI-DSS"
+      ],
+      "compliance": [
+        "PCI-DSS 3.6 (cryptographic key management)",
+        "SOC 2 CC6.1"
+      ],
+      "observe": {
+        "mechanisms": [
+          "Scheduled Check"
+        ],
+        "text": "**Scheduled Check** — a periodic audit confirms every inventoried key's actual age against its documented rotation schedule, flagging any overdue key."
+      }
+    },
+    {
+      "id": "security-posture.http-header-hardening",
+      "description": "A missing or default-valued security header doesn't cause an outage or throw an error — it just silently removes one specific defense against the attack that header exists to stop, so the gap is invisible until it's actually exploited: no CSP means a successful XSS injection can run arbitrary scrip…",
+      "regulatory_frameworks": [
+        "PCI-DSS"
+      ],
+      "compliance": [
+        "OWASP ASVS 14.4",
+        "PCI-DSS 6.2.4"
+      ],
+      "observe": {
+        "mechanisms": [
+          "Scheduled Check"
+        ],
+        "text": "**Scheduled Check** — a synthetic monitor hits production on a schedule and asserts on required headers, since a proxy config change or a `helmet()` option tweak can silently drop a header without any code review catching it. If the synthetic check ever fails, instrumenting the app's own HTTP tracing (`@opentelemetry/instrumentation-http`'s `responseHook`) to capture the security-header values the app itself set, as span attributes, quickly distinguishes an application-level regression (a `helmet()` option accidentally removed) from a proxy/gateway/CDN silently stripping or overriding a header downstream — a diagnostic aid for that failure, not a substitute for the external check, since it can't see what a client actually receives after any intermediary in front of the app."
+      }
+    },
+    {
+      "id": "security-posture.error-responses-expose-no-internal-details",
+      "description": "An error response is written by whatever code happened to be holding the error, which is how a stack trace, an absolute file path, a raw SQL fragment, a database driver's own message (sometimes naming the host, user, or table), or a dependency's version string ends up in front of whoever sent the r…",
+      "regulatory_frameworks": [],
+      "compliance": [],
+      "observe": {
+        "mechanisms": [
+          "CI Gate",
+          "Scheduled Check"
+        ],
+        "text": "**CI Gate** — an integration test triggers each error class above and fails the build if any response body matches a stack-frame, absolute-path, `node_modules`, or query pattern, or if a 5xx body contains anything beyond the generic message and correlation ID. This catches a new route or dependency whose errors bypass the central handler. **Scheduled Check** — a synthetic probe sends a malformed request to production at least daily and asserts the same, catching what CI can't see: a deployment where `NODE_ENV` was dropped, a new service started without it, or a gateway or proxy error page that reveals its own software and version."
+      }
+    },
+    {
+      "id": "security-posture.input-validation-on-every-boundary",
+      "description": "Unvalidated input that reaches business logic pushes the job of defending against malformed data onto every function downstream, individually — and it only takes one of them skipping that check to turn a wrong-shaped request into a crash, a bypassed assumption an authorization check depended on, or…",
+      "regulatory_frameworks": [
+        "PCI-DSS"
+      ],
+      "compliance": [
+        "OWASP Top 10 (A05:2025 Injection)",
+        "PCI-DSS 6.5.1."
+      ],
+      "observe": {
+        "mechanisms": [
+          "Runtime Metric + Alert"
+        ],
+        "text": "**Runtime Metric + Alert** — track the 4xx-vs-5xx ratio per route; a rising 5xx rate correlated with payload-shaped errors suggests validation regressed and malformed input is reaching business logic."
+      }
+    },
+    {
+      "id": "security-posture.server-side-request-forgery-ssrf-protection",
+      "description": "A server that fetches a URL on a user's behalf can be tricked into fetching one the user chose specifically to reach somewhere they shouldn't — an internal admin service with no other authentication, or the cloud metadata endpoint (`169.254.169.254`), which on many cloud platforms hands back the in…",
+      "regulatory_frameworks": [],
+      "compliance": [
+        "OWASP Top 10 (A01:2025 Broken Access Control, which absorbed SSRF)."
+      ],
+      "observe": {
+        "mechanisms": [
+          "Runtime Metric + Alert"
+        ],
+        "text": "**Runtime Metric + Alert** — log and alert on every outbound-fetch request blocked by the allowlist; a spike is a live attack attempt, and a suspicious drop to zero (when the feature is in active use) suggests the check was bypassed or disabled."
+      }
+    },
+    {
+      "id": "security-posture.redos-algorithmic-complexity-protection",
+      "description": "A regular expression vulnerable to catastrophic backtracking can be driven from milliseconds to minutes of CPU time by a single, specially-crafted input string — and because Node runs on one thread, that one request doesn't just time out on its own, it blocks every other concurrent request on the s…",
+      "regulatory_frameworks": [],
+      "compliance": [],
+      "observe": {
+        "mechanisms": [
+          "Runtime Metric + Alert"
+        ],
+        "text": "**Runtime Metric + Alert** — the same event-loop-delay/ELU metric from Architecture §1 doubles as the runtime signal here; a single request driving event-loop delay to seconds is the ReDoS signature."
+      }
+    },
+    {
+      "id": "security-posture.rate-limiting-brute-force-prevention",
+      "description": "Applied at the API gateway/load balancer and/or in-app (`express-rate-limit`, `rate-limiter-flexible`), tuned per-endpoint, with sensible responses (`429` + `Retry-After`). In any multi-instance deployment, the limiter's state must be shared (Redis or equivalent) across instances — an in-memory-onl…",
+      "regulatory_frameworks": [
+        "PCI-DSS"
+      ],
+      "compliance": [
+        "PCI-DSS 8.1.6 (account lockout)."
+      ],
+      "observe": {
+        "mechanisms": [
+          "Runtime Metric + Alert"
+        ],
+        "text": "**Runtime Metric + Alert** — live 429-rate metric per endpoint; alert if the rate on auth endpoints drops to zero under sustained traffic (limiter disabled/misconfigured) or spikes unexpectedly (possible attack, or overly aggressive limits blocking real users)."
+      }
+    },
+    {
+      "id": "security-posture.non-root-container-execution",
+      "description": "If the process is ever compromised through some other vulnerability — a dependency, a deserialization bug, an RCE elsewhere on this checklist — running as root turns that compromise from \"attacker controls this one process\" into \"attacker has root inside the container,\" with a much shorter path to…",
+      "regulatory_frameworks": [],
+      "compliance": [
+        "CIS Docker Benchmark 4.1",
+        "SOC 2 CC6.1."
+      ],
+      "observe": {
+        "mechanisms": [
+          "CI Gate + Runtime Enforcement",
+          "Scheduled Check",
+          "Runtime Metric + Alert"
+        ],
+        "text": "**CI Gate + Runtime Enforcement** — an admission-controller policy (OPA/Gatekeeper, Kyverno, Pod Security Standards) rejects any deploy attempt that would run as root, so the control holds even if a future Dockerfile edit slips past review. **Scheduled Check** — for a non-containerized deployment with no admission controller available, a periodic host-level audit (a config-management tool's compliance scan, or a scheduled script querying the running process's UID) confirms the process is still running as its intended unprivileged user, flagging drift if a deploy or manual intervention ever reverts it to root. **Runtime Metric + Alert** — the OS account each running process actually runs as, reported continuously by a runtime-monitoring agent or process exporter, is alerted on whenever it's `root` (alert on `root` rather than on a mismatch with the expected name, since an account with no passwd entry reports no name) — the same signal whether the process is containerized or not, and independent of whichever mechanism above is otherwise in play."
+      }
+    },
+    {
+      "id": "security-posture.cors-locked-to-explicit-origins",
+      "description": "CORS decides which other websites' JavaScript may read this API's responses from inside a user's browser — and when credentials (cookies, `Authorization` headers) are allowed, a misconfiguration means any website a logged-in user happens to visit can make authenticated requests with that user's own…",
+      "regulatory_frameworks": [],
+      "compliance": [],
+      "observe": {
+        "mechanisms": [
+          "Scheduled Check"
+        ],
+        "text": "**Scheduled Check** — synthetic job periodically sends the disallowed, `null`, and lookalike origins above and asserts none is reflected. If the synthetic check ever fails, instrumenting the app's own HTTP tracing (`@opentelemetry/instrumentation-http`'s `responseHook`) to capture the actual `Access-Control-Allow-Origin` value the app itself set, as a span attribute, quickly distinguishes an application-level bug from a proxy/gateway/CDN silently rewriting the header downstream — a diagnostic aid for that failure, not a substitute for the external check, since it can't see what a client actually receives after any intermediary in front of the app."
+      }
+    },
+    {
+      "id": "security-posture.security-critical-flags-fail-closed",
+      "description": "Any boolean environment flag that gates authentication, authorization, connection pooling, or another safety-critical behavior treats every value except one explicit, exact match as the *safe* state (checks enforced, pooling on, feature active) — never the reverse. Use strict equality against a kno…",
+      "regulatory_frameworks": [],
+      "compliance": [],
+      "observe": {
+        "mechanisms": [
+          "CI Gate"
+        ],
+        "text": "**CI Gate** — a lint/Semgrep rule flags any new safety-critical `process.env.X === 'true'` conditional whose fallback branch is more permissive than its matched branch, and a startup-time assertion fails the process if a registered safety-critical flag holds a value outside its known-good set."
+      }
+    },
+    {
+      "id": "security-posture.output-encoding-for-server-rendered-views",
+      "description": "Any server-side template engine (EJS, Pug, Handlebars, etc.) renders dynamic values through its escaping/auto-encoding output syntax by default; any use of an engine’s raw/unescaped output construct is a deliberate, reviewed exception with a comment explaining why the value is already safe — not th…",
+      "regulatory_frameworks": [
+        "PCI-DSS"
+      ],
+      "compliance": [
+        "OWASP Top 10 (A05:2025 Injection, including XSS)",
+        "PCI-DSS 6.5.7"
+      ],
+      "observe": {
+        "mechanisms": [
+          "CI Gate",
+          "Scheduled Check"
+        ],
+        "text": "**CI Gate** — a lint rule (or a simple grep-based CI check) flags any new use of an unescaped-output template construct for manual review before merge. **Scheduled Check** — a DAST-style scan runs an automated XSS payload against every server-rendered page on a schedule and confirms no payload survives round-trip into rendered HTML."
+      }
+    },
+    {
+      "id": "security-posture.inbound-webhook-signature-verification",
+      "description": "Any endpoint that receives a webhook from an external system (a payment provider, a messaging platform, a partner integration) verifies that system’s signed request (e.g. a signature header computed from a shared webhook signing secret) before trusting anything in the payload — never processes a we…",
+      "regulatory_frameworks": [
+        "PCI-DSS"
+      ],
+      "compliance": [
+        "PCI-DSS 6.5.1"
+      ],
+      "observe": {
+        "mechanisms": [
+          "Runtime Metric + Alert"
+        ],
+        "text": "**Runtime Metric + Alert** — track signature-verification failure rate on every webhook endpoint; a sustained non-zero rate is either a misconfigured signing secret (rotated on one side but not the other) or active probing, both worth alerting on."
+      }
+    },
+    {
+      "id": "security-posture.server-side-financial-amount-computation",
+      "description": "A checkout, order, or payment-creation flow computes the actual amount to charge from server-side, trusted data (a config store, a database price list) at the moment the transaction is created — never accepts a price, discount, or total submitted by the client as authoritative, even if the client-s…",
+      "regulatory_frameworks": [
+        "PCI-DSS"
+      ],
+      "compliance": [
+        "PCI-DSS 6.5.8",
+        "OWASP Top 10 (A06:2025 Insecure Design)"
+      ],
+      "observe": {
+        "mechanisms": [
+          "Runtime Metric + Alert",
+          "Scheduled Check"
+        ],
+        "text": "**Runtime Metric + Alert** — log and alert on any transaction request where a client-submitted amount (if one is even accepted as a display hint) disagrees with the server-computed amount, since a sustained pattern of disagreement suggests either active probing or a client-side bug quoting the wrong price. **Scheduled Check** — a fuzz-style test submits manipulated amounts against a staging checkout flow on a schedule and confirms the charged amount always matches the trusted server-side computation, not just that production hasn't shown a mismatch yet."
+      }
+    },
+    {
+      "id": "security-posture.dynamic-code-execution-restricted",
+      "description": "`eval()`, `new Function(...)` (and the constructors reachable from async and generator functions), and `vm.runInContext()`/`vm.Script` all compile and execute a string as code at runtime — if any of that string is influenced, even indirectly, by external input (a request body, a config value pulled…",
+      "regulatory_frameworks": [],
+      "compliance": [
+        "OWASP Top 10 (A05:2025 Injection)"
+      ],
+      "observe": {
+        "mechanisms": [
+          "CI Gate + Runtime Enforcement"
+        ],
+        "text": "**CI Gate** — a lint rule (`no-eval`, `no-new-func`, `no-implied-eval` from ESLint's core rules) flags any new use of these primitives in first-party code; a dependency-analysis tool performing static analysis across the full dependency tree separately flags `eval()`/dynamic-code-execution usage introduced by a dependency update, since the lint rule has no visibility into `node_modules` and CVE-based dependency scanning doesn't look for this pattern at all. **Runtime Enforcement** — where the service's dependency set allows it, `--disallow-code-generation-from-strings` in the start command or `NODE_OPTIONS` makes any string-to-code compilation throw at the V8 level, catching a newly introduced `eval()` in a dependency update even if both CI checks missed it; it doesn't cover `node:vm`."
+      }
+    },
+    {
+      "id": "security-posture.request-body-size-limits-enforced",
+      "description": "A body parser with no size limit (or a limit raised to accommodate one legitimate large-upload endpoint and then applied globally) lets any client send an arbitrarily large payload — since the full body typically has to be buffered/parsed before validation ever runs, this is a trivial, unauthentica…",
+      "regulatory_frameworks": [],
+      "compliance": [
+        "OWASP Top 10 (A06:2025 Insecure Design)"
+      ],
+      "observe": {
+        "mechanisms": [
+          "CI Gate",
+          "Scheduled Check",
+          "Runtime Metric + Alert"
+        ],
+        "text": "**CI Gate** — a check confirms every route that accepts a body has an explicit size limit configured (not the parser's global default or an intentionally-large blanket limit), failing if a new route is added without one. **Scheduled Check** — a synthetic large-payload request against production, on a schedule, confirms the configured limit is actually enforced live, not just present in source. **Runtime Metric + Alert** — track the actual request body size distribution per endpoint (not just pass/fail against the limit), especially for upload-heavy endpoints where legitimate size varies widely; alert on a sustained shift toward the configured ceiling — either a real usage-pattern change that means the limit needs revisiting, or a sign of active probing — and on a spike in 413 rejection rate that a slow synthetic-check cadence could miss between runs."
+      }
+    },
+    {
+      "id": "security-posture.deserialization-of-untrusted-data-restricted",
+      "description": "A general-purpose deserializer (an unrestricted YAML loader, a library that reconstructs class instances or function references from a serialized blob) applied to attacker-influenced input is a distinct risk from `eval`-style code execution, and easy to overlook precisely because it doesn't look li…",
+      "regulatory_frameworks": [],
+      "compliance": [
+        "OWASP Top 10 (A08:2025 Software or Data Integrity Failures)"
+      ],
+      "observe": {
+        "mechanisms": [
+          "CI Gate"
+        ],
+        "text": "**CI Gate** — a lint rule or dependency-usage check flags any call to a deserialization library’s unrestricted/unsafe API (e.g. js-yaml given a schema that includes the `js-yaml-js-types` types — since js-yaml 4, plain `load()` is already safe and `safeLoad()` no longer exists — or a function-reviving serializer such as `node-serialize`) on any code path reachable from external input."
+      }
+    },
+    {
+      "id": "security-posture.multi-tenant-data-isolation-verified",
+      "description": "Shared-schema (a `tenant_id` column filtering every query), schema-per-tenant, and database-per-tenant each trade isolation strength against operational cost and complexity differently, and the choice should be explicit rather than defaulted into. Whichever model is chosen, the failure mode that ma…",
+      "regulatory_frameworks": [],
+      "compliance": [
+        "SOC 2 CC6.1",
+        "ISO 27001 A.8.3 (information access restriction)"
+      ],
+      "observe": {
+        "mechanisms": [
+          "CI Gate",
+          "Scheduled Check",
+          "Runtime Enforcement"
+        ],
+        "text": "**CI Gate** — an automated cross-tenant-isolation test suite runs on every PR that touches data-access code, attempting the specific failure mode (tenant A's session reading tenant B's data, and a request to each ingress that names another tenant through a client-controlled value) and failing the build if it ever succeeds. **Scheduled Check** — a periodic query confirms the ADR log still has a findable, named entry for the multi-tenancy isolation-model decision, not just that ADRs exist as a general practice. **Runtime Enforcement** — where Postgres Row-Level Security (or an equivalent database-native mechanism) is the chosen isolation layer, tenant scoping is enforced by the database itself for every query, including one that bypasses the application's own data-access layer entirely — a control that holds even if a future code change reintroduces the exact bug the CI test suite above exists to catch."
+      }
+    },
+    {
+      "id": "security-posture.sql-nosql-injection-prevention",
+      "description": "Concatenating untrusted input directly into a query string lets an attacker's input change the query's actual structure, not just its data — the classic `' OR '1'='1` pattern turns a WHERE clause into one that matches every row, and the same class of risk applies just as much to NoSQL query builder…",
+      "regulatory_frameworks": [
+        "PCI-DSS"
+      ],
+      "compliance": [
+        "PCI-DSS 6.2.4 (injection flaws)."
+      ],
+      "observe": {
+        "mechanisms": [
+          "CI Gate",
+          "Scheduled Check"
+        ],
+        "text": "**CI Gate** on every PR flags a newly-introduced string-built query before it merges. **Scheduled Check** — a full-repo rescan on a cadence, since static-analysis rule-set updates surface patterns in code that was clean when it was originally written and reviewed."
+      }
+    },
+    {
+      "id": "security-posture.file-paths-and-module-specifiers-from-input-confined",
+      "description": "`path.join(base, input)` doesn't confine anything: with `input` set to `../../etc/passwd`, or an absolute path, it resolves wherever the input points, so a download, template, or upload route built this way reads or overwrites any file the process can reach, including its own config, credentials, a…",
+      "regulatory_frameworks": [],
+      "compliance": [],
+      "observe": {
+        "mechanisms": [
+          "CI Gate"
+        ],
+        "text": "**CI Gate** — a static-analysis rule (`eslint-plugin-security`'s `detect-non-literal-fs-filename` and `detect-non-literal-require`, or equivalent Semgrep rules) flags new `fs` calls and `require()`/`import()` calls with non-literal arguments, failing the build unless a reviewed suppression comment names the confinement check. A traversal test sending the payloads above to each file-serving route runs on every build. Together they catch a new file route, or a refactor that replaces `res.sendFile` with a hand-built `fs` call, after the one-time audit."
+      }
+    },
+    {
+      "id": "security-posture.host-header-treated-as-untrusted-input",
+      "description": "The `Host` header is whatever the client sent, and behind a proxy so is `X-Forwarded-Host`, unless the proxy overwrites it. Code that builds absolute URLs from either one hands the attacker the domain: request a password reset for a victim's account with `Host: attacker.example`, and the emailed re…",
+      "regulatory_frameworks": [],
+      "compliance": [],
+      "observe": {
+        "mechanisms": [
+          "CI Gate",
+          "Scheduled Check"
+        ],
+        "text": "**CI Gate** — a static-analysis rule (a Semgrep rule set, or a repo-owned AST scan) fails the build when a `Host` or `X-Forwarded-Host` read reaches URL construction outside the allowlisted helper, and an integration test sends the forged-host reset request and the malformed-`Host` request on every build. This catches a new email template or redirect that reaches for the request's host because it was convenient. **Scheduled Check** — a synthetic probe at least daily sends forged `Host` and `X-Forwarded-Host` values and a malformed `Host` to each production entry point, and asserts that redirects and links use the configured host and that the malformed request leaves the service up (the next request still succeeds) and gets a 4xx from any service that parses `Host`. This catches what only production shows: a proxy or load-balancer change that starts forwarding unknown hostnames or stops overwriting `X-Forwarded-Host`."
+      }
+    },
+    {
+      "id": "security-posture.prototype-pollution-prevention",
+      "description": "A prototype-pollution gadget — merging or assigning into a plain object keyed by attacker-controlled strings like `__proto__` or `constructor.prototype` — can silently add or override properties on every object in the process sharing that prototype, not just the one object being merged into, turnin…",
+      "regulatory_frameworks": [],
+      "compliance": [],
+      "observe": {
+        "mechanisms": [
+          "CI Gate",
+          "Scheduled Check",
+          "Runtime Metric + Alert"
+        ],
+        "text": "**CI Gate** on every PR, plus a **Scheduled Check** — a full-repo rescan on a cadence, since rule-set updates surface issues in code that was clean when it was written. **Runtime Metric + Alert** — a periodic runtime scan of critical global prototypes (`Object.prototype`, `Array.prototype`, `Function.prototype`) for unexpected own-properties catches a live pollution attempt that already made it past code review and static analysis, distinct from and complementary to the static checks above."
+      }
+    },
+    {
+      "id": "security-posture.unsafe-buffer-allocation-information-disclosure",
+      "description": "Allocating a buffer with `Buffer.allocUnsafe()` from a length derived from untrusted input skips zero-filling for performance — the returned memory can contain leftover data from a previous, unrelated allocation (another request's data, a fragment of something else the process handled earlier) unti…",
+      "regulatory_frameworks": [],
+      "compliance": [],
+      "observe": {
+        "mechanisms": [
+          "CI Gate"
+        ],
+        "text": "**CI Gate** — a lint rule or Semgrep pattern flags a new `Buffer.allocUnsafe()` call site on every PR, requiring an explicit, reviewed justification (a comment explaining why the buffer is provably fully overwritten before use) rather than a silent default choice."
+      }
+    },
+    {
+      "id": "security-posture.file-upload-validation-malware-scanning",
+      "description": "A client-supplied file extension or MIME type is just a label the client chose — trivially set to anything regardless of the file's actual content, so an uploaded \"image\" can really be an executable, a web shell, or a malicious script that a downstream system (or another user who downloads it) late…",
+      "regulatory_frameworks": [],
+      "compliance": [],
+      "observe": {
+        "mechanisms": [
+          "Runtime Metric + Alert"
+        ],
+        "text": "**Runtime Metric + Alert** — track AV-scan pass/fail/error/unscannable-file rate; alert if the scan-error rate rises (scanner unreachable, silently allowing uploads through unscanned) or if scan volume drops to zero while uploads continue. A sustained rise in the unscannable-file rate is also worth surfacing on its own — it's not itself a failure, but it means an increasing share of uploads are relying on whatever policy governs the unscannable case, worth knowing about even when that policy is working exactly as designed."
+      }
+    },
+    {
+      "id": "security-posture.least-privilege-runtime-restrictions",
+      "description": "The process cannot spawn shells, load arbitrary native addons, or reach the filesystem/network beyond what it needs, especially when executing third-party or user-supplied logic. If relying on Node's own built-in permission model (`--permission`, `--allow-fs-read`, etc. — stable, not experimental,…",
+      "regulatory_frameworks": [],
+      "compliance": [],
+      "observe": {
+        "mechanisms": [
+          "Runtime Metric + Alert"
+        ],
+        "text": "**Runtime Metric + Alert** — in enforcing mode (the only mode on Node 24 and earlier) a denial throws `ERR_ACCESS_DENIED` at the call site; route those errors through the application's central error handling so each one is logged and counted, and alert on any occurrence, since denials should be rare in normal operation and any occurrence is a strong signal of either an attack attempt or a bug in what the process was legitimately trying to do. The permission model has no built-in centralized reporting of its own. On Node 25+, the `node:permission-model:*` diagnostics_channels (`fs`, `net`, `child`, `worker`, etc., each publishing a `{ permission, resource }` message) additionally report checks in `--permission-audit` mode, which is useful while tuning the allowlist but blocks nothing, so it isn't a production control on its own."
+      }
+    },
+    {
+      "id": "security-posture.tls-everywhere-internally-not-just-at-the-edge",
+      "description": "Encryption at the public-facing load balancer only protects traffic for the one hop between the internet and that edge — every service-to-service and database connection behind it, on the internal network, is exactly as readable and tamperable in plaintext as if TLS didn't exist anywhere, to anyone…",
+      "regulatory_frameworks": [
+        "PCI-DSS",
+        "HIPAA (US)"
+      ],
+      "compliance": [
+        "PCI-DSS 4.1",
+        "HIPAA §164.312(e)(1)."
+      ],
+      "observe": {
+        "mechanisms": [
+          "Runtime Metric + Alert",
+          "CI Gate"
+        ],
+        "text": "**Runtime Metric + Alert** — certificate-expiry monitoring on every internal cert with alerting well ahead of expiry (a classic silent-outage cause). **CI Gate** — a check on every PR fails on any new certificate-verification opt-out (`rejectUnauthorized: false`, `NODE_TLS_REJECT_UNAUTHORIZED`, `tlsAllowInvalidCertificates`, `sslmode` weaker than `verify-full`) in code or deployment config outside an explicit, reviewed allowlist — the regression that turns encrypted-and-verified into merely encrypted without anyone noticing."
+      }
+    },
+    {
+      "id": "security-posture.orphaned-handles-audited-for-unexplained-resources",
+      "description": "A socket, file watcher, or timer that's still open long after whatever created it should have released it is usually just a resource leak — but it's also exactly the shape of a covert channel: an unexplained outbound connection with no application code visibly responsible for it is worth treating a…",
+      "regulatory_frameworks": [],
+      "compliance": [],
+      "observe": {
+        "mechanisms": [
+          "Scheduled Check"
+        ],
+        "text": "**Scheduled Check** — a periodic handle audit across a sample of production instances, diffed against the expected/documented set of long-lived handles (known pools, intentional long-polls, background jobs), alerting on any unexplained addition."
+      }
+    },
+    {
+      "id": "security-posture.mutual-tls-for-internal-service-identity",
+      "description": "One-way internal TLS (`security-posture.tls-everywhere-internally-not-just-at-the-edge`) encrypts traffic between services but only proves the server's identity to the client — it does nothing to stop another workload on the same network from calling a service and being treated as legitimate, since…",
+      "regulatory_frameworks": [],
+      "compliance": [],
+      "observe": {
+        "mechanisms": [
+          "Scheduled Check"
+        ],
+        "text": "**Scheduled Check** — where mTLS is in use, a periodic check confirms certificate rotation is actually happening automatically and a call presenting no certificate or an expired one is genuinely rejected, not silently allowed through a misconfigured mesh policy."
+      }
+    },
+    {
+      "id": "security-posture.dependency-confusion-prevention",
+      "description": "Dependency confusion is a real, specific attack: an attacker publishes a package to the public npm registry using the exact same name as one of your internal, private packages, and if nothing tells the package manager to prefer the private registry for that name, it can resolve to the attacker's pu…",
+      "regulatory_frameworks": [],
+      "compliance": [],
+      "observe": {
+        "mechanisms": [
+          "CI Gate"
+        ],
+        "text": "**CI Gate** — install step fails closed (not falls back to the public registry) if the private registry is unreachable for a scoped package, and a manifest check fails the build if a dependency on a workspace package drops the `workspace:` protocol for a plain version range."
+      }
+    },
+    {
+      "id": "security-posture.runtime-application-self-protection-rasp-or-waf",
+      "description": "Every other item on this checklist assumes the application-level defenses (input validation, output encoding, parameterized queries) are implemented correctly everywhere, every time — a WAF or RASP is what still catches a known-bad request pattern (a SQLi or XSS payload) even when one of those defe…",
+      "regulatory_frameworks": [],
+      "compliance": [],
+      "observe": {
+        "mechanisms": [
+          "Runtime Metric + Alert"
+        ],
+        "text": "**Runtime Metric + Alert** — WAF block-rate metric, alerting on a sudden drop to zero (WAF silently disabled or bypassed via a misconfigured route)."
+      }
+    },
+    {
+      "id": "incident-response-disaster-recovery.on-call-rotation-and-escalation-path-defined",
+      "description": "Without a documented, agreed escalation path, \"who do I call\" during an actual incident becomes a frantic guess-and-ping-everyone exercise at exactly the moment speed matters most — and a critical alert with no clear owner can sit unacknowledged for precious minutes while everyone involved assumes…",
+      "regulatory_frameworks": [],
+      "compliance": [],
+      "observe": {
+        "mechanisms": [
+          "Scheduled Check"
+        ],
+        "text": "**Scheduled Check** — a dead-man's-switch page fired on a schedule to confirm the rotation is actually staffed and acking, not just configured."
+      }
+    },
+    {
+      "id": "incident-response-disaster-recovery.regulatory-breach-notification-runbook-with-legal-timelines",
+      "description": "Determining *whether* an incident is a reportable breach, and *how fast* it must be reported, is a legal question with real regulatory and contractual deadlines (GDPR's 72-hour requirement to a supervisory authority, varying state breach-notification laws, contractual SLAs to enterprise customers)…",
+      "regulatory_frameworks": [
+        "GDPR (EU)"
+      ],
+      "compliance": [
+        "GDPR Art. 33 (72-hour breach notification)",
+        "SOC 2 CC7.4 (incident communication)"
+      ],
+      "observe": {
+        "mechanisms": [
+          "Scheduled Check"
+        ],
+        "text": "**Scheduled Check** — a periodic tabletop exercise walks through a simulated reportable incident end-to-end (detection → reportability decision → notification drafted within the applicable deadline), timed against the actual regulatory clock, not just discussed abstractly."
+      }
+    },
+    {
+      "id": "incident-response-disaster-recovery.actively-exploited-vulnerability-reported-within-24-hours",
+      "description": "Since 11 September 2026, the EU Cyber Resilience Act (Regulation (EU) 2024/2847, Article 14) has required a manufacturer to notify any actively exploited vulnerability in its product, and any severe incident affecting the product's security, to the coordinating CSIRT and ENISA at the same time, thr…",
+      "regulatory_frameworks": [
+        "Cyber Resilience Act (EU)"
+      ],
+      "compliance": [
+        "EU Cyber Resilience Act Art. 14 (reporting of actively exploited vulnerabilities and severe incidents; informing users)"
+      ],
+      "observe": {
+        "mechanisms": [
+          "Scheduled Check"
+        ],
+        "text": "**Scheduled Check** — a daily job matches the known-exploited catalogs against the SBOM of every product version still in its support period and pages the reporting owner on any match, recording the awareness time the 24-hour clock runs from. This catches a vulnerability that becomes exploited after a version shipped, when every scan at release time passed. A quarterly drill takes a replayed match through to a drafted early warning (stopping short of submission), timed against the 24-hour window, which catches an owner who has left, lapsed platform access, and templates that no longer match the products shipping."
+      }
+    },
+    {
+      "id": "incident-response-disaster-recovery.evidence-preservation-before-remediation",
+      "description": "The natural first instinct during an incident — restart the pod, roll back the deploy, wipe and redeploy — is exactly the action that destroys the evidence (running process memory, active network connections, in-memory attacker artifacts) needed to understand what actually happened, whether the com…",
+      "regulatory_frameworks": [],
+      "compliance": [],
+      "observe": {
+        "mechanisms": [
+          "Scheduled Check"
+        ],
+        "text": "**Scheduled Check** — a periodic tabletop or live drill exercises the isolate-and-preserve step specifically, timed, separate from a general incident-response drill that might skip straight to remediation."
+      }
+    },
+    {
+      "id": "incident-response-disaster-recovery.incident-response-runbook-exists-per-common-failure-mode",
+      "description": "Database down, elevated 5xx, memory leak, dependency CVE disclosed, credential leak — each has a documented first-response procedure. Test at least one runbook per service by having someone who doesn't own that service (not the person who wrote it) follow it cold — a runbook that only works because…",
+      "regulatory_frameworks": [],
+      "compliance": [],
+      "observe": {
+        "mechanisms": [
+          "Scheduled Check"
+        ],
+        "text": "**Scheduled Check** — track each runbook's last-reviewed date; scheduled reminder when stale."
+      }
+    },
+    {
+      "id": "incident-response-disaster-recovery.post-incident-reviews-blameless-with-tracked-actions",
+      "description": "A retro that isn't genuinely blameless discourages honest reporting of what actually happened — people protect themselves instead of surfacing the real root cause, and the same failure recurs because nobody said the true thing out loud. A retro that is blameless but produces no tracked follow-ups i…",
+      "regulatory_frameworks": [],
+      "compliance": [
+        "SOC 2 CC7.3–CC7.4."
+      ],
+      "observe": {
+        "mechanisms": [
+          "Scheduled Check"
+        ],
+        "text": "**Scheduled Check** — track open-action-item count and age from retros; alert when items go stale past a threshold."
+      }
+    },
+    {
+      "id": "incident-response-disaster-recovery.customer-facing-status-page-and-communication-plan",
+      "description": "There's a place customers/users can check during an incident, and a tested process for who posts updates and how fast — figuring this out for the first time during a live SEV1 is its own incident.",
+      "regulatory_frameworks": [],
+      "compliance": [],
+      "observe": {
+        "mechanisms": [
+          "Scheduled Check"
+        ],
+        "text": "**Scheduled Check** — periodic drill posting a test update, timed against the target response SLA."
+      }
+    },
+    {
+      "id": "incident-response-disaster-recovery.on-call-sustainability-bounded-and-monitored",
+      "description": "An on-call rotation that pages one person dozens of times a night, week after week, is a reliability risk in its own right — a fatigued responder makes worse decisions during a real incident, and unsustainable on-call load is one of the more reliable predictors of an engineer leaving. Track pages-p…",
+      "regulatory_frameworks": [],
+      "compliance": [],
+      "observe": {
+        "mechanisms": [
+          "Scheduled Check"
+        ],
+        "text": "**Scheduled Check** — a recurring review of on-call load metrics per rotation, escalated when a threshold is crossed rather than only discussed informally after someone complains."
+      }
+    },
+    {
+      "id": "incident-response-disaster-recovery.security-incident-command-structure-defined",
+      "description": "A security incident has decision points a routine outage doesn't: whether to involve law enforcement, whether outside counsel needs to be engaged before certain internal communications become discoverable, who has the authority to isolate a production system (potentially causing an outage in the pr…",
+      "regulatory_frameworks": [],
+      "compliance": [],
+      "observe": {
+        "mechanisms": [
+          "Scheduled Check"
+        ],
+        "text": "**Scheduled Check** — a periodic tabletop exercise specifically simulates a security incident (not a generic outage) to exercise these roles and the decision points unique to a security event."
+      }
+    },
+    {
+      "id": "incident-response-disaster-recovery.out-of-band-incident-communication-channel",
+      "description": "If the primary chat/ticketing/video system runs on the same cloud provider, identity provider, or network as the system under investigation, an outage or compromise affecting that infrastructure can simultaneously take down the tools the team needs to coordinate the response — and in a security inc…",
+      "regulatory_frameworks": [],
+      "compliance": [],
+      "observe": {
+        "mechanisms": [
+          "Scheduled Check"
+        ],
+        "text": "**Scheduled Check** — a periodic drill actually uses the out-of-band channel (not just references it) to confirm it still works and the team remembers how to reach it."
+      }
+    },
+    {
+      "id": "incident-response-disaster-recovery.synchronized-clocks-for-forensic-timeline-reconstruction",
+      "description": "Every host keeps its own clock, and it drifts unless time synchronization corrects it. Reconstructing an accurate timeline across multiple systems — which is exactly what both an outage postmortem and a security investigation need to do — depends on every system's clock actually agreeing with every…",
+      "regulatory_frameworks": [],
+      "compliance": [],
+      "observe": {
+        "mechanisms": [
+          "Runtime Metric + Alert"
+        ],
+        "text": "**Runtime Metric + Alert** — export each host's clock offset and sync status as metrics (node_exporter's `node_timex_offset_seconds` and `node_timex_sync_status`, or the platform's time-sync metrics) and alert when any host's offset exceeds 100 ms, or it reports itself unsynchronized, for 5 minutes. This catches what the one-time check can't: a time-sync daemon that stopped or lost its servers, a new host image without time sync, or a virtual machine restored from a snapshot with an old clock."
+      }
+    },
+    {
+      "id": "incident-response-disaster-recovery.forensic-telemetry-retained-for-realistic-dwell-time",
+      "description": "Real breaches are frequently discovered weeks or months after the initial compromise — an operational log-retention window sized for debugging yesterday's incident (days to a few weeks) is often far shorter than the time between an actual compromise and its discovery, which means the exact telemetr…",
+      "regulatory_frameworks": [],
+      "compliance": [],
+      "observe": {
+        "mechanisms": [
+          "Scheduled Check"
+        ],
+        "text": "**Scheduled Check** — a periodic review re-evaluates the retention window against current industry dwell-time data and any organization-specific incident history, adjusting it rather than leaving it fixed indefinitely."
+      }
+    },
+    {
+      "id": "incident-response-disaster-recovery.blast-radius-limiting",
+      "description": "Feature flags or circuit breakers can disable a specific misbehaving feature without requiring a full application rollback — narrowing the fix from \"revert everything\" to \"turn off the one thing that's broken.\"",
+      "regulatory_frameworks": [],
+      "compliance": [],
+      "observe": {
+        "mechanisms": [
+          "Scheduled Check",
+          "Runtime Metric + Alert"
+        ],
+        "text": "**Scheduled Check** — same flag-drill mechanism as the Architecture §1 kill-switch item, confirming the mechanism stays exercised. **Runtime Metric + Alert** — same flag-state-gauge and flag-change-logging requirement as §1's kill-switch item, so a blast-radius-limiting flip during an actual incident shows up on the same timeline as whatever it was mitigating, not only in the flag provider's own dashboard."
+      }
+    },
+    {
+      "id": "incident-response-disaster-recovery.disaster-recovery-objectives-rto-rpo-are-defined-and-tested",
+      "description": "Without agreed targets set in advance, \"how long can we be down\" and \"how much data can we afford to lose\" get decided in the middle of an actual disaster, by whoever happens to be on the call at that moment — instead of being a deliberate business decision made ahead of time by the people who'd ac…",
+      "regulatory_frameworks": [],
+      "compliance": [],
+      "observe": {
+        "mechanisms": [
+          "Scheduled Check"
+        ],
+        "text": "**Scheduled Check** — failover drill scheduled and tracked like the backup-restore drill; the drill's own measured time-to-restore and data-loss figures are compared against the documented RTO/RPO targets on every run, flagging a miss rather than only recording that a drill happened."
+      }
+    }
+  ],
+  "excluded": [
+    {
+      "id": "security-posture.child-processes-spawned-without-a-shell",
+      "question": "applies_if:security-posture.child-processes-spawned-without-a-shell",
+      "answer": "no"
+    },
+    {
+      "id": "security-posture.sourcemaps-never-served-publicly",
+      "question": "applies_if:security-posture.sourcemaps-never-served-publicly",
+      "answer": "no"
+    }
+  ]
+}

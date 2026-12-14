@@ -1,0 +1,176 @@
+{
+  "checklist_version": "0.1.0-dev.1",
+  "questions": [
+    {
+      "id": "applies_if:architecture-codebase.cross-cutting-edge-concerns-centralized",
+      "kind": "condition",
+      "text": "Does this hold: the estate has more than one publicly-reachable service?",
+      "items": [
+        "architecture-codebase.cross-cutting-edge-concerns-centralized"
+      ],
+      "ask": true
+    },
+    {
+      "id": "applies_if:architecture-codebase.bff-pattern-avoids-duplicated-business-logic",
+      "kind": "condition",
+      "text": "Does this hold: the architecture includes a Backend-for-Frontend layer?",
+      "items": [
+        "architecture-codebase.bff-pattern-avoids-duplicated-business-logic"
+      ],
+      "ask": true
+    },
+    {
+      "id": "applies_if:secrets-management.secret-cache-ttl-and-rotation-retry",
+      "kind": "condition",
+      "text": "Does this hold: the service consumes credentials that are rotated automatically?",
+      "items": [
+        "secrets-management.secret-cache-ttl-and-rotation-retry"
+      ],
+      "ask": false
+    },
+    {
+      "id": "applies_if:secrets-management.secrets-fetched-via-iam-scoped-runtime-access",
+      "kind": "condition",
+      "text": "Does this hold: the service uses a secrets manager?",
+      "items": [
+        "secrets-management.secrets-fetched-via-iam-scoped-runtime-access"
+      ],
+      "ask": false
+    },
+    {
+      "id": "applies_if:secrets-management.cryptographic-key-management-program",
+      "kind": "condition",
+      "text": "Does this hold: the service uses cryptographic keys for encryption, key-wrapping, code signing, or token signing?",
+      "items": [
+        "secrets-management.cryptographic-key-management-program"
+      ],
+      "ask": false
+    },
+    {
+      "id": "applies_if:security-posture.http-header-hardening",
+      "kind": "condition",
+      "text": "Does this hold: the service serves HTTP responses?",
+      "items": [
+        "security-posture.http-header-hardening"
+      ],
+      "ask": false
+    },
+    {
+      "id": "applies_if:security-posture.server-side-request-forgery-ssrf-protection",
+      "kind": "condition",
+      "text": "Does this hold: the service fetches user-supplied or user-influenced URLs?",
+      "items": [
+        "security-posture.server-side-request-forgery-ssrf-protection"
+      ],
+      "ask": false
+    },
+    {
+      "id": "applies_if:security-posture.cors-locked-to-explicit-origins",
+      "kind": "condition",
+      "text": "Does this hold: the service serves HTTP responses to browsers?",
+      "items": [
+        "security-posture.cors-locked-to-explicit-origins"
+      ],
+      "ask": false
+    },
+    {
+      "id": "applies_if:security-posture.output-encoding-for-server-rendered-views",
+      "kind": "condition",
+      "text": "Does this hold: the service renders HTML with a server-side template engine?",
+      "items": [
+        "security-posture.output-encoding-for-server-rendered-views"
+      ],
+      "ask": false
+    },
+    {
+      "id": "applies_if:security-posture.inbound-webhook-signature-verification",
+      "kind": "condition",
+      "text": "Does this hold: the service receives webhooks from external systems?",
+      "items": [
+        "security-posture.inbound-webhook-signature-verification"
+      ],
+      "ask": false
+    },
+    {
+      "id": "applies_if:security-posture.server-side-financial-amount-computation",
+      "kind": "condition",
+      "text": "Does this hold: the service processes checkouts, orders, or payments?",
+      "items": [
+        "security-posture.server-side-financial-amount-computation"
+      ],
+      "ask": false
+    },
+    {
+      "id": "applies_if:security-posture.multi-tenant-data-isolation-verified",
+      "kind": "condition",
+      "text": "Does this hold: the service is multi-tenant?",
+      "items": [
+        "security-posture.multi-tenant-data-isolation-verified"
+      ],
+      "ask": true
+    },
+    {
+      "id": "applies_if:security-posture.sql-nosql-injection-prevention",
+      "kind": "condition",
+      "text": "Does this hold: the service queries a SQL or NoSQL database?",
+      "items": [
+        "security-posture.sql-nosql-injection-prevention"
+      ],
+      "ask": false
+    },
+    {
+      "id": "applies_if:security-posture.child-processes-spawned-without-a-shell",
+      "kind": "condition",
+      "text": "Does this hold: the service starts child processes?",
+      "items": [
+        "security-posture.child-processes-spawned-without-a-shell"
+      ],
+      "ask": false
+    },
+    {
+      "id": "applies_if:security-posture.file-upload-validation-malware-scanning",
+      "kind": "condition",
+      "text": "Does this hold: the service accepts file uploads?",
+      "items": [
+        "security-posture.file-upload-validation-malware-scanning"
+      ],
+      "ask": false
+    },
+    {
+      "id": "applies_if:security-posture.sourcemaps-never-served-publicly",
+      "kind": "condition",
+      "text": "Does this hold: the service serves bundled JavaScript to browsers?",
+      "items": [
+        "security-posture.sourcemaps-never-served-publicly"
+      ],
+      "ask": false
+    },
+    {
+      "id": "applies_if:security-posture.mutual-tls-for-internal-service-identity",
+      "kind": "condition",
+      "text": "Does this hold: the service makes internal service-to-service calls, typically via a service mesh?",
+      "items": [
+        "security-posture.mutual-tls-for-internal-service-identity"
+      ],
+      "ask": false
+    },
+    {
+      "id": "applies_if:security-posture.dependency-confusion-prevention",
+      "kind": "condition",
+      "text": "Does this hold: the service depends on internal or private packages, published to a private registry or linked from a workspace?",
+      "items": [
+        "security-posture.dependency-confusion-prevention"
+      ],
+      "ask": false
+    },
+    {
+      "id": "applies_if:incident-response-disaster-recovery.actively-exploited-vulnerability-reported-within-24-hours",
+      "kind": "condition",
+      "text": "Does this hold: the organization makes a product with digital elements (such as a desktop, mobile, or CLI application, a commercially supplied library, or a device) available on the EU market, or this service is remote data processing that such a product needs to perform one of its functions?",
+      "items": [
+        "incident-response-disaster-recovery.actively-exploited-vulnerability-reported-within-24-hours"
+      ],
+      "ask": false
+    }
+  ]
+}

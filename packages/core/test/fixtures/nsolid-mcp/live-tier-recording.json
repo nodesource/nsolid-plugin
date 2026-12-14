@@ -1,0 +1,5872 @@
+{
+ "recorded_at": "2026-11-03",
+ "server": "N|Solid Console 7 MCP server, local dev stack, over stdio with a read-scope API token",
+ "tenant": "dev",
+ "app": "demo-loadbalancer",
+ "calls": [
+  {
+   "tool": "list_apps",
+   "input": {
+    "tenant": "dev"
+   },
+   "response": {
+    "apps": [
+     {
+      "app": "",
+      "agents": {
+       "total": 1,
+       "connected": 0,
+       "disconnected": 0,
+       "exited": 1
+      },
+      "appVersions": [],
+      "nsolidVersions": [
+       "node-v24.19.0-nsolid-v6.3.6"
+      ],
+      "nodeVersions": [],
+      "lastSeen": "2026-11-03T16:15:20.751Z"
+     },
+     {
+      "app": "demo-loadbalancer",
+      "agents": {
+       "total": 2,
+       "connected": 1,
+       "disconnected": 1,
+       "exited": 0
+      },
+      "appVersions": [
+       "1.0.0"
+      ],
+      "nsolidVersions": [
+       "6.3.6"
+      ],
+      "nodeVersions": [
+       "24.19.0"
+      ],
+      "lastSeen": "2026-11-03T16:46:08.994Z"
+     },
+     {
+      "app": "demo-uiserver",
+      "agents": {
+       "total": 2,
+       "connected": 1,
+       "disconnected": 0,
+       "exited": 1
+      },
+      "appVersions": [
+       "1.0.0"
+      ],
+      "nsolidVersions": [
+       "6.3.6"
+      ],
+      "nodeVersions": [
+       "24.19.0"
+      ],
+      "lastSeen": "2026-11-03T16:46:08.994Z"
+     },
+     {
+      "app": "demo-worker-blocking",
+      "agents": {
+       "total": 4,
+       "connected": 1,
+       "disconnected": 1,
+       "exited": 2
+      },
+      "appVersions": [
+       "1.0.0"
+      ],
+      "nsolidVersions": [
+       "6.3.6"
+      ],
+      "nodeVersions": [
+       "24.19.0"
+      ],
+      "lastSeen": "2026-11-03T16:46:08.994Z"
+     },
+     {
+      "app": "demo-worker-cluster",
+      "agents": {
+       "total": 11,
+       "connected": 5,
+       "disconnected": 0,
+       "exited": 6
+      },
+      "appVersions": [
+       "1.0.0"
+      ],
+      "nsolidVersions": [
+       "6.3.6"
+      ],
+      "nodeVersions": [
+       "24.19.0"
+      ],
+      "lastSeen": "2026-11-03T16:46:08.994Z"
+     },
+     {
+      "app": "demo-worker-leaky",
+      "agents": {
+       "total": 4,
+       "connected": 1,
+       "disconnected": 1,
+       "exited": 2
+      },
+      "appVersions": [
+       "1.0.0"
+      ],
+      "nsolidVersions": [
+       "6.3.6"
+      ],
+      "nodeVersions": [
+       "24.19.0"
+      ],
+      "lastSeen": "2026-11-03T16:46:08.994Z"
+     },
+     {
+      "app": "demo-worker-minified",
+      "agents": {
+       "total": 4,
+       "connected": 1,
+       "disconnected": 0,
+       "exited": 3
+      },
+      "appVersions": [
+       "1.0.0"
+      ],
+      "nsolidVersions": [
+       "6.3.6"
+      ],
+      "nodeVersions": [
+       "24.19.0"
+      ],
+      "lastSeen": "2026-11-03T16:46:08.994Z"
+     },
+     {
+      "app": "demo-worker-simple",
+      "agents": {
+       "total": 4,
+       "connected": 1,
+       "disconnected": 0,
+       "exited": 3
+      },
+      "appVersions": [
+       "1.0.0"
+      ],
+      "nsolidVersions": [
+       "6.3.6"
+      ],
+      "nodeVersions": [
+       "24.19.0"
+      ],
+      "lastSeen": "2026-11-03T16:46:08.994Z"
+     },
+     {
+      "app": "demo-worker-slow",
+      "agents": {
+       "total": 2,
+       "connected": 1,
+       "disconnected": 0,
+       "exited": 1
+      },
+      "appVersions": [
+       "1.0.0"
+      ],
+      "nsolidVersions": [
+       "6.3.6"
+      ],
+      "nodeVersions": [
+       "24.19.0"
+      ],
+      "lastSeen": "2026-11-03T16:46:08.994Z"
+     },
+     {
+      "app": "demo-worker-threads",
+      "agents": {
+       "total": 3,
+       "connected": 1,
+       "disconnected": 0,
+       "exited": 2
+      },
+      "appVersions": [
+       "1.0.0"
+      ],
+      "nsolidVersions": [
+       "6.3.6"
+      ],
+      "nodeVersions": [
+       "24.19.0"
+      ],
+      "lastSeen": "2026-11-03T16:46:08.994Z"
+     }
+    ]
+   }
+  },
+  {
+   "tool": "list_tenants",
+   "input": {},
+   "response": {
+    "kind": "token",
+    "id": "00000000-0000-4000-8000-000000000000",
+    "name": "audit",
+    "scopes": [
+     "read"
+    ],
+    "allTenants": false,
+    "adminMfaEnforced": false,
+    "tenants": [
+     {
+      "id": "dev",
+      "name": "Dev",
+      "scopes": [
+       "read"
+      ],
+      "permissions": [
+       "nsolid:assets",
+       "nsolid:generate-sbom",
+       "nsolid:process-detail-view",
+       "nsolid:show-applications",
+       "nsolid:view-events-historic",
+       "nsolid:view-security-vulnerabilities"
+      ],
+      "features": [
+       "continuous-profiling",
+       "source-viewer",
+       "activity"
+      ],
+      "viaSupport": false
+     }
+    ],
+    "operator": false
+   }
+  },
+  {
+   "tool": "find_agents",
+   "input": {
+    "tenant": "dev",
+    "app": "demo-loadbalancer"
+   },
+   "response": [
+    {
+     "agentId": "00891841f6945600581c93054c556800339ccad7",
+     "app": "demo-loadbalancer",
+     "appVersion": "1.0.0",
+     "hostname": "d5148c8c0781",
+     "status": "disconnected",
+     "nsolid": "6.3.6",
+     "node": "24.19.0",
+     "tags": [
+      "demo"
+     ],
+     "lastSeen": "2026-10-19T20:27:04.220Z"
+    },
+    {
+     "agentId": "0806ea43da355c00990806582ca1b60062e19252",
+     "app": "demo-loadbalancer",
+     "appVersion": "1.0.0",
+     "hostname": "d5148c8c0781",
+     "status": "exited",
+     "nsolid": "6.3.6",
+     "node": "24.19.0",
+     "tags": [
+      "demo"
+     ],
+     "lastSeen": "2026-10-20T12:11:45.334Z"
+    },
+    {
+     "agentId": "0beec366b843630081504eacd2a6a800b1e23a3f",
+     "app": "demo-loadbalancer",
+     "appVersion": "1.0.0",
+     "hostname": "8588efba8bbb",
+     "status": "exited",
+     "nsolid": "6.3.6",
+     "node": "24.19.0",
+     "tags": [
+      "demo"
+     ],
+     "lastSeen": "2026-10-08T12:47:09.514Z"
+    },
+    {
+     "agentId": "16c1fb2f0aff050022796685db023a0012fe51e0",
+     "app": "demo-loadbalancer",
+     "appVersion": "1.0.0",
+     "hostname": "d5148c8c0781",
+     "status": "exited",
+     "nsolid": "6.3.6",
+     "node": "24.19.0",
+     "tags": [
+      "demo"
+     ],
+     "lastSeen": "2026-10-20T12:36:27.750Z"
+    },
+    {
+     "agentId": "1ff5a39c82882e00c7afdbda105c97000a15020b",
+     "app": "demo-loadbalancer",
+     "appVersion": "1.0.0",
+     "hostname": "d45db82e36ea",
+     "status": "exited",
+     "nsolid": "6.3.6",
+     "node": "24.19.0",
+     "tags": [
+      "demo"
+     ],
+     "lastSeen": "2026-10-08T12:21:15.999Z"
+    },
+    {
+     "agentId": "227576fe2cf931008f4e5f0fad07a1009477b6d4",
+     "app": "demo-loadbalancer",
+     "appVersion": "1.0.0",
+     "hostname": "a7c952de4415",
+     "status": "exited",
+     "nsolid": "6.3.6",
+     "node": "24.19.0",
+     "tags": [
+      "demo"
+     ],
+     "lastSeen": "2026-10-09T12:13:41.562Z"
+    },
+    {
+     "agentId": "3f69d142268c1f00bd1157624f8788002b4b6ff8",
+     "app": "demo-loadbalancer",
+     "appVersion": "1.0.0",
+     "hostname": "d5148c8c0781",
+     "status": "exited",
+     "nsolid": "6.3.6",
+     "node": "24.19.0",
+     "tags": [
+      "demo"
+     ],
+     "lastSeen": "2026-10-20T12:55:43.564Z"
+    },
+    {
+     "agentId": "468da1cf0a8c0b00dfdbdfb3cf387300ba43561e",
+     "app": "demo-loadbalancer",
+     "appVersion": "1.0.0",
+     "hostname": "d5148c8c0781",
+     "status": "disconnected",
+     "nsolid": "6.3.6",
+     "node": "24.19.0",
+     "tags": [
+      "demo"
+     ],
+     "lastSeen": "2026-11-03T16:15:06.551Z"
+    },
+    {
+     "agentId": "5ee261bf9e825f0031875534b085ce008509028d",
+     "app": "demo-loadbalancer",
+     "appVersion": "1.0.0",
+     "hostname": "a121b1f36aa8",
+     "status": "exited",
+     "nsolid": "6.3.6",
+     "node": "24.19.0",
+     "tags": [
+      "demo"
+     ],
+     "lastSeen": "2026-10-08T12:41:26.899Z"
+    },
+    {
+     "agentId": "71c9a93a238c32006f8dbcaf53936100633ab1cd",
+     "app": "demo-loadbalancer",
+     "appVersion": "1.0.0",
+     "hostname": "d5148c8c0781",
+     "status": "exited",
+     "nsolid": "6.3.6",
+     "node": "24.19.0",
+     "tags": [
+      "demo"
+     ],
+     "lastSeen": "2026-10-20T13:09:00.273Z"
+    },
+    {
+     "agentId": "7524805e47ed1900f870d495af648f00270c4a30",
+     "app": "demo-loadbalancer",
+     "appVersion": "1.0.0",
+     "hostname": "1685ec9afe62",
+     "status": "exited",
+     "nsolid": "6.3.6",
+     "node": "24.19.0",
+     "tags": [
+      "demo"
+     ],
+     "lastSeen": "2026-10-19T14:37:34.118Z"
+    },
+    {
+     "agentId": "7a38922aee0b350091851f56412ea500625fc26a",
+     "app": "demo-loadbalancer",
+     "appVersion": "1.0.0",
+     "hostname": "0c871f9abf3b",
+     "status": "exited",
+     "nsolid": "6.3.6",
+     "node": "24.19.0",
+     "tags": [
+      "demo"
+     ],
+     "lastSeen": "2026-10-08T12:04:44.139Z"
+    },
+    {
+     "agentId": "8103515ebf2f4100fae6e0b645a7a000ae8287e5",
+     "app": "demo-loadbalancer",
+     "appVersion": "1.0.0",
+     "hostname": "74731350cb9e",
+     "status": "exited",
+     "nsolid": "6.3.6",
+     "node": "24.19.0",
+     "tags": [
+      "demo"
+     ],
+     "lastSeen": "2026-10-08T12:35:54.927Z"
+    },
+    {
+     "agentId": "993f953a6f384d007c9a2f80d7fa6000a82261f3",
+     "app": "demo-loadbalancer",
+     "appVersion": "1.0.0",
+     "hostname": "a7c952de4415",
+     "status": "disconnected",
+     "nsolid": "6.3.6",
+     "node": "24.19.0",
+     "tags": [
+      "demo"
+     ],
+     "lastSeen": "2026-10-08T17:51:40.655Z"
+    },
+    {
+     "agentId": "9b2241fc55481200fdf90754f93d5c00af4ccd7a",
+     "app": "demo-loadbalancer",
+     "appVersion": "1.0.0",
+     "hostname": "d5148c8c0781",
+     "status": "exited",
+     "nsolid": "6.3.6",
+     "node": "24.19.0",
+     "tags": [
+      "demo"
+     ],
+     "lastSeen": "2026-10-20T12:33:24.937Z"
+    },
+    {
+     "agentId": "9d9f01f475261c005972c6feed986d00a37b6d53",
+     "app": "demo-loadbalancer",
+     "appVersion": "1.0.0",
+     "hostname": "d5148c8c0781",
+     "status": "exited",
+     "nsolid": "6.3.6",
+     "node": "24.19.0",
+     "tags": [
+      "demo"
+     ],
+     "lastSeen": "2026-10-20T13:01:48.860Z"
+    },
+    {
+     "agentId": "a66afe8bff4f7800ad0ab747d864b00009d23940",
+     "app": "demo-loadbalancer",
+     "appVersion": "1.0.0",
+     "hostname": "d5148c8c0781",
+     "status": "exited",
+     "nsolid": "6.3.6",
+     "node": "24.19.0",
+     "tags": [
+      "demo"
+     ],
+     "lastSeen": "2026-10-20T12:43:33.582Z"
+    },
+    {
+     "agentId": "b473c5c9f6e94b001342454b23e4af00d6e1f1a5",
+     "app": "demo-loadbalancer",
+     "appVersion": "1.0.0",
+     "hostname": "a7c952de4415",
+     "status": "exited",
+     "nsolid": "6.3.6",
+     "node": "24.19.0",
+     "tags": [
+      "demo"
+     ],
+     "lastSeen": "2026-10-09T12:25:48.972Z"
+    },
+    {
+     "agentId": "b742027a91924100a6fe61354696a600b23822ea",
+     "app": "demo-loadbalancer",
+     "appVersion": "1.0.0",
+     "hostname": "d5148c8c0781",
+     "status": "exited",
+     "nsolid": "6.3.6",
+     "node": "24.19.0",
+     "tags": [
+      "demo"
+     ],
+     "lastSeen": "2026-10-20T12:16:10.194Z"
+    },
+    {
+     "agentId": "bc75cda8266b1d00973fc4a1ef53770023a922c2",
+     "app": "demo-loadbalancer",
+     "appVersion": "1.0.0",
+     "hostname": "d5148c8c0781",
+     "status": "disconnected",
+     "nsolid": "6.3.6",
+     "node": "24.19.0",
+     "tags": [
+      "demo"
+     ],
+     "lastSeen": "2026-10-20T21:17:37.640Z"
+    },
+    {
+     "agentId": "e729fa2829fe6a001a4910545062d30074b5cd65",
+     "app": "demo-loadbalancer",
+     "appVersion": "1.0.0",
+     "hostname": "5832756854d9",
+     "status": "connected",
+     "nsolid": "6.3.6",
+     "node": "24.19.0",
+     "tags": [
+      "demo"
+     ],
+     "lastSeen": "2026-11-03T16:46:38.993Z"
+    },
+    {
+     "agentId": "f794bed853866c0099d41356a61ec200a37bdb62",
+     "app": "demo-loadbalancer",
+     "appVersion": "1.0.0",
+     "hostname": "5ad65256c370",
+     "status": "exited",
+     "nsolid": "6.3.6",
+     "node": "24.19.0",
+     "tags": [
+      "demo"
+     ],
+     "lastSeen": "2026-10-08T12:50:35.156Z"
+    }
+   ]
+  },
+  {
+   "tool": "find_agents",
+   "input": {
+    "tenant": "dev",
+    "where": "status == \"connected\" && user == \"root\"",
+    "limit": 50
+   },
+   "response": [
+    {
+     "agentId": "e729fa2829fe6a001a4910545062d30074b5cd65",
+     "app": "demo-loadbalancer",
+     "appVersion": "1.0.0",
+     "hostname": "5832756854d9",
+     "status": "connected",
+     "nsolid": "6.3.6",
+     "node": "24.19.0",
+     "tags": [
+      "demo"
+     ],
+     "lastSeen": "2026-11-03T16:46:38.993Z"
+    },
+    {
+     "agentId": "549a6afff5155100fe140ad52ed25600565db6ce",
+     "app": "demo-uiserver",
+     "appVersion": "1.0.0",
+     "hostname": "75d5ae7e904f",
+     "status": "connected",
+     "nsolid": "6.3.6",
+     "node": "24.19.0",
+     "tags": [
+      "demo"
+     ],
+     "lastSeen": "2026-11-03T16:46:38.993Z"
+    },
+    {
+     "agentId": "a55377c368615e00af32304f91888d001cbb92e3",
+     "app": "demo-worker-blocking",
+     "appVersion": "1.0.0",
+     "hostname": "641b3c2760fb",
+     "status": "connected",
+     "nsolid": "6.3.6",
+     "node": "24.19.0",
+     "tags": [
+      "blocking",
+      "demo"
+     ],
+     "lastSeen": "2026-11-03T16:46:38.993Z"
+    },
+    {
+     "agentId": "17d1fdfbf38857003f7866ed5445a300223ac8a1",
+     "app": "demo-worker-cluster",
+     "appVersion": "1.0.0",
+     "hostname": "579344d95a57",
+     "status": "connected",
+     "nsolid": "6.3.6",
+     "node": "24.19.0",
+     "tags": [
+      "cluster",
+      "demo"
+     ],
+     "lastSeen": "2026-11-03T16:46:38.993Z"
+    },
+    {
+     "agentId": "1e9a47c4e9176c006147b68df7cde40005853aab",
+     "app": "demo-worker-cluster",
+     "appVersion": "1.0.0",
+     "hostname": "579344d95a57",
+     "status": "connected",
+     "nsolid": "6.3.6",
+     "node": "24.19.0",
+     "tags": [
+      "cluster",
+      "demo"
+     ],
+     "lastSeen": "2026-11-03T16:46:38.993Z"
+    },
+    {
+     "agentId": "201916513b4a2000a24ba62361995e0078277d1f",
+     "app": "demo-worker-cluster",
+     "appVersion": "1.0.0",
+     "hostname": "579344d95a57",
+     "status": "connected",
+     "nsolid": "6.3.6",
+     "node": "24.19.0",
+     "tags": [
+      "cluster",
+      "demo"
+     ],
+     "lastSeen": "2026-11-03T16:46:38.993Z"
+    },
+    {
+     "agentId": "9a9056ec9aa1230072865a6d31775400fbaa475b",
+     "app": "demo-worker-cluster",
+     "appVersion": "1.0.0",
+     "hostname": "579344d95a57",
+     "status": "connected",
+     "nsolid": "6.3.6",
+     "node": "24.19.0",
+     "tags": [
+      "cluster",
+      "demo"
+     ],
+     "lastSeen": "2026-11-03T16:46:38.993Z"
+    },
+    {
+     "agentId": "d13a02225ea34600be43e7fcbef4a50057f4a11b",
+     "app": "demo-worker-cluster",
+     "appVersion": "1.0.0",
+     "hostname": "579344d95a57",
+     "status": "connected",
+     "nsolid": "6.3.6",
+     "node": "24.19.0",
+     "tags": [
+      "cluster",
+      "demo"
+     ],
+     "lastSeen": "2026-11-03T16:46:38.993Z"
+    },
+    {
+     "agentId": "8ba9735bc1850f00f1598249cffc7400ef9e1de6",
+     "app": "demo-worker-leaky",
+     "appVersion": "1.0.0",
+     "hostname": "cb9c55265ae5",
+     "status": "connected",
+     "nsolid": "6.3.6",
+     "node": "24.19.0",
+     "tags": [
+      "build:v1",
+      "demo",
+      "leak"
+     ],
+     "lastSeen": "2026-11-03T16:46:38.993Z"
+    },
+    {
+     "agentId": "db2d34be225143008d9f6d7744d65e001e3c5115",
+     "app": "demo-worker-minified",
+     "appVersion": "1.0.0",
+     "hostname": "0dc86d653089",
+     "status": "connected",
+     "nsolid": "6.3.6",
+     "node": "24.19.0",
+     "tags": [
+      "build:v1",
+      "demo",
+      "ts"
+     ],
+     "lastSeen": "2026-11-03T16:46:38.993Z"
+    },
+    {
+     "agentId": "4a875a466a713900cd90212846673d0030ddd5e3",
+     "app": "demo-worker-simple",
+     "appVersion": "1.0.0",
+     "hostname": "512b6e94839b",
+     "status": "connected",
+     "nsolid": "6.3.6",
+     "node": "24.19.0",
+     "tags": [
+      "demo",
+      "simple"
+     ],
+     "lastSeen": "2026-11-03T16:46:38.993Z"
+    },
+    {
+     "agentId": "76fd3664030b4e0062e1936bc6508d008c286c63",
+     "app": "demo-worker-slow",
+     "appVersion": "1.0.0",
+     "hostname": "3bd12191729c",
+     "status": "connected",
+     "nsolid": "6.3.6",
+     "node": "24.19.0",
+     "tags": [
+      "build:v1",
+      "demo",
+      "slow"
+     ],
+     "lastSeen": "2026-11-03T16:46:38.993Z"
+    },
+    {
+     "agentId": "da36c7f7ae0a12004918f96798f47b00e9c2bdd8",
+     "app": "demo-worker-threads",
+     "appVersion": "1.0.0",
+     "hostname": "494d8aac476b",
+     "status": "connected",
+     "nsolid": "6.3.6",
+     "node": "24.19.0",
+     "tags": [
+      "demo",
+      "threads"
+     ],
+     "lastSeen": "2026-11-03T16:46:38.993Z"
+    }
+   ]
+  },
+  {
+   "tool": "list_alert_rules",
+   "input": {
+    "tenant": "dev"
+   },
+   "response": []
+  },
+  {
+   "tool": "list_alerts",
+   "input": {
+    "tenant": "dev"
+   },
+   "response": []
+  },
+  {
+   "tool": "list_alert_deliveries",
+   "input": {
+    "tenant": "dev",
+    "status": "dead"
+   },
+   "response": []
+  },
+  {
+   "tool": "list_runtimes",
+   "input": {
+    "tenant": "dev"
+   },
+   "response": {
+    "runtimes": [
+     {
+      "version": "24.19.0",
+      "platforms": [
+       "linux"
+      ],
+      "processes": 36,
+      "apps": [
+       "demo-loadbalancer",
+       "demo-uiserver",
+       "demo-worker-blocking",
+       "demo-worker-cluster",
+       "demo-worker-leaky",
+       "demo-worker-minified",
+       "demo-worker-simple",
+       "demo-worker-slow",
+       "demo-worker-threads"
+      ],
+      "line": "24.x maintenance, end of life 2028-04-30; latest 24.22.2",
+      "severity": "high",
+      "upgradeTo": "24.22.1",
+      "advisories": [
+       "NODE-CORE-196 (CVE-2026-105482) high: dns.resolve truncates names containing NUL char; fixed in 24.22.1",
+       "NODE-CORE-197 (CVE-2026-105483) high: TLS certificate hostname bypass when the IP is written fullwidth digits; fixed in 24.22.1",
+       "NODE-CORE-198 (CVE-2026-106069) high: TLS certificate hostname bypass when the host loosely resolves to an IP address; fixed in 24.22.1",
+       "NODE-CORE-204 (CVE-2026-111497) high: Node.js Brotli decoder out-of-bounds write permits remote code execution; fixed in 24.22.1",
+       "NODE-CORE-195 (CVE-2026-105481) medium: Keep-alive socket process a response that was written before the request was sent; fixed in 24.22.1",
+       "NODE-CORE-201 (CVE-2026-106072) medium: Improper certificate validation for non-canonical IPv4 hostnames allows DNS SANs to authenticate IP endpoints; fixed in 24.22.1",
+       "NODE-CORE-203 (CVE-2026-106074) medium: crypto.randomUUID() and randomInt() entropy caches are saved into user-land startup snapshots and SEAs, so every process repeats the same values; fixed in 24.22.1",
+       "NODE-CORE-202 (CVE-2026-106073) low: Permission Model bypass with fs.realpathSync; fixed in 24.22.1"
+      ]
+     }
+    ],
+    "checkedAt": "2026-11-03T16:15:31.565Z"
+   }
+  },
+  {
+   "tool": "list_vulnerabilities",
+   "input": {
+    "tenant": "dev",
+    "app": "demo-loadbalancer",
+    "limit": 200
+   },
+   "response": [
+    {
+     "advisory": "GHSA-jqcg-44mw-7w3h",
+     "aliases": [
+      "CVE-2026-90711"
+     ],
+     "app": "demo-loadbalancer",
+     "severity": "critical",
+     "kind": "vulnerability",
+     "evidence": "loaded",
+     "summary": "proxy-addr vulnerable to IP spoofing via IPv4-mapped IPv6 trust subnet",
+     "packages": [
+      "proxy-addr@2.0.7 (fixed in 2.0.8) via fastify@4.28.1"
+     ],
+     "agents": 1,
+     "openedAt": "2026-11-03T16:16:43.251Z"
+    },
+    {
+     "advisory": "GHSA-23c5-xmqv-rm74",
+     "aliases": [
+      "CVE-2026-27904"
+     ],
+     "app": "demo-loadbalancer",
+     "severity": "high",
+     "kind": "vulnerability",
+     "evidence": "loaded",
+     "summary": "minimatch ReDoS: nested *() extglobs generate catastrophically backtracking regular expressions",
+     "packages": [
+      "minimatch@3.1.2 (fixed in 3.1.4) via standard@17.1.2",
+      "minimatch@9.0.5 (fixed in 9.0.7) via @fastify/static@7.0.4"
+     ],
+     "agents": 1,
+     "openedAt": "2026-11-03T16:16:43.251Z"
+    },
+    {
+     "advisory": "GHSA-3jxr-9vmj-r5cp",
+     "aliases": [
+      "CVE-2026-13149"
+     ],
+     "app": "demo-loadbalancer",
+     "severity": "high",
+     "kind": "vulnerability",
+     "evidence": "loaded",
+     "summary": "brace-expansion: DoS via exponential-time expansion of consecutive non-expanding {} groups",
+     "packages": [
+      "brace-expansion@1.1.11 (fixed in 1.1.16) via standard@17.1.2",
+      "brace-expansion@2.0.1 (fixed in 2.1.2) via @fastify/static@7.0.4"
+     ],
+     "agents": 1,
+     "openedAt": "2026-11-03T16:16:43.251Z"
+    },
+    {
+     "advisory": "GHSA-3ppc-4f35-3m26",
+     "aliases": [
+      "CVE-2026-26996"
+     ],
+     "app": "demo-loadbalancer",
+     "severity": "high",
+     "kind": "vulnerability",
+     "evidence": "loaded",
+     "summary": "minimatch has a ReDoS via repeated wildcards with non-matching literal in pattern",
+     "packages": [
+      "minimatch@3.1.2 (fixed in 3.1.3) via standard@17.1.2",
+      "minimatch@9.0.5 (fixed in 9.0.6) via @fastify/static@7.0.4"
+     ],
+     "agents": 1,
+     "openedAt": "2026-11-03T16:16:43.251Z"
+    },
+    {
+     "advisory": "GHSA-4c8g-83qw-93j6",
+     "aliases": [
+      "CVE-2026-13676"
+     ],
+     "app": "demo-loadbalancer",
+     "severity": "high",
+     "kind": "vulnerability",
+     "evidence": "loaded",
+     "summary": "fast-uri vulnerable to host confusion via failed IDN canonicalization",
+     "packages": [
+      "fast-uri@2.4.0 (fixed in 2.4.2) via fastify@4.28.1",
+      "fast-uri@3.0.1 (fixed in 3.1.3) via fastify@4.28.1"
+     ],
+     "agents": 1,
+     "openedAt": "2026-11-03T16:16:43.251Z"
+    },
+    {
+     "advisory": "GHSA-5j98-mcp5-4vw2",
+     "aliases": [
+      "CVE-2025-64756"
+     ],
+     "app": "demo-loadbalancer",
+     "severity": "high",
+     "kind": "vulnerability",
+     "evidence": "loaded",
+     "summary": "glob CLI: Command injection via -c/--cmd executes matches with shell:true",
+     "packages": [
+      "glob@10.4.5 (fixed in 10.5.0) via @fastify/static@7.0.4"
+     ],
+     "agents": 1,
+     "openedAt": "2026-11-03T16:16:43.251Z"
+    },
+    {
+     "advisory": "GHSA-667r-xxjv-c9mm",
+     "aliases": [
+      "CVE-2026-84504"
+     ],
+     "app": "demo-loadbalancer",
+     "severity": "high",
+     "kind": "vulnerability",
+     "evidence": "loaded",
+     "summary": "fastify vulnerable to request body replacement via an async validation result collision",
+     "packages": [
+      "fastify@4.28.1 (fixed in 5.12.2), a direct dependency"
+     ],
+     "agents": 1,
+     "openedAt": "2026-11-03T16:16:43.251Z"
+    },
+    {
+     "advisory": "GHSA-6j4f-fj2g-mc7p",
+     "aliases": [
+      "CVE-2026-102276"
+     ],
+     "app": "demo-loadbalancer",
+     "severity": "high",
+     "kind": "vulnerability",
+     "evidence": "loaded",
+     "summary": "brace-expansion: DoS via uncontrolled recursion in parseCommaParts causing stack exhaustion",
+     "packages": [
+      "brace-expansion@1.1.11 (fixed in 1.1.19) via standard@17.1.2",
+      "brace-expansion@2.0.1 (fixed in 2.1.5) via @fastify/static@7.0.4"
+     ],
+     "agents": 1,
+     "openedAt": "2026-11-03T16:16:43.251Z"
+    },
+    {
+     "advisory": "GHSA-7p8r-x3mc-p8w7",
+     "aliases": [
+      "CVE-2026-18446"
+     ],
+     "app": "demo-loadbalancer",
+     "severity": "high",
+     "kind": "vulnerability",
+     "evidence": "loaded",
+     "summary": "fast-uri vulnerable to host confusion via backslash authority introducer",
+     "packages": [
+      "fast-uri@2.4.0 (fixed in 2.4.4) via fastify@4.28.1",
+      "fast-uri@3.0.1 (fixed in 3.1.5) via fastify@4.28.1"
+     ],
+     "agents": 1,
+     "openedAt": "2026-11-03T16:16:43.251Z"
+    },
+    {
+     "advisory": "GHSA-7r86-cg39-jmmj",
+     "aliases": [
+      "CVE-2026-27903"
+     ],
+     "app": "demo-loadbalancer",
+     "severity": "high",
+     "kind": "vulnerability",
+     "evidence": "loaded",
+     "summary": "minimatch has ReDoS: matchOne() combinatorial backtracking via multiple non-adjacent GLOBSTAR segments",
+     "packages": [
+      "minimatch@3.1.2 (fixed in 3.1.3) via standard@17.1.2",
+      "minimatch@9.0.5 (fixed in 9.0.7) via @fastify/static@7.0.4"
+     ],
+     "agents": 1,
+     "openedAt": "2026-11-03T16:16:43.251Z"
+    },
+    {
+     "advisory": "GHSA-83w8-p2f5-377r",
+     "aliases": [
+      "CVE-2026-15074"
+     ],
+     "app": "demo-loadbalancer",
+     "severity": "high",
+     "kind": "vulnerability",
+     "evidence": "loaded",
+     "summary": "@fastify/static vulnerable to route guard bypass via path traversal",
+     "packages": [
+      "@fastify/static@7.0.4 (fixed in 10.1.1), a direct dependency"
+     ],
+     "agents": 1,
+     "openedAt": "2026-11-03T16:16:43.251Z"
+    },
+    {
+     "advisory": "GHSA-96hv-2xvq-fx4p",
+     "aliases": [
+      "CVE-2026-48779"
+     ],
+     "app": "demo-loadbalancer",
+     "severity": "high",
+     "kind": "vulnerability",
+     "evidence": "loaded",
+     "summary": "ws: Memory exhaustion DoS from tiny fragments and data chunks",
+     "packages": [
+      "ws@8.18.0 (fixed in 8.21.0) via @fastify/websocket@10.0.1"
+     ],
+     "agents": 1,
+     "openedAt": "2026-11-03T16:16:43.251Z"
+    },
+    {
+     "advisory": "GHSA-9q9j-q6p8-xq58",
+     "aliases": [
+      "CVE-2026-84428"
+     ],
+     "app": "demo-loadbalancer",
+     "severity": "high",
+     "kind": "vulnerability",
+     "evidence": "loaded",
+     "summary": "fastify vulnerable to header validation bypass via incomplete schema case normalization",
+     "packages": [
+      "fastify@4.28.1 (fixed in 5.12.2), a direct dependency"
+     ],
+     "agents": 1,
+     "openedAt": "2026-11-03T16:16:43.251Z"
+    },
+    {
+     "advisory": "GHSA-c96f-x56v-gq3h",
+     "aliases": [
+      "CVE-2026-47219"
+     ],
+     "app": "demo-loadbalancer",
+     "severity": "high",
+     "kind": "vulnerability",
+     "evidence": "loaded",
+     "summary": "find-my-way: DDoS with HTTP2",
+     "packages": [
+      "find-my-way@8.2.0 (fixed in 9.7.0) via fastify@4.28.1"
+     ],
+     "agents": 1,
+     "openedAt": "2026-11-03T16:16:43.251Z"
+    },
+    {
+     "advisory": "GHSA-f65p-4m7j-42xc",
+     "aliases": [
+      "CVE-2026-75975"
+     ],
+     "app": "demo-loadbalancer",
+     "severity": "high",
+     "kind": "vulnerability",
+     "evidence": "loaded",
+     "summary": "fast-uri vulnerable to server-side request forgery via malformed IPv6 normalization",
+     "packages": [
+      "fast-uri@2.4.0 (fixed in 2.4.5) via fastify@4.28.1",
+      "fast-uri@3.0.1 (fixed in 3.1.6) via fastify@4.28.1"
+     ],
+     "agents": 1,
+     "openedAt": "2026-11-03T16:16:43.251Z"
+    },
+    {
+     "advisory": "GHSA-hwr6-493r-vm6h",
+     "aliases": [
+      "CVE-2026-84469"
+     ],
+     "app": "demo-loadbalancer",
+     "severity": "high",
+     "kind": "vulnerability",
+     "evidence": "loaded",
+     "summary": "fastify vulnerable to request validation bypass via skipped boolean false schemas",
+     "packages": [
+      "fastify@4.28.1 (fixed in 5.12.2), a direct dependency"
+     ],
+     "agents": 1,
+     "openedAt": "2026-11-03T16:16:43.251Z"
+    },
+    {
+     "advisory": "GHSA-jqff-g426-hqxp",
+     "aliases": [
+      "CVE-2026-76172"
+     ],
+     "app": "demo-loadbalancer",
+     "severity": "high",
+     "kind": "vulnerability",
+     "evidence": "loaded",
+     "summary": "fast-uri vulnerable to host confusion via percent-encoded scheme normalization",
+     "packages": [
+      "fast-uri@2.4.0 (fixed in 2.4.5) via fastify@4.28.1",
+      "fast-uri@3.0.1 (fixed in 3.1.6) via fastify@4.28.1"
+     ],
+     "agents": 1,
+     "openedAt": "2026-11-03T16:16:43.251Z"
+    },
+    {
+     "advisory": "GHSA-jx2c-rxcm-jvmq",
+     "aliases": [
+      "CVE-2026-25223"
+     ],
+     "app": "demo-loadbalancer",
+     "severity": "high",
+     "kind": "vulnerability",
+     "evidence": "loaded",
+     "summary": "Fastify's Content-Type header tab character allows body validation bypass",
+     "packages": [
+      "fastify@4.28.1 (fixed in 5.7.2), a direct dependency"
+     ],
+     "agents": 1,
+     "openedAt": "2026-11-03T16:16:43.251Z"
+    },
+    {
+     "advisory": "GHSA-mh99-v99m-4gvg",
+     "aliases": [
+      "CVE-2026-14257"
+     ],
+     "app": "demo-loadbalancer",
+     "severity": "high",
+     "kind": "vulnerability",
+     "evidence": "loaded",
+     "summary": "brace-expansion: DoS via unbounded expansion length causing an out-of-memory process crash",
+     "packages": [
+      "brace-expansion@1.1.11 (fixed in 1.1.17) via standard@17.1.2",
+      "brace-expansion@2.0.1 (fixed in 2.1.3) via @fastify/static@7.0.4"
+     ],
+     "agents": 1,
+     "openedAt": "2026-11-03T16:16:43.251Z"
+    },
+    {
+     "advisory": "GHSA-p68q-wchp-6fh7",
+     "aliases": [
+      "CVE-2026-76169"
+     ],
+     "app": "demo-loadbalancer",
+     "severity": "high",
+     "kind": "vulnerability",
+     "evidence": "loaded",
+     "summary": "fastify vulnerable to authentication bypass via malformed URLs reaching encapsulated not-found handlers",
+     "packages": [
+      "fastify@4.28.1 (fixed in 5.12.2), a direct dependency"
+     ],
+     "agents": 1,
+     "openedAt": "2026-11-03T16:16:43.251Z"
+    },
+    {
+     "advisory": "GHSA-q3j6-qgpj-74h6",
+     "aliases": [
+      "CVE-2026-6321"
+     ],
+     "app": "demo-loadbalancer",
+     "severity": "high",
+     "kind": "vulnerability",
+     "evidence": "loaded",
+     "summary": "fast-uri vulnerable to path traversal via percent-encoded dot segments",
+     "packages": [
+      "fast-uri@2.4.0 (fixed in 2.4.1) via fastify@4.28.1",
+      "fast-uri@3.0.1 (fixed in 3.1.1) via fastify@4.28.1"
+     ],
+     "agents": 1,
+     "openedAt": "2026-11-03T16:16:43.251Z"
+    },
+    {
+     "advisory": "GHSA-qhr7-859c-m2p7",
+     "aliases": [
+      "CVE-2026-102278"
+     ],
+     "app": "demo-loadbalancer",
+     "severity": "high",
+     "kind": "vulnerability",
+     "evidence": "loaded",
+     "summary": "brace-expansion: DoS via uncontrolled recursion on nested brace groups causing stack exhaustion",
+     "packages": [
+      "brace-expansion@1.1.11 (fixed in 1.1.20) via standard@17.1.2",
+      "brace-expansion@2.0.1 (fixed in 2.1.6) via @fastify/static@7.0.4"
+     ],
+     "agents": 1,
+     "openedAt": "2026-11-03T16:16:43.251Z"
+    },
+    {
+     "advisory": "GHSA-qw65-cvwx-89v3",
+     "aliases": [
+      "CVE-2026-84292"
+     ],
+     "app": "demo-loadbalancer",
+     "severity": "high",
+     "kind": "vulnerability",
+     "evidence": "loaded",
+     "summary": "fast-uri vulnerable to authority injection via an unvalidated port in serialize",
+     "packages": [
+      "fast-uri@2.4.0 (fixed in 2.4.6) via fastify@4.28.1",
+      "fast-uri@3.0.1 (fixed in 3.1.7) via fastify@4.28.1"
+     ],
+     "agents": 1,
+     "openedAt": "2026-11-03T16:16:43.251Z"
+    },
+    {
+     "advisory": "GHSA-rgw5-rvv9-x895",
+     "aliases": [
+      "CVE-2026-69152"
+     ],
+     "app": "demo-loadbalancer",
+     "severity": "high",
+     "kind": "vulnerability",
+     "evidence": "loaded",
+     "summary": "brace-expansion: DoS via unbounded intermediate arrays, bypassing the CVE-2026-14257 mitigation",
+     "packages": [
+      "brace-expansion@1.1.11 (fixed in 1.1.18) via standard@17.1.2",
+      "brace-expansion@2.0.1 (fixed in 2.1.4) via @fastify/static@7.0.4"
+     ],
+     "agents": 1,
+     "openedAt": "2026-11-03T16:16:43.251Z"
+    },
+    {
+     "advisory": "GHSA-rrr8-f88r-h8q6",
+     "aliases": [
+      "CVE-2024-45813"
+     ],
+     "app": "demo-loadbalancer",
+     "severity": "high",
+     "kind": "vulnerability",
+     "evidence": "loaded",
+     "summary": "find-my-way has a ReDoS vulnerability in multiparametric routes",
+     "packages": [
+      "find-my-way@8.2.0 (fixed in 8.2.2) via fastify@4.28.1"
+     ],
+     "agents": 1,
+     "openedAt": "2026-11-03T16:16:43.251Z"
+    },
+    {
+     "advisory": "GHSA-v2hh-gcrm-f6hx",
+     "aliases": [
+      "CVE-2026-16221"
+     ],
+     "app": "demo-loadbalancer",
+     "severity": "high",
+     "kind": "vulnerability",
+     "evidence": "loaded",
+     "summary": "fast-uri vulnerable to host confusion via literal backslash authority delimiter",
+     "packages": [
+      "fast-uri@2.4.0 (fixed in 2.4.3) via fastify@4.28.1",
+      "fast-uri@3.0.1 (fixed in 3.1.4) via fastify@4.28.1"
+     ],
+     "agents": 1,
+     "openedAt": "2026-11-03T16:16:43.251Z"
+    },
+    {
+     "advisory": "GHSA-v39h-62p7-jpjc",
+     "aliases": [
+      "CVE-2026-6322"
+     ],
+     "app": "demo-loadbalancer",
+     "severity": "high",
+     "kind": "vulnerability",
+     "evidence": "loaded",
+     "summary": "fast-uri vulnerable to host confusion via percent-encoded authority delimiters",
+     "packages": [
+      "fast-uri@2.4.0 (fixed in 2.4.1) via fastify@4.28.1",
+      "fast-uri@3.0.1 (fixed in 3.1.2) via fastify@4.28.1"
+     ],
+     "agents": 1,
+     "openedAt": "2026-11-03T16:16:43.251Z"
+    },
+    {
+     "advisory": "NODE-CORE-196",
+     "aliases": [
+      "CVE-2026-105482"
+     ],
+     "app": "demo-loadbalancer",
+     "severity": "high",
+     "kind": "vulnerability",
+     "ecosystem": "Node.js",
+     "evidence": "loaded",
+     "summary": "dns.resolve truncates names containing NUL char",
+     "packages": [
+      "node@24.19.0 (fixed in 24.22.1)"
+     ],
+     "agents": 2,
+     "openedAt": "2026-11-03T16:15:39.745Z"
+    },
+    {
+     "advisory": "NODE-CORE-197",
+     "aliases": [
+      "CVE-2026-105483"
+     ],
+     "app": "demo-loadbalancer",
+     "severity": "high",
+     "kind": "vulnerability",
+     "ecosystem": "Node.js",
+     "evidence": "loaded",
+     "summary": "TLS certificate hostname bypass when the IP is written fullwidth digits",
+     "packages": [
+      "node@24.19.0 (fixed in 24.22.1)"
+     ],
+     "agents": 2,
+     "openedAt": "2026-11-03T16:15:39.745Z"
+    },
+    {
+     "advisory": "NODE-CORE-198",
+     "aliases": [
+      "CVE-2026-106069"
+     ],
+     "app": "demo-loadbalancer",
+     "severity": "high",
+     "kind": "vulnerability",
+     "ecosystem": "Node.js",
+     "evidence": "loaded",
+     "summary": "TLS certificate hostname bypass when the host loosely resolves to an IP address",
+     "packages": [
+      "node@24.19.0 (fixed in 24.22.1)"
+     ],
+     "agents": 2,
+     "openedAt": "2026-11-03T16:15:39.745Z"
+    },
+    {
+     "advisory": "NODE-CORE-204",
+     "aliases": [
+      "CVE-2026-111497"
+     ],
+     "app": "demo-loadbalancer",
+     "severity": "high",
+     "kind": "vulnerability",
+     "ecosystem": "Node.js",
+     "evidence": "loaded",
+     "summary": "Node.js Brotli decoder out-of-bounds write permits remote code execution",
+     "packages": [
+      "node@24.19.0 (fixed in 24.22.1)"
+     ],
+     "knownExploited": "CVE-2026-111497, in CISA's catalog since 2026-10-27",
+     "agents": 2,
+     "openedAt": "2026-11-03T16:15:39.745Z"
+    },
+    {
+     "advisory": "GHSA-25h7-pfq9-p65f",
+     "aliases": [
+      "CVE-2026-32141"
+     ],
+     "app": "demo-loadbalancer",
+     "severity": "high",
+     "kind": "vulnerability",
+     "evidence": "installed",
+     "summary": "flatted vulnerable to unbounded recursion DoS in parse() revive phase",
+     "packages": [
+      "flatted@3.3.3 (fixed in 3.4.0) via standard@17.1.2"
+     ],
+     "agents": 1,
+     "openedAt": "2026-11-03T16:16:43.251Z"
+    },
+    {
+     "advisory": "GHSA-2883-xcg3-v3hh",
+     "aliases": [
+      "CVE-2026-84375"
+     ],
+     "app": "demo-loadbalancer",
+     "severity": "high",
+     "kind": "vulnerability",
+     "evidence": "installed",
+     "summary": "js-yaml: maxTotalMergeKeys does not limit CPU use for empty merge sources",
+     "packages": [
+      "js-yaml@4.1.0 (fixed in 4.3.2) via standard@17.1.2"
+     ],
+     "agents": 1,
+     "openedAt": "2026-11-03T16:16:43.251Z"
+    },
+    {
+     "advisory": "GHSA-3xgq-45jj-v275",
+     "aliases": [
+      "CVE-2024-21538"
+     ],
+     "app": "demo-loadbalancer",
+     "severity": "high",
+     "kind": "vulnerability",
+     "evidence": "installed",
+     "summary": "Regular Expression Denial of Service (ReDoS) in cross-spawn",
+     "packages": [
+      "cross-spawn@7.0.3 (fixed in 7.0.5) via standard@17.1.2, @fastify/static@7.0.4"
+     ],
+     "agents": 1,
+     "openedAt": "2026-11-03T16:16:43.251Z"
+    },
+    {
+     "advisory": "GHSA-52cp-r559-cp3m",
+     "aliases": [
+      "CVE-2026-59869"
+     ],
+     "app": "demo-loadbalancer",
+     "severity": "high",
+     "kind": "vulnerability",
+     "evidence": "installed",
+     "summary": "js-yaml: YAML merge-key chains can force quadratic CPU consumption",
+     "packages": [
+      "js-yaml@4.1.0 (fixed in 4.3.0) via standard@17.1.2"
+     ],
+     "agents": 1,
+     "openedAt": "2026-11-03T16:16:43.251Z"
+    },
+    {
+     "advisory": "GHSA-5p4m-2wfm-xmqj",
+     "app": "demo-loadbalancer",
+     "severity": "high",
+     "kind": "vulnerability",
+     "evidence": "installed",
+     "summary": "JS-YAML: Quadratic CPU consumption in !!omap resolution (3.x and 4.x) — CVE-2026-59870 fix not backported",
+     "packages": [
+      "js-yaml@4.1.0 (fixed in 4.3.1) via standard@17.1.2"
+     ],
+     "agents": 1,
+     "openedAt": "2026-11-03T16:16:43.251Z"
+    },
+    {
+     "advisory": "GHSA-rf6f-7fwh-wjgh",
+     "aliases": [
+      "CVE-2026-33228"
+     ],
+     "app": "demo-loadbalancer",
+     "severity": "high",
+     "kind": "vulnerability",
+     "evidence": "installed",
+     "summary": "Prototype Pollution via parse() in NodeJS flatted",
+     "packages": [
+      "flatted@3.3.3 (fixed in 3.4.2) via standard@17.1.2"
+     ],
+     "agents": 1,
+     "openedAt": "2026-11-03T16:16:43.251Z"
+    },
+    {
+     "advisory": "GHSA-2g4f-4pwh-qvx6",
+     "aliases": [
+      "CVE-2025-69873"
+     ],
+     "app": "demo-loadbalancer",
+     "severity": "medium",
+     "kind": "vulnerability",
+     "evidence": "loaded",
+     "summary": "ajv has ReDoS when using `$data` option",
+     "packages": [
+      "ajv@6.12.6 (fixed in 6.14.0) via standard@17.1.2",
+      "ajv@8.17.1 (fixed in 8.18.0) via fastify@4.28.1"
+     ],
+     "agents": 1,
+     "openedAt": "2026-11-03T16:16:43.251Z"
+    },
+    {
+     "advisory": "GHSA-3g3m-2fjr-6pw4",
+     "aliases": [
+      "CVE-2026-118773"
+     ],
+     "app": "demo-loadbalancer",
+     "severity": "medium",
+     "kind": "vulnerability",
+     "evidence": "loaded",
+     "summary": "Glob: AbortSignal cancellation bypass allows post-timeout filesystem traversal",
+     "packages": [
+      "glob@10.4.5 (fixed in 14.0.2) via @fastify/static@7.0.4"
+     ],
+     "agents": 1,
+     "openedAt": "2026-11-03T16:16:43.251Z"
+    },
+    {
+     "advisory": "GHSA-444r-cwp2-x5xf",
+     "aliases": [
+      "CVE-2026-3635"
+     ],
+     "app": "demo-loadbalancer",
+     "severity": "medium",
+     "kind": "vulnerability",
+     "evidence": "loaded",
+     "summary": "fastify: request.protocol and request.host Spoofable via X-Forwarded-Proto/Host from Untrusted Connections",
+     "packages": [
+      "fastify@4.28.1 (fixed in 5.8.3), a direct dependency"
+     ],
+     "agents": 1,
+     "openedAt": "2026-11-03T16:16:43.251Z"
+    },
+    {
+     "advisory": "GHSA-4mh8-r7rc-xpvc",
+     "aliases": [
+      "CVE-2026-92081"
+     ],
+     "app": "demo-loadbalancer",
+     "severity": "medium",
+     "kind": "vulnerability",
+     "evidence": "loaded",
+     "summary": "fastify vulnerable to Denial of Service via unhandled exception on HTTP/2 trailer responses",
+     "packages": [
+      "fastify@4.28.1 (fixed in 5.12.5), a direct dependency"
+     ],
+     "agents": 1,
+     "openedAt": "2026-11-03T16:16:43.251Z"
+    },
+    {
+     "advisory": "GHSA-58qx-3vcg-4xpx",
+     "aliases": [
+      "CVE-2026-45736"
+     ],
+     "app": "demo-loadbalancer",
+     "severity": "medium",
+     "kind": "vulnerability",
+     "evidence": "loaded",
+     "summary": "ws: Uninitialized memory disclosure",
+     "packages": [
+      "ws@8.18.0 (fixed in 8.20.1) via @fastify/websocket@10.0.1"
+     ],
+     "agents": 1,
+     "openedAt": "2026-11-03T16:16:43.251Z"
+    },
+    {
+     "advisory": "GHSA-8pvw-jcv7-9cmj",
+     "aliases": [
+      "CVE-2026-7120"
+     ],
+     "app": "demo-loadbalancer",
+     "severity": "medium",
+     "kind": "vulnerability",
+     "evidence": "loaded",
+     "summary": "@fastify/static vulnerable to Authorization Bypass via Non-Canonical URL Paths",
+     "packages": [
+      "@fastify/static@7.0.4 (fixed in 10.1.2), a direct dependency"
+     ],
+     "agents": 1,
+     "openedAt": "2026-11-03T16:16:43.251Z"
+    },
+    {
+     "advisory": "GHSA-f886-m6hf-6m8v",
+     "aliases": [
+      "CVE-2026-33750"
+     ],
+     "app": "demo-loadbalancer",
+     "severity": "medium",
+     "kind": "vulnerability",
+     "evidence": "loaded",
+     "summary": "brace-expansion: Zero-step sequence causes process hang and memory exhaustion",
+     "packages": [
+      "brace-expansion@1.1.11 (fixed in 1.1.13) via standard@17.1.2",
+      "brace-expansion@2.0.1 (fixed in 2.0.3) via @fastify/static@7.0.4"
+     ],
+     "agents": 1,
+     "openedAt": "2026-11-03T16:16:43.251Z"
+    },
+    {
+     "advisory": "GHSA-g3hv-75wg-m249",
+     "aliases": [
+      "CVE-2026-118764"
+     ],
+     "app": "demo-loadbalancer",
+     "severity": "medium",
+     "kind": "vulnerability",
+     "evidence": "loaded",
+     "summary": "minimatch has potential denial of service via globparts amplification",
+     "packages": [
+      "minimatch@3.1.2 (fixed in 11.0.1) via standard@17.1.2",
+      "minimatch@9.0.5 (fixed in 11.0.1) via @fastify/static@7.0.4"
+     ],
+     "agents": 1,
+     "openedAt": "2026-11-03T16:16:43.251Z"
+    },
+    {
+     "advisory": "GHSA-hrr3-gc8f-f4qj",
+     "aliases": [
+      "CVE-2026-86472"
+     ],
+     "app": "demo-loadbalancer",
+     "severity": "medium",
+     "kind": "vulnerability",
+     "evidence": "loaded",
+     "summary": "fast-uri vulnerable to inconsistent host case normalization via percent-encoded octets",
+     "packages": [
+      "fast-uri@2.4.0 (fixed in 2.4.7) via fastify@4.28.1",
+      "fast-uri@3.0.1 (fixed in 3.1.8) via fastify@4.28.1"
+     ],
+     "agents": 1,
+     "openedAt": "2026-11-03T16:16:43.251Z"
+    },
+    {
+     "advisory": "GHSA-q2hr-2g5m-vwhr",
+     "aliases": [
+      "CVE-2026-102277"
+     ],
+     "app": "demo-loadbalancer",
+     "severity": "medium",
+     "kind": "vulnerability",
+     "evidence": "loaded",
+     "summary": "brace-expansion: Quadratic-time expansion of the `{a},b}` rewrite causes CPU denial of service",
+     "packages": [
+      "brace-expansion@1.1.11 (fixed in 1.1.21) via standard@17.1.2",
+      "brace-expansion@2.0.1 (fixed in 2.1.7) via @fastify/static@7.0.4"
+     ],
+     "agents": 1,
+     "openedAt": "2026-11-03T16:16:43.251Z"
+    },
+    {
+     "advisory": "GHSA-w2qp-rph6-63g4",
+     "aliases": [
+      "CVE-2026-18504"
+     ],
+     "app": "demo-loadbalancer",
+     "severity": "medium",
+     "kind": "vulnerability",
+     "evidence": "loaded",
+     "summary": "fastify vulnerable to schema validation bypass via root primitive coercion mismatch",
+     "packages": [
+      "fastify@4.28.1 (fixed in 5.12.1), a direct dependency"
+     ],
+     "agents": 1,
+     "openedAt": "2026-11-03T16:16:43.251Z"
+    },
+    {
+     "advisory": "GHSA-w74x-v6f9-j3xg",
+     "aliases": [
+      "CVE-2026-110306"
+     ],
+     "app": "demo-loadbalancer",
+     "severity": "medium",
+     "kind": "vulnerability",
+     "evidence": "loaded",
+     "summary": "fast-uri vulnerable to URI scheme spoofing via percent-encoded scheme decoding",
+     "packages": [
+      "fast-uri@2.4.0 (fixed in 2.4.8) via fastify@4.28.1",
+      "fast-uri@3.0.1 (fixed in 3.1.9) via fastify@4.28.1"
+     ],
+     "agents": 1,
+     "openedAt": "2026-11-03T16:16:43.251Z"
+    },
+    {
+     "advisory": "NODE-CORE-195",
+     "aliases": [
+      "CVE-2026-105481"
+     ],
+     "app": "demo-loadbalancer",
+     "severity": "medium",
+     "kind": "vulnerability",
+     "ecosystem": "Node.js",
+     "evidence": "loaded",
+     "summary": "Keep-alive socket process a response that was written before the request was sent",
+     "packages": [
+      "node@24.19.0 (fixed in 24.22.1)"
+     ],
+     "agents": 2,
+     "openedAt": "2026-11-03T16:15:39.745Z"
+    },
+    {
+     "advisory": "NODE-CORE-201",
+     "aliases": [
+      "CVE-2026-106072"
+     ],
+     "app": "demo-loadbalancer",
+     "severity": "medium",
+     "kind": "vulnerability",
+     "ecosystem": "Node.js",
+     "evidence": "loaded",
+     "summary": "Improper certificate validation for non-canonical IPv4 hostnames allows DNS SANs to authenticate IP endpoints",
+     "packages": [
+      "node@24.19.0 (fixed in 24.22.1)"
+     ],
+     "agents": 2,
+     "openedAt": "2026-11-03T16:15:39.745Z"
+    },
+    {
+     "advisory": "NODE-CORE-203",
+     "aliases": [
+      "CVE-2026-106074"
+     ],
+     "app": "demo-loadbalancer",
+     "severity": "medium",
+     "kind": "vulnerability",
+     "ecosystem": "Node.js",
+     "evidence": "loaded",
+     "summary": "crypto.randomUUID() and randomInt() entropy caches are saved into user-land startup snapshots and SEAs, so every process repeats the same values",
+     "packages": [
+      "node@24.19.0 (fixed in 24.22.1)"
+     ],
+     "agents": 2,
+     "openedAt": "2026-11-03T16:15:39.745Z"
+    },
+    {
+     "advisory": "GHSA-h67p-54hq-rp68",
+     "aliases": [
+      "CVE-2026-53550"
+     ],
+     "app": "demo-loadbalancer",
+     "severity": "medium",
+     "kind": "vulnerability",
+     "evidence": "installed",
+     "summary": "JS-YAML: Quadratic-complexity DoS in merge key handling via repeated aliases",
+     "packages": [
+      "js-yaml@4.1.0 (fixed in 4.2.0) via standard@17.1.2"
+     ],
+     "agents": 1,
+     "openedAt": "2026-11-03T16:16:43.251Z"
+    },
+    {
+     "advisory": "GHSA-mh29-5h37-fv8m",
+     "aliases": [
+      "CVE-2025-64718"
+     ],
+     "app": "demo-loadbalancer",
+     "severity": "medium",
+     "kind": "vulnerability",
+     "evidence": "installed",
+     "summary": "js-yaml has prototype pollution in merge (<<)",
+     "packages": [
+      "js-yaml@4.1.0 (fixed in 4.1.1) via standard@17.1.2"
+     ],
+     "agents": 1,
+     "openedAt": "2026-11-03T16:16:43.251Z"
+    },
+    {
+     "advisory": "GHSA-333x-w4r6-6crp",
+     "aliases": [
+      "CVE-2026-110725"
+     ],
+     "app": "demo-loadbalancer",
+     "severity": "low",
+     "kind": "vulnerability",
+     "evidence": "loaded",
+     "summary": "fast-uri vulnerable to scheme injection via an unescaped first-segment colon in suffix references",
+     "packages": [
+      "fast-uri@2.4.0 (fixed in 2.4.8) via fastify@4.28.1",
+      "fast-uri@3.0.1 (fixed in 3.1.9) via fastify@4.28.1"
+     ],
+     "agents": 1,
+     "openedAt": "2026-11-03T16:16:43.251Z"
+    },
+    {
+     "advisory": "GHSA-mrq3-vjjr-p77c",
+     "aliases": [
+      "CVE-2026-25224"
+     ],
+     "app": "demo-loadbalancer",
+     "severity": "low",
+     "kind": "vulnerability",
+     "evidence": "loaded",
+     "summary": "Fastify Vulnerable to DoS via Unbounded Memory Allocation in sendWebStream",
+     "packages": [
+      "fastify@4.28.1 (fixed in 5.7.3), a direct dependency"
+     ],
+     "agents": 1,
+     "openedAt": "2026-11-03T16:16:43.251Z"
+    },
+    {
+     "advisory": "GHSA-v6h2-p8h4-qcjw",
+     "aliases": [
+      "CVE-2025-5889"
+     ],
+     "app": "demo-loadbalancer",
+     "severity": "low",
+     "kind": "vulnerability",
+     "evidence": "loaded",
+     "summary": "brace-expansion Regular Expression Denial of Service vulnerability",
+     "packages": [
+      "brace-expansion@1.1.11 (fixed in 1.1.12) via standard@17.1.2",
+      "brace-expansion@2.0.1 (fixed in 2.0.2) via @fastify/static@7.0.4"
+     ],
+     "agents": 1,
+     "openedAt": "2026-11-03T16:16:43.251Z"
+    },
+    {
+     "advisory": "GHSA-xhq7-xmqj-769h",
+     "aliases": [
+      "CVE-2026-110095"
+     ],
+     "app": "demo-loadbalancer",
+     "severity": "low",
+     "kind": "vulnerability",
+     "evidence": "loaded",
+     "summary": "fast-uri vulnerable to improper path equivalence in relative reference normalization",
+     "packages": [
+      "fast-uri@2.4.0 (fixed in 2.4.8) via fastify@4.28.1",
+      "fast-uri@3.0.1 (fixed in 3.1.9) via fastify@4.28.1"
+     ],
+     "agents": 1,
+     "openedAt": "2026-11-03T16:16:43.251Z"
+    },
+    {
+     "advisory": "NODE-CORE-202",
+     "aliases": [
+      "CVE-2026-106073"
+     ],
+     "app": "demo-loadbalancer",
+     "severity": "low",
+     "kind": "vulnerability",
+     "ecosystem": "Node.js",
+     "evidence": "loaded",
+     "summary": "Permission Model bypass with fs.realpathSync",
+     "packages": [
+      "node@24.19.0 (fixed in 24.22.1)"
+     ],
+     "agents": 2,
+     "openedAt": "2026-11-03T16:15:39.745Z"
+    },
+    {
+     "advisory": "GHSA-g7r4-m6w7-qqqr",
+     "app": "demo-loadbalancer",
+     "severity": "low",
+     "kind": "vulnerability",
+     "evidence": "installed",
+     "summary": "esbuild allows arbitrary file read when running the development server on Windows",
+     "packages": [
+      "esbuild@0.27.3 (fixed in 0.28.1), a direct dependency"
+     ],
+     "agents": 1,
+     "openedAt": "2026-11-03T16:16:43.251Z"
+    },
+    {
+     "advisory": "GHSA-pxg6-pf52-xh8x",
+     "aliases": [
+      "CVE-2024-47764"
+     ],
+     "app": "demo-loadbalancer",
+     "severity": "low",
+     "kind": "vulnerability",
+     "evidence": "installed",
+     "summary": "cookie accepts cookie name, path, and domain with out of bounds characters",
+     "packages": [
+      "cookie@0.6.0 (fixed in 0.7.0) via fastify@4.28.1"
+     ],
+     "agents": 1,
+     "openedAt": "2026-11-03T16:16:43.251Z"
+    }
+   ]
+  },
+  {
+   "tool": "vulnerability_data",
+   "input": {},
+   "response": {
+    "source": "https://storage.googleapis.com/osv-vulnerabilities/npm",
+    "advisories": 231083,
+    "lastModified": "2026-11-03T15:45:08.465Z",
+    "fullImportAt": "2026-10-08T11:38:45.345Z",
+    "checkedAt": "2026-11-03T16:14:43.226Z",
+    "node": {
+     "advisories": 204,
+     "sources": [
+      {
+       "source": "https://nodejs.org/dist/index.json",
+       "records": 23,
+       "checkedAt": "2026-11-03T16:15:31.565Z",
+       "changedAt": "2026-11-03T16:15:31.565Z"
+      },
+      {
+       "source": "https://raw.githubusercontent.com/nodejs/security-wg/main/vuln/core/index.json",
+       "records": 204,
+       "checkedAt": "2026-11-03T16:15:31.565Z",
+       "changedAt": "2026-11-03T16:15:31.565Z"
+      },
+      {
+       "source": "https://raw.githubusercontent.com/nodejs/Release/main/schedule.json",
+       "records": 24,
+       "checkedAt": "2026-11-03T16:15:31.565Z",
+       "changedAt": "2026-11-03T16:15:31.565Z"
+      }
+     ]
+    },
+    "knownExploited": {
+     "source": "https://www.cisa.gov/sites/default/files/feeds/known_exploited_vulnerabilities.json",
+     "listed": 1766,
+     "catalogVersion": "2026.10.30",
+     "releasedAt": "2026-10-30T17:02:45.366Z",
+     "checkedAt": "2026-11-03T16:15:31.916Z",
+     "changedAt": "2026-11-03T16:15:31.916Z"
+    }
+   }
+  },
+  {
+   "tool": "list_ended_processes",
+   "input": {
+    "tenant": "dev",
+    "app": "demo-loadbalancer",
+    "from": "-30d",
+    "limit": 100
+   },
+   "response": {
+    "processes": [
+     {
+      "agentId": "468da1cf0a8c0b00dfdbdfb3cf387300ba43561e",
+      "app": "demo-loadbalancer",
+      "host": "d5148c8c0781",
+      "startedAt": "2026-11-03T16:15:04.021Z",
+      "endedAt": "2026-11-03T16:15:06.551Z",
+      "livedMs": 2530,
+      "ending": "lost",
+      "peaks": {},
+      "events": {},
+      "files": {},
+      "vulnerabilities": 8
+     },
+     {
+      "agentId": "bc75cda8266b1d00973fc4a1ef53770023a922c2",
+      "app": "demo-loadbalancer",
+      "host": "d5148c8c0781",
+      "startedAt": "2026-10-20T14:09:52.678Z",
+      "endedAt": "2026-10-20T21:17:37.640Z",
+      "livedMs": 25664962,
+      "ending": "lost",
+      "peaks": {
+       "cpuPercent": 9.174470201380764,
+       "heapUsed": 20043912,
+       "heapLimit": 2251816960,
+       "rss": 107790336,
+       "loopLagMs": 0.1994159608502141,
+       "httpServerP99Ms": 2430.78686
+      },
+      "events": {
+       "connect": 2,
+       "reconfigure": 2,
+       "loop_blocked": 1,
+       "loop_unblocked": 1
+      },
+      "longestBlockMs": 613,
+      "files": {
+       "cpu_profile": 2
+      },
+      "vulnerabilities": 48
+     },
+     {
+      "agentId": "71c9a93a238c32006f8dbcaf53936100633ab1cd",
+      "app": "demo-loadbalancer",
+      "host": "d5148c8c0781",
+      "startedAt": "2026-10-20T13:08:52.950Z",
+      "endedAt": "2026-10-20T13:09:00.273Z",
+      "livedMs": 7323,
+      "ending": "exited",
+      "exitCode": 1,
+      "peaks": {
+       "cpuPercent": 3.144923463681298,
+       "heapUsed": 9125912,
+       "heapLimit": 2251816960,
+       "rss": 104640512,
+       "loopLagMs": 0.19745864455893672,
+       "httpServerP99Ms": 0
+      },
+      "events": {
+       "exit": 1,
+       "connect": 1,
+       "disconnect": 1,
+       "reconfigure": 1
+      },
+      "files": {},
+      "vulnerabilities": 48
+     },
+     {
+      "agentId": "9d9f01f475261c005972c6feed986d00a37b6d53",
+      "app": "demo-loadbalancer",
+      "host": "d5148c8c0781",
+      "startedAt": "2026-10-20T13:01:48.105Z",
+      "endedAt": "2026-10-20T13:01:48.860Z",
+      "livedMs": 755,
+      "ending": "exited",
+      "exitCode": 1,
+      "peaks": {},
+      "events": {
+       "exit": 1,
+       "connect": 1,
+       "disconnect": 1,
+       "loop_blocked": 1,
+       "loop_unblocked": 1
+      },
+      "longestBlockMs": 684,
+      "files": {},
+      "vulnerabilities": 48
+     },
+     {
+      "agentId": "3f69d142268c1f00bd1157624f8788002b4b6ff8",
+      "app": "demo-loadbalancer",
+      "host": "d5148c8c0781",
+      "startedAt": "2026-10-20T12:55:42.210Z",
+      "endedAt": "2026-10-20T12:55:43.564Z",
+      "livedMs": 1354,
+      "ending": "exited",
+      "exitCode": 1,
+      "peaks": {},
+      "events": {
+       "exit": 1,
+       "connect": 1,
+       "disconnect": 1,
+       "reconfigure": 1
+      },
+      "files": {},
+      "vulnerabilities": 36
+     },
+     {
+      "agentId": "a66afe8bff4f7800ad0ab747d864b00009d23940",
+      "app": "demo-loadbalancer",
+      "host": "d5148c8c0781",
+      "startedAt": "2026-10-20T12:43:32.255Z",
+      "endedAt": "2026-10-20T12:43:33.582Z",
+      "livedMs": 1327,
+      "ending": "exited",
+      "exitCode": 1,
+      "peaks": {},
+      "events": {
+       "exit": 1,
+       "connect": 1,
+       "disconnect": 1,
+       "reconfigure": 1
+      },
+      "files": {},
+      "vulnerabilities": 36
+     },
+     {
+      "agentId": "16c1fb2f0aff050022796685db023a0012fe51e0",
+      "app": "demo-loadbalancer",
+      "host": "d5148c8c0781",
+      "startedAt": "2026-10-20T12:36:26.348Z",
+      "endedAt": "2026-10-20T12:36:27.750Z",
+      "livedMs": 1402,
+      "ending": "exited",
+      "exitCode": 1,
+      "peaks": {},
+      "events": {
+       "exit": 1,
+       "connect": 1,
+       "disconnect": 1,
+       "reconfigure": 1
+      },
+      "files": {},
+      "vulnerabilities": 34
+     },
+     {
+      "agentId": "9b2241fc55481200fdf90754f93d5c00af4ccd7a",
+      "app": "demo-loadbalancer",
+      "host": "d5148c8c0781",
+      "startedAt": "2026-10-20T12:33:23.581Z",
+      "endedAt": "2026-10-20T12:33:24.937Z",
+      "livedMs": 1356,
+      "ending": "exited",
+      "exitCode": 1,
+      "peaks": {},
+      "events": {
+       "exit": 1,
+       "connect": 1,
+       "disconnect": 1,
+       "reconfigure": 1
+      },
+      "files": {},
+      "vulnerabilities": 32
+     },
+     {
+      "agentId": "b742027a91924100a6fe61354696a600b23822ea",
+      "app": "demo-loadbalancer",
+      "host": "d5148c8c0781",
+      "startedAt": "2026-10-20T12:16:08.748Z",
+      "endedAt": "2026-10-20T12:16:10.194Z",
+      "livedMs": 1446,
+      "ending": "exited",
+      "exitCode": 1,
+      "peaks": {},
+      "events": {
+       "exit": 1,
+       "connect": 1,
+       "disconnect": 1,
+       "reconfigure": 1
+      },
+      "files": {},
+      "vulnerabilities": 36
+     },
+     {
+      "agentId": "0806ea43da355c00990806582ca1b60062e19252",
+      "app": "demo-loadbalancer",
+      "host": "d5148c8c0781",
+      "startedAt": "2026-10-20T12:11:44.535Z",
+      "endedAt": "2026-10-20T12:11:45.334Z",
+      "livedMs": 799,
+      "ending": "exited",
+      "exitCode": 1,
+      "peaks": {},
+      "events": {
+       "exit": 1,
+       "connect": 1,
+       "disconnect": 1,
+       "reconfigure": 1,
+       "loop_blocked": 1,
+       "loop_unblocked": 1
+      },
+      "longestBlockMs": 747,
+      "files": {},
+      "vulnerabilities": 32
+     },
+     {
+      "agentId": "00891841f6945600581c93054c556800339ccad7",
+      "app": "demo-loadbalancer",
+      "host": "d5148c8c0781",
+      "startedAt": "2026-10-19T14:38:14.117Z",
+      "endedAt": "2026-10-19T20:27:04.220Z",
+      "livedMs": 20930103,
+      "ending": "lost",
+      "peaks": {
+       "cpuPercent": 10.03755716875702,
+       "heapUsed": 19240736,
+       "heapLimit": 2251816960,
+       "rss": 106434560,
+       "loopLagMs": 2.47768709427389,
+       "httpServerP99Ms": 4231.552400999935
+      },
+      "events": {
+       "connect": 1,
+       "disconnect": 1,
+       "reconfigure": 1,
+       "loop_blocked": 1,
+       "loop_unblocked": 1
+      },
+      "longestBlockMs": 952,
+      "files": {},
+      "vulnerabilities": 48
+     },
+     {
+      "agentId": "7524805e47ed1900f870d495af648f00270c4a30",
+      "app": "demo-loadbalancer",
+      "host": "1685ec9afe62",
+      "startedAt": "2026-10-19T14:10:40.092Z",
+      "endedAt": "2026-10-19T14:37:34.118Z",
+      "livedMs": 1614026,
+      "ending": "exited",
+      "exitCode": 15,
+      "peaks": {
+       "cpuPercent": 11.171941052342284,
+       "heapUsed": 17346792,
+       "heapLimit": 2251816960,
+       "rss": 107876352,
+       "loopLagMs": 11.40582566298089,
+       "httpServerP99Ms": 2200.5810130001046
+      },
+      "events": {
+       "exit": 1,
+       "disconnect": 1,
+       "reconfigure": 1,
+       "loop_blocked": 1,
+       "loop_unblocked": 1
+      },
+      "longestBlockMs": 1035,
+      "files": {},
+      "vulnerabilities": 48
+     },
+     {
+      "agentId": "b473c5c9f6e94b001342454b23e4af00d6e1f1a5",
+      "app": "demo-loadbalancer",
+      "host": "a7c952de4415",
+      "startedAt": "2026-10-09T12:25:48.356Z",
+      "endedAt": "2026-10-09T12:25:48.972Z",
+      "livedMs": 616,
+      "ending": "exited",
+      "exitCode": 1,
+      "peaks": {},
+      "events": {
+       "exit": 1,
+       "connect": 1,
+       "disconnect": 1,
+       "loop_blocked": 1
+      },
+      "longestBlockMs": 511,
+      "files": {}
+     },
+     {
+      "agentId": "227576fe2cf931008f4e5f0fad07a1009477b6d4",
+      "app": "demo-loadbalancer",
+      "host": "a7c952de4415",
+      "startedAt": "2026-10-09T12:13:39.265Z",
+      "endedAt": "2026-10-09T12:13:41.562Z",
+      "livedMs": 2297,
+      "ending": "exited",
+      "exitCode": 1,
+      "peaks": {},
+      "events": {
+       "exit": 1,
+       "connect": 1,
+       "disconnect": 1,
+       "reconfigure": 1,
+       "loop_blocked": 1
+      },
+      "longestBlockMs": 613,
+      "files": {},
+      "vulnerabilities": 32
+     },
+     {
+      "agentId": "993f953a6f384d007c9a2f80d7fa6000a82261f3",
+      "app": "demo-loadbalancer",
+      "host": "a7c952de4415",
+      "startedAt": "2026-10-08T12:50:36.363Z",
+      "endedAt": "2026-10-08T17:51:40.655Z",
+      "livedMs": 18064292,
+      "ending": "lost",
+      "peaks": {
+       "cpuPercent": 8.331923472421671,
+       "heapUsed": 16131944,
+       "heapLimit": 2251816960,
+       "rss": 105951232,
+       "loopLagMs": 2.3842057858185743,
+       "httpServerP99Ms": 1211.7802770007402
+      },
+      "events": {
+       "connect": 1,
+       "reconfigure": 1,
+       "loop_blocked": 1,
+       "loop_unblocked": 1
+      },
+      "longestBlockMs": 577,
+      "files": {},
+      "vulnerabilities": 48
+     },
+     {
+      "agentId": "f794bed853866c0099d41356a61ec200a37bdb62",
+      "app": "demo-loadbalancer",
+      "host": "5ad65256c370",
+      "startedAt": "2026-10-08T12:47:10.901Z",
+      "endedAt": "2026-10-08T12:50:35.156Z",
+      "livedMs": 204255,
+      "ending": "exited",
+      "exitCode": 15,
+      "peaks": {
+       "cpuPercent": 7.485176097553901,
+       "heapUsed": 10254824,
+       "heapLimit": 2251816960,
+       "rss": 106307584,
+       "loopLagMs": 2.190987011095994,
+       "httpServerP99Ms": 125.31955099999323
+      },
+      "events": {
+       "exit": 1,
+       "connect": 1,
+       "disconnect": 1,
+       "reconfigure": 1,
+       "loop_blocked": 1,
+       "loop_unblocked": 1
+      },
+      "longestBlockMs": 824,
+      "files": {},
+      "vulnerabilities": 48
+     },
+     {
+      "agentId": "0beec366b843630081504eacd2a6a800b1e23a3f",
+      "app": "demo-loadbalancer",
+      "host": "8588efba8bbb",
+      "startedAt": "2026-10-08T12:41:28.579Z",
+      "endedAt": "2026-10-08T12:47:09.514Z",
+      "livedMs": 340935,
+      "ending": "exited",
+      "exitCode": 15,
+      "peaks": {
+       "cpuPercent": 9.197053976500571,
+       "heapUsed": 15120480,
+       "heapLimit": 2251816960,
+       "rss": 109776896,
+       "loopLagMs": 8.161310184386288,
+       "httpServerP99Ms": 1013.8945620000013
+      },
+      "events": {
+       "exit": 1,
+       "connect": 1,
+       "disconnect": 1,
+       "reconfigure": 1,
+       "loop_blocked": 1,
+       "loop_unblocked": 1
+      },
+      "longestBlockMs": 683,
+      "files": {},
+      "vulnerabilities": 48
+     },
+     {
+      "agentId": "5ee261bf9e825f0031875534b085ce008509028d",
+      "app": "demo-loadbalancer",
+      "host": "a121b1f36aa8",
+      "startedAt": "2026-10-08T12:35:56.996Z",
+      "endedAt": "2026-10-08T12:41:26.899Z",
+      "livedMs": 329903,
+      "ending": "exited",
+      "exitCode": 15,
+      "peaks": {
+       "cpuPercent": 11.390491563044517,
+       "heapUsed": 15668600,
+       "heapLimit": 2251816960,
+       "rss": 110743552,
+       "loopLagMs": 0.3146181955112498,
+       "httpServerP99Ms": 1051.0112210000225
+      },
+      "events": {
+       "exit": 1,
+       "connect": 1,
+       "disconnect": 1,
+       "reconfigure": 1,
+       "loop_blocked": 1,
+       "loop_unblocked": 1
+      },
+      "longestBlockMs": 1010,
+      "files": {},
+      "vulnerabilities": 48
+     },
+     {
+      "agentId": "8103515ebf2f4100fae6e0b645a7a000ae8287e5",
+      "app": "demo-loadbalancer",
+      "host": "74731350cb9e",
+      "startedAt": "2026-10-08T12:21:18.275Z",
+      "endedAt": "2026-10-08T12:35:54.927Z",
+      "livedMs": 876652,
+      "ending": "exited",
+      "exitCode": 15,
+      "peaks": {
+       "cpuPercent": 8.677670947919564,
+       "heapUsed": 16218960,
+       "heapLimit": 2251816960,
+       "rss": 111181824,
+       "loopLagMs": 3.9388418119424133,
+       "httpServerP99Ms": 1311.114735999996
+      },
+      "events": {
+       "exit": 1,
+       "connect": 1,
+       "disconnect": 1,
+       "reconfigure": 1,
+       "loop_blocked": 1,
+       "loop_unblocked": 1
+      },
+      "longestBlockMs": 553,
+      "files": {},
+      "vulnerabilities": 48
+     },
+     {
+      "agentId": "1ff5a39c82882e00c7afdbda105c97000a15020b",
+      "app": "demo-loadbalancer",
+      "host": "d45db82e36ea",
+      "startedAt": "2026-10-08T12:04:47.228Z",
+      "endedAt": "2026-10-08T12:21:15.999Z",
+      "livedMs": 988771,
+      "ending": "exited",
+      "exitCode": 15,
+      "peaks": {
+       "cpuPercent": 9.440143336132898,
+       "heapUsed": 11744000,
+       "heapLimit": 2251816960,
+       "rss": 109895680,
+       "loopLagMs": 9.061654464169449,
+       "httpServerP99Ms": 1054.95511599991
+      },
+      "events": {
+       "exit": 1,
+       "connect": 1,
+       "disconnect": 1,
+       "reconfigure": 3,
+       "loop_blocked": 1,
+       "loop_unblocked": 1
+      },
+      "longestBlockMs": 1075,
+      "files": {},
+      "vulnerabilities": 48
+     },
+     {
+      "agentId": "7a38922aee0b350091851f56412ea500625fc26a",
+      "app": "demo-loadbalancer",
+      "host": "0c871f9abf3b",
+      "startedAt": "2026-10-08T12:01:43.875Z",
+      "endedAt": "2026-10-08T12:04:44.139Z",
+      "livedMs": 180264,
+      "ending": "exited",
+      "exitCode": 15,
+      "peaks": {
+       "cpuPercent": 12.587893656578368,
+       "heapUsed": 9435128,
+       "heapLimit": 2251816960,
+       "rss": 104783872,
+       "loopLagMs": 19.44003644435524,
+       "httpServerP99Ms": 0
+      },
+      "events": {
+       "exit": 1,
+       "connect": 1,
+       "disconnect": 1,
+       "reconfigure": 1,
+       "loop_blocked": 1,
+       "loop_unblocked": 1
+      },
+      "longestBlockMs": 1217,
+      "files": {},
+      "vulnerabilities": 48
+     }
+    ]
+   }
+  },
+  {
+   "tool": "list_ended_processes",
+   "input": {
+    "tenant": "dev",
+    "byApp": true,
+    "from": "-24h"
+   },
+   "response": {
+    "apps": [
+     {
+      "app": "demo-worker-cluster",
+      "ended": 6,
+      "latest": {
+       "agentId": "1ffdf2c65169400052a77f5a81376f00de8352b8",
+       "endedAt": "2026-11-03T16:45:49.992Z",
+       "ending": "exited",
+       "exitCode": 0
+      }
+     },
+     {
+      "app": "demo-worker-threads",
+      "ended": 2,
+      "latest": {
+       "agentId": "92e5e4172aa223002721b09d61ef8700405ce19d",
+       "endedAt": "2026-11-03T16:15:46.572Z",
+       "ending": "exited",
+       "exitCode": 15
+      }
+     },
+     {
+      "app": "demo-worker-simple",
+      "ended": 3,
+      "latest": {
+       "agentId": "1e8c42e2b7bd6900a235e77c6dac7b00e7723e1e",
+       "endedAt": "2026-11-03T16:15:45.757Z",
+       "ending": "exited",
+       "exitCode": 15
+      }
+     },
+     {
+      "app": "demo-worker-minified",
+      "ended": 3,
+      "latest": {
+       "agentId": "3e91cf6f4eca7000493a727c7e0ca5009e2043df",
+       "endedAt": "2026-11-03T16:15:45.754Z",
+       "ending": "exited",
+       "exitCode": 15
+      }
+     },
+     {
+      "app": "demo-worker-blocking",
+      "ended": 3,
+      "latest": {
+       "agentId": "3433952a66f1030072491cbcd1910d0036b8f2e4",
+       "endedAt": "2026-11-03T16:15:45.752Z",
+       "ending": "exited",
+       "exitCode": 15
+      }
+     },
+     {
+      "app": "demo-worker-leaky",
+      "ended": 3,
+      "latest": {
+       "agentId": "23de4873a7f30b00c1647e69ec396c004cb613c6",
+       "endedAt": "2026-11-03T16:15:45.752Z",
+       "ending": "exited",
+       "exitCode": 15
+      }
+     },
+     {
+      "app": "demo-worker-slow",
+      "ended": 1,
+      "latest": {
+       "agentId": "fab736778b346600b31bd7ec065be500db5d3bc6",
+       "endedAt": "2026-11-03T16:15:45.470Z",
+       "ending": "exited",
+       "exitCode": 15
+      }
+     },
+     {
+      "app": "demo-uiserver",
+      "ended": 1,
+      "latest": {
+       "agentId": "5aaec6ff06544800727796fa7ec7c700547eeeee",
+       "endedAt": "2026-11-03T16:15:45.421Z",
+       "ending": "exited",
+       "exitCode": 15
+      }
+     },
+     {
+      "ended": 1,
+      "latest": {
+       "agentId": "1b10a22174f31b004fa250308bf4260053c52dd8",
+       "endedAt": "2026-11-03T16:15:20.751Z",
+       "ending": "exited",
+       "exitCode": 1,
+       "exitError": "Uncaught Reached the max retries per request limit (which is 20). Refer to \"maxRetriesPerRequest\" option for details."
+      }
+     },
+     {
+      "app": "demo-loadbalancer",
+      "ended": 1,
+      "latest": {
+       "agentId": "468da1cf0a8c0b00dfdbdfb3cf387300ba43561e",
+       "endedAt": "2026-11-03T16:15:06.551Z",
+       "ending": "lost"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "tool": "event_histogram",
+   "input": {
+    "tenant": "dev",
+    "app": "demo-loadbalancer",
+    "types": [
+     "lost",
+     "exit"
+    ],
+    "from": "-30d",
+    "step": "1d"
+   },
+   "response": {
+    "stepMs": 86400000,
+    "buckets": [
+     {
+      "at": "2026-10-08T00:00:00.000Z",
+      "exit": 6,
+      "lost": 1
+     },
+     {
+      "at": "2026-10-09T00:00:00.000Z",
+      "exit": 2
+     },
+     {
+      "at": "2026-10-19T00:00:00.000Z",
+      "exit": 1,
+      "lost": 1
+     },
+     {
+      "at": "2026-10-20T00:00:00.000Z",
+      "exit": 8,
+      "lost": 1
+     },
+     {
+      "at": "2026-11-03T00:00:00.000Z",
+      "lost": 1
+     }
+    ]
+   }
+  },
+  {
+   "tool": "list_events",
+   "input": {
+    "tenant": "dev",
+    "app": "demo-loadbalancer",
+    "types": [
+     "exit",
+     "connect",
+     "loop_blocked",
+     "lost"
+    ],
+    "from": "-30d",
+    "limit": 50
+   },
+   "response": [
+    {
+     "ts": "2026-11-03T16:15:06.551Z",
+     "type": "lost",
+     "agentId": "468da1cf0a8c0b00dfdbdfb3cf387300ba43561e",
+     "app": "demo-loadbalancer",
+     "details": {
+      "lastSeen": "2026-11-03T16:15:06.551Z",
+      "declaredAt": "2026-11-03T16:30:09.025Z",
+      "lostAfterMs": 900000
+     }
+    },
+    {
+     "ts": "2026-10-20T21:17:37.640Z",
+     "type": "lost",
+     "agentId": "bc75cda8266b1d00973fc4a1ef53770023a922c2",
+     "app": "demo-loadbalancer",
+     "details": {
+      "lastSeen": "2026-10-20T21:17:37.640Z",
+      "declaredAt": "2026-10-21T13:47:41.839Z",
+      "lostAfterMs": 900000
+     }
+    },
+    {
+     "ts": "2026-10-20T14:28:18.850Z",
+     "type": "connect",
+     "agentId": "bc75cda8266b1d00973fc4a1ef53770023a922c2",
+     "app": "demo-loadbalancer",
+     "details": {
+      "sessionId": "37b8f118-ae77-410e-b246-5f48ac282cac",
+      "gatewayId": "pop-os-363856",
+      "peer": "127.0.0.1:57986",
+      "host": "host.docker.internal:47051",
+      "nsolidVersion": "node-v24.19.0-nsolid-v6.3.6"
+     }
+    },
+    {
+     "ts": "2026-10-20T13:09:00.268Z",
+     "type": "exit",
+     "agentId": "71c9a93a238c32006f8dbcaf53936100633ab1cd",
+     "app": "demo-loadbalancer",
+     "exitCode": 1,
+     "details": {}
+    },
+    {
+     "ts": "2026-10-20T13:01:48.815Z",
+     "type": "exit",
+     "agentId": "9d9f01f475261c005972c6feed986d00a37b6d53",
+     "app": "demo-loadbalancer",
+     "exitCode": 1,
+     "details": {}
+    },
+    {
+     "ts": "2026-10-20T12:55:42.571Z",
+     "type": "exit",
+     "agentId": "3f69d142268c1f00bd1157624f8788002b4b6ff8",
+     "app": "demo-loadbalancer",
+     "exitCode": 1,
+     "details": {}
+    },
+    {
+     "ts": "2026-10-20T12:43:32.588Z",
+     "type": "exit",
+     "agentId": "a66afe8bff4f7800ad0ab747d864b00009d23940",
+     "app": "demo-loadbalancer",
+     "exitCode": 1,
+     "details": {}
+    },
+    {
+     "ts": "2026-10-20T12:36:26.759Z",
+     "type": "exit",
+     "agentId": "16c1fb2f0aff050022796685db023a0012fe51e0",
+     "app": "demo-loadbalancer",
+     "exitCode": 1,
+     "details": {}
+    },
+    {
+     "ts": "2026-10-20T12:33:23.975Z",
+     "type": "exit",
+     "agentId": "9b2241fc55481200fdf90754f93d5c00af4ccd7a",
+     "app": "demo-loadbalancer",
+     "exitCode": 1,
+     "details": {}
+    },
+    {
+     "ts": "2026-10-20T12:16:09.206Z",
+     "type": "exit",
+     "agentId": "b742027a91924100a6fe61354696a600b23822ea",
+     "app": "demo-loadbalancer",
+     "exitCode": 1,
+     "details": {}
+    },
+    {
+     "ts": "2026-10-20T12:11:45.319Z",
+     "type": "exit",
+     "agentId": "0806ea43da355c00990806582ca1b60062e19252",
+     "app": "demo-loadbalancer",
+     "exitCode": 1,
+     "details": {}
+    },
+    {
+     "ts": "2026-10-20T12:11:45.268Z",
+     "type": "loop_blocked",
+     "agentId": "0806ea43da355c00990806582ca1b60062e19252",
+     "app": "demo-loadbalancer",
+     "blockedForMs": 747,
+     "frames": [
+      "logger (node:internal/util/debuglog:120:18)",
+      "scanForModules (node:nsolid:1254:5)",
+      "genPackageList (node:nsolid:1218:5)",
+      "start (node:nsolid:701:5)",
+      "node:internal/nsolid_loader:33:53"
+     ]
+    },
+    {
+     "ts": "2026-10-19T20:27:04.220Z",
+     "type": "lost",
+     "agentId": "00891841f6945600581c93054c556800339ccad7",
+     "app": "demo-loadbalancer",
+     "details": {
+      "lastSeen": "2026-10-19T20:27:04.220Z",
+      "declaredAt": "2026-10-20T12:13:05.279Z",
+      "lostAfterMs": 900000,
+      "lastCloseReason": "agent_closed"
+     }
+    },
+    {
+     "ts": "2026-10-19T14:37:34.071Z",
+     "type": "exit",
+     "agentId": "7524805e47ed1900f870d495af648f00270c4a30",
+     "app": "demo-loadbalancer",
+     "exitCode": 15,
+     "details": {}
+    },
+    {
+     "ts": "2026-10-09T12:25:48.942Z",
+     "type": "exit",
+     "agentId": "b473c5c9f6e94b001342454b23e4af00d6e1f1a5",
+     "app": "demo-loadbalancer",
+     "exitCode": 1,
+     "details": {}
+    },
+    {
+     "ts": "2026-10-09T12:13:40.380Z",
+     "type": "exit",
+     "agentId": "227576fe2cf931008f4e5f0fad07a1009477b6d4",
+     "app": "demo-loadbalancer",
+     "exitCode": 1,
+     "details": {}
+    },
+    {
+     "ts": "2026-10-08T17:51:40.655Z",
+     "type": "lost",
+     "agentId": "993f953a6f384d007c9a2f80d7fa6000a82261f3",
+     "app": "demo-loadbalancer",
+     "details": {
+      "lastSeen": "2026-10-08T17:51:40.655Z",
+      "declaredAt": "2026-10-09T12:02:10.806Z",
+      "lostAfterMs": 900000
+     }
+    },
+    {
+     "ts": "2026-10-08T12:50:34.110Z",
+     "type": "exit",
+     "agentId": "f794bed853866c0099d41356a61ec200a37bdb62",
+     "app": "demo-loadbalancer",
+     "exitCode": 15,
+     "details": {}
+    },
+    {
+     "ts": "2026-10-08T12:47:08.412Z",
+     "type": "exit",
+     "agentId": "0beec366b843630081504eacd2a6a800b1e23a3f",
+     "app": "demo-loadbalancer",
+     "exitCode": 15,
+     "details": {}
+    },
+    {
+     "ts": "2026-10-08T12:41:25.860Z",
+     "type": "exit",
+     "agentId": "5ee261bf9e825f0031875534b085ce008509028d",
+     "app": "demo-loadbalancer",
+     "exitCode": 15,
+     "details": {}
+    },
+    {
+     "ts": "2026-10-08T12:35:53.858Z",
+     "type": "exit",
+     "agentId": "8103515ebf2f4100fae6e0b645a7a000ae8287e5",
+     "app": "demo-loadbalancer",
+     "exitCode": 15,
+     "details": {}
+    },
+    {
+     "ts": "2026-10-08T12:21:14.963Z",
+     "type": "exit",
+     "agentId": "1ff5a39c82882e00c7afdbda105c97000a15020b",
+     "app": "demo-loadbalancer",
+     "exitCode": 15,
+     "details": {}
+    },
+    {
+     "ts": "2026-10-08T12:04:43.049Z",
+     "type": "exit",
+     "agentId": "7a38922aee0b350091851f56412ea500625fc26a",
+     "app": "demo-loadbalancer",
+     "exitCode": 15,
+     "details": {}
+    }
+   ]
+  },
+  {
+   "tool": "fleet_snapshot",
+   "input": {
+    "tenant": "dev",
+    "where": "app == \"demo-loadbalancer\"",
+    "groupBy": "hostname"
+   },
+   "response": {
+    "connected": 13,
+    "matched": 1,
+    "agents": [
+     {
+      "agentId": "e729fa2829fe6a001a4910545062d30074b5cd65",
+      "app": "demo-loadbalancer",
+      "hostname": "5832756854d9",
+      "metrics": {
+       "uptime": 1856,
+       "free_mem": 1279426560,
+       "total_mem": 4100898816,
+       "rss": 36163584,
+       "load_1m": 10.68,
+       "cpu_percent": 0.2643247748362533,
+       "active_handles": 2,
+       "active_requests": 0,
+       "total_heap_size": 18427904,
+       "used_heap_size": 17193936,
+       "heap_size_limit": 2251816960,
+       "external_memory": 2818637,
+       "loop_utilization": 0.000010765822783599002,
+       "loop_estimated_lag": 0,
+       "gc_dur_us.p99": 0,
+       "dns.p99": 0,
+       "http_client.p50": 0,
+       "http_client.p99": 0,
+       "http_server.p50": 0,
+       "http_server.p99": 0
+      }
+     }
+    ],
+    "groups": [
+     {
+      "key": "5832756854d9",
+      "agents": 1,
+      "metrics": {
+       "uptime": {
+        "avg": 1856,
+        "max": 1856,
+        "count": 1
+       },
+       "free_mem": {
+        "avg": 1279426560,
+        "max": 1279426560,
+        "count": 1
+       },
+       "total_mem": {
+        "avg": 4100898816,
+        "max": 4100898816,
+        "count": 1
+       },
+       "rss": {
+        "avg": 36163584,
+        "max": 36163584,
+        "count": 1
+       },
+       "load_1m": {
+        "avg": 10.68,
+        "max": 10.68,
+        "count": 1
+       },
+       "cpu_percent": {
+        "avg": 0.2643247748362533,
+        "max": 0.2643247748362533,
+        "count": 1
+       },
+       "active_handles": {
+        "avg": 2,
+        "max": 2,
+        "count": 1
+       },
+       "active_requests": {
+        "avg": 0,
+        "max": 0,
+        "count": 1
+       },
+       "total_heap_size": {
+        "avg": 18427904,
+        "max": 18427904,
+        "count": 1
+       },
+       "used_heap_size": {
+        "avg": 17193936,
+        "max": 17193936,
+        "count": 1
+       },
+       "heap_size_limit": {
+        "avg": 2251816960,
+        "max": 2251816960,
+        "count": 1
+       },
+       "external_memory": {
+        "avg": 2818637,
+        "max": 2818637,
+        "count": 1
+       },
+       "loop_utilization": {
+        "avg": 0.000010765822783599002,
+        "max": 0.000010765822783599002,
+        "count": 1
+       },
+       "loop_estimated_lag": {
+        "avg": 0,
+        "max": 0,
+        "count": 1
+       },
+       "gc_dur_us.p99": {
+        "avg": 0,
+        "max": 0,
+        "count": 1
+       },
+       "dns.p99": {
+        "avg": 0,
+        "max": 0,
+        "count": 1
+       },
+       "http_client.p50": {
+        "avg": 0,
+        "max": 0,
+        "count": 1
+       },
+       "http_client.p99": {
+        "avg": 0,
+        "max": 0,
+        "count": 1
+       },
+       "http_server.p50": {
+        "avg": 0,
+        "max": 0,
+        "count": 1
+       },
+       "http_server.p99": {
+        "avg": 0,
+        "max": 0,
+        "count": 1
+       }
+      }
+     }
+    ]
+   }
+  },
+  {
+   "tool": "fleet_snapshot",
+   "input": {
+    "tenant": "dev",
+    "limit": 50
+   },
+   "response": {
+    "connected": 13,
+    "matched": 13,
+    "agents": [
+     {
+      "agentId": "e729fa2829fe6a001a4910545062d30074b5cd65",
+      "app": "demo-loadbalancer",
+      "hostname": "5832756854d9",
+      "metrics": {
+       "uptime": 1856,
+       "free_mem": 1279426560,
+       "total_mem": 4100898816,
+       "rss": 36163584,
+       "load_1m": 10.68,
+       "cpu_percent": 0.2643247748362533,
+       "active_handles": 2,
+       "active_requests": 0,
+       "total_heap_size": 18427904,
+       "used_heap_size": 17193936,
+       "heap_size_limit": 2251816960,
+       "external_memory": 2818637,
+       "loop_utilization": 0.000010765822783599002,
+       "loop_estimated_lag": 0,
+       "gc_dur_us.p99": 0,
+       "dns.p99": 0,
+       "http_client.p50": 0,
+       "http_client.p99": 0,
+       "http_server.p50": 0,
+       "http_server.p99": 0
+      }
+     },
+     {
+      "agentId": "549a6afff5155100fe140ad52ed25600565db6ce",
+      "app": "demo-uiserver",
+      "hostname": "75d5ae7e904f",
+      "metrics": {
+       "uptime": 1871,
+       "free_mem": 1316544512,
+       "total_mem": 4100898816,
+       "rss": 31809536,
+       "load_1m": 10.84,
+       "cpu_percent": 0.21699565984465258,
+       "active_handles": 3,
+       "active_requests": 0,
+       "total_heap_size": 15126528,
+       "used_heap_size": 13262344,
+       "heap_size_limit": 2251816960,
+       "external_memory": 2991619,
+       "loop_utilization": 0.000009070882400947027,
+       "loop_estimated_lag": 0,
+       "gc_dur_us.p99": 0,
+       "dns.p99": 0,
+       "http_client.p50": 0,
+       "http_client.p99": 0,
+       "http_server.p50": 0,
+       "http_server.p99": 0
+      }
+     },
+     {
+      "agentId": "a55377c368615e00af32304f91888d001cbb92e3",
+      "app": "demo-worker-blocking",
+      "hostname": "641b3c2760fb",
+      "metrics": {
+       "uptime": 1890,
+       "free_mem": 1318125568,
+       "total_mem": 4100898816,
+       "rss": 37597184,
+       "load_1m": 10.97,
+       "cpu_percent": 0.2389922378314554,
+       "active_handles": 2,
+       "active_requests": 0,
+       "total_heap_size": 14340096,
+       "used_heap_size": 10919376,
+       "heap_size_limit": 2251816960,
+       "external_memory": 2780180,
+       "loop_utilization": 0.0000816046065992391,
+       "loop_estimated_lag": 2.2798743402950247e-176,
+       "gc_dur_us.p99": 315,
+       "dns.p99": 0,
+       "http_client.p50": 0,
+       "http_client.p99": 0,
+       "http_server.p50": 0,
+       "http_server.p99": 0
+      }
+     },
+     {
+      "agentId": "17d1fdfbf38857003f7866ed5445a300223ac8a1",
+      "app": "demo-worker-cluster",
+      "hostname": "579344d95a57",
+      "metrics": {
+       "uptime": 965,
+       "free_mem": 1317285888,
+       "total_mem": 4100898816,
+       "rss": 83718144,
+       "load_1m": 10.65,
+       "cpu_percent": 0.22281508823217747,
+       "active_handles": 2,
+       "active_requests": 0,
+       "total_heap_size": 12079104,
+       "used_heap_size": 10531712,
+       "heap_size_limit": 2251816960,
+       "external_memory": 2772242,
+       "loop_utilization": 0.000026676018228359713,
+       "loop_estimated_lag": 0,
+       "gc_dur_us.p99": 0,
+       "dns.p99": 0,
+       "http_client.p50": 0,
+       "http_client.p99": 0,
+       "http_server.p50": 0,
+       "http_server.p99": 0
+      }
+     },
+     {
+      "agentId": "1e9a47c4e9176c006147b68df7cde40005853aab",
+      "app": "demo-worker-cluster",
+      "hostname": "579344d95a57",
+      "metrics": {
+       "uptime": 1870,
+       "free_mem": 1288728576,
+       "total_mem": 4100898816,
+       "rss": 30113792,
+       "load_1m": 10.84,
+       "cpu_percent": 0.20993828946064996,
+       "active_handles": 11,
+       "active_requests": 0,
+       "total_heap_size": 9359360,
+       "used_heap_size": 8645496,
+       "heap_size_limit": 2251816960,
+       "external_memory": 2563200,
+       "loop_utilization": 0.0000932196212561377,
+       "loop_estimated_lag": 8.054449381769141e-33,
+       "gc_dur_us.p99": 0,
+       "dns.p99": 0,
+       "http_client.p50": 0,
+       "http_client.p99": 0,
+       "http_server.p50": 0,
+       "http_server.p99": 0
+      }
+     },
+     {
+      "agentId": "201916513b4a2000a24ba62361995e0078277d1f",
+      "app": "demo-worker-cluster",
+      "hostname": "579344d95a57",
+      "metrics": {
+       "uptime": 65,
+       "free_mem": 1274851328,
+       "total_mem": 4100898816,
+       "rss": 105611264,
+       "load_1m": 10.65,
+       "cpu_percent": 0.19800222925314945,
+       "active_handles": 2,
+       "active_requests": 0,
+       "total_heap_size": 33837056,
+       "used_heap_size": 10660136,
+       "heap_size_limit": 2251816960,
+       "external_memory": 2772437,
+       "loop_utilization": 0.000042569642856119484,
+       "loop_estimated_lag": 4.028326809090215e-7,
+       "gc_dur_us.p99": 0,
+       "dns.p99": 0,
+       "http_client.p50": 0,
+       "http_client.p99": 0,
+       "http_server.p50": 0,
+       "http_server.p99": 0
+      }
+     },
+     {
+      "agentId": "9a9056ec9aa1230072865a6d31775400fbaa475b",
+      "app": "demo-worker-cluster",
+      "hostname": "579344d95a57",
+      "metrics": {
+       "uptime": 365,
+       "free_mem": 1296068608,
+       "total_mem": 4100898816,
+       "rss": 83521536,
+       "load_1m": 10.65,
+       "cpu_percent": 0.23481326920078185,
+       "active_handles": 2,
+       "active_requests": 0,
+       "total_heap_size": 12603392,
+       "used_heap_size": 10516328,
+       "heap_size_limit": 2251816960,
+       "external_memory": 2772242,
+       "loop_utilization": 0.00002690110245735682,
+       "loop_estimated_lag": 5.015305292475488e-69,
+       "gc_dur_us.p99": 0,
+       "dns.p99": 0,
+       "http_client.p50": 0,
+       "http_client.p99": 0,
+       "http_server.p50": 0,
+       "http_server.p99": 0
+      }
+     },
+     {
+      "agentId": "d13a02225ea34600be43e7fcbef4a50057f4a11b",
+      "app": "demo-worker-cluster",
+      "hostname": "579344d95a57",
+      "metrics": {
+       "uptime": 675,
+       "free_mem": 1266135040,
+       "total_mem": 4100898816,
+       "rss": 83927040,
+       "load_1m": 10.85,
+       "cpu_percent": 0.22861459810099846,
+       "active_handles": 2,
+       "active_requests": 0,
+       "total_heap_size": 12341248,
+       "used_heap_size": 10519528,
+       "heap_size_limit": 2251816960,
+       "external_memory": 2772242,
+       "loop_utilization": 0.000017146670504102857,
+       "loop_estimated_lag": 3.042827769177034e-202,
+       "gc_dur_us.p99": 0,
+       "dns.p99": 0,
+       "http_client.p50": 0,
+       "http_client.p99": 0,
+       "http_server.p50": 0,
+       "http_server.p99": 0
+      }
+     },
+     {
+      "agentId": "8ba9735bc1850f00f1598249cffc7400ef9e1de6",
+      "app": "demo-worker-leaky",
+      "hostname": "cb9c55265ae5",
+      "metrics": {
+       "active_handles": 2,
+       "active_requests": 0,
+       "total_heap_size": 19582976,
+       "used_heap_size": 16045728,
+       "heap_size_limit": 2251816960,
+       "external_memory": 2779751,
+       "loop_utilization": 0.00009163651657977985,
+       "loop_estimated_lag": 1.969600400366946e-56,
+       "gc_dur_us.p99": 203,
+       "dns.p99": 0,
+       "http_client.p50": 0,
+       "http_client.p99": 0,
+       "http_server.p50": 0,
+       "http_server.p99": 0,
+       "uptime": 1870,
+       "free_mem": 1276551168,
+       "total_mem": 4100898816,
+       "rss": 57372672,
+       "load_1m": 10.84,
+       "cpu_percent": 0.21879253733487594
+      }
+     },
+     {
+      "agentId": "db2d34be225143008d9f6d7744d65e001e3c5115",
+      "app": "demo-worker-minified",
+      "hostname": "0dc86d653089",
+      "metrics": {
+       "uptime": 1870,
+       "free_mem": 1316773888,
+       "total_mem": 4100898816,
+       "rss": 47321088,
+       "load_1m": 10.84,
+       "cpu_percent": 0.25316766543336927,
+       "active_handles": 3,
+       "active_requests": 0,
+       "total_heap_size": 16175104,
+       "used_heap_size": 14765128,
+       "heap_size_limit": 2251816960,
+       "external_memory": 2779536,
+       "loop_utilization": 0.00008715672882216668,
+       "loop_estimated_lag": 2.146469643329959e-133,
+       "gc_dur_us.p99": 427,
+       "dns.p99": 0,
+       "http_client.p50": 0,
+       "http_client.p99": 0,
+       "http_server.p50": 0,
+       "http_server.p99": 0
+      }
+     },
+     {
+      "agentId": "4a875a466a713900cd90212846673d0030ddd5e3",
+      "app": "demo-worker-simple",
+      "hostname": "512b6e94839b",
+      "metrics": {
+       "uptime": 1870,
+       "free_mem": 1316544512,
+       "total_mem": 4100898816,
+       "rss": 37969920,
+       "load_1m": 10.84,
+       "cpu_percent": 0.24924850959484177,
+       "active_handles": 2,
+       "active_requests": 0,
+       "total_heap_size": 13029376,
+       "used_heap_size": 10791232,
+       "heap_size_limit": 2251816960,
+       "external_memory": 2780156,
+       "loop_utilization": 0.00007221701920612741,
+       "loop_estimated_lag": 3.0310520332772e-31,
+       "gc_dur_us.p99": 357,
+       "dns.p99": 0,
+       "http_client.p50": 0,
+       "http_client.p99": 0,
+       "http_server.p50": 0,
+       "http_server.p99": 0
+      }
+     },
+     {
+      "agentId": "76fd3664030b4e0062e1936bc6508d008c286c63",
+      "app": "demo-worker-slow",
+      "hostname": "3bd12191729c",
+      "metrics": {
+       "active_handles": 2,
+       "active_requests": 0,
+       "total_heap_size": 13029376,
+       "used_heap_size": 10968056,
+       "heap_size_limit": 2251816960,
+       "external_memory": 2757098,
+       "loop_utilization": 0.00007383751718083046,
+       "loop_estimated_lag": 8.845572198761545e-43,
+       "gc_dur_us.p99": 336,
+       "dns.p99": 0,
+       "http_client.p50": 0,
+       "http_client.p99": 0,
+       "http_server.p50": 0,
+       "http_server.p99": 0,
+       "uptime": 1870,
+       "free_mem": 1287892992,
+       "total_mem": 4100898816,
+       "rss": 54022144,
+       "load_1m": 10.84,
+       "cpu_percent": 0.21623530481120143
+      }
+     },
+     {
+      "agentId": "da36c7f7ae0a12004918f96798f47b00e9c2bdd8",
+      "app": "demo-worker-threads",
+      "hostname": "494d8aac476b",
+      "workers": 16,
+      "metrics": {
+       "uptime": 1871,
+       "free_mem": 1316773888,
+       "total_mem": 4100898816,
+       "rss": 149348352,
+       "load_1m": 10.84,
+       "cpu_percent": 0.34200615731377193,
+       "active_handles": 19,
+       "active_requests": 0,
+       "total_heap_size": 13815808,
+       "used_heap_size": 12324904,
+       "heap_size_limit": 2251816960,
+       "external_memory": 2784595,
+       "loop_utilization": 0.00009500966436036155,
+       "loop_estimated_lag": 1.0375329624304482e-46,
+       "gc_dur_us.p99": 0,
+       "dns.p99": 0,
+       "http_client.p50": 0,
+       "http_client.p99": 0,
+       "http_server.p50": 0,
+       "http_server.p99": 0
+      }
+     }
+    ]
+   }
+  },
+  {
+   "tool": "get_agent",
+   "input": {
+    "tenant": "dev",
+    "agentId": "e729fa2829fe6a001a4910545062d30074b5cd65"
+   },
+   "response": {
+    "agentId": "e729fa2829fe6a001a4910545062d30074b5cd65",
+    "app": "demo-loadbalancer",
+    "appVersion": "1.0.0",
+    "hostname": "5832756854d9",
+    "pid": 1,
+    "platform": "linux",
+    "arch": "x64",
+    "nodeVersion": "24.19.0",
+    "nsolidVersion": "6.3.6",
+    "tags": [
+     "demo"
+    ],
+    "status": "connected",
+    "sessionId": "bf587ce5-ee4b-4c8d-8a6a-4f2ea990dded",
+    "packageSetHash": "159d33a1ade4a7677ad5e6f41cb46b001541599dfd1ed27af4b733d5852936e1",
+    "clockSkew": -11,
+    "spanClockSkew": -926,
+    "firstSeen": "2026-11-03T16:15:50.024Z",
+    "lastSeen": "2026-11-03T16:47:08.995Z",
+    "info": {
+     "id": "e729fa2829fe6a001a4910545062d30074b5cd65",
+     "app": "demo-loadbalancer",
+     "pid": 1,
+     "arch": "x64",
+     "main": "/app/loadbalancer.js",
+     "tags": [
+      "demo"
+     ],
+     "nodeEnv": "prod",
+     "cpuCores": 16,
+     "cpuModel": "AMD Ryzen 9 5900HS with Radeon Graphics",
+     "execPath": "/usr/local/bin/nsolid",
+     "hostname": "5832756854d9",
+     "platform": "linux",
+     "totalMem": 4100898816,
+     "versions": {
+      "tz": "2026b",
+      "uv": "1.52.1",
+      "v8": "13.6.233.17-node.51",
+      "ada": "3.4.4",
+      "icu": "78.3",
+      "zmq": "4.3.5",
+      "ares": "1.34.6",
+      "cldr": "48.0",
+      "curl": "8.21.0",
+      "grpc": "1.80.0",
+      "napi": "10",
+      "node": "24.19.0",
+      "zlib": "1.3.2.1-motley-3246f1b",
+      "zstd": "1.5.7",
+      "acorn": "8.17.0",
+      "amaro": "1.1.10",
+      "merve": "1.2.2",
+      "brotli": "1.2.0",
+      "llhttp": "9.4.3",
+      "nbytes": "0.1.4",
+      "ngtcp2": "",
+      "nsolid": "6.3.6",
+      "sodium": "1.0.21",
+      "sqlite": "3.53.3",
+      "undici": "7.29.0",
+      "uvwasi": "0.0.23",
+      "modules": "137",
+      "ncrypto": "0.0.1",
+      "nghttp2": "1.69.0",
+      "nghttp3": "",
+      "openssl": "3.5.7",
+      "simdutf": "6.4.0",
+      "unicode": "17.0",
+      "nlohmann": "3.12.0",
+      "protobuf": "7.34.0",
+      "simdjson": "4.6.4",
+      "opentelemetry": "1.27.0"
+     },
+     "appVersion": "1.0.0",
+     "processStart": 1793722549330,
+     "kernelVersion": 396364
+    },
+    "config": {
+     "tags": [
+      "demo"
+     ],
+     "interval": 5000,
+     "pauseMetrics": false,
+     "statsdBucket": "nsolid.${env}.${app}.${hostname}.${shortId}",
+     "assetsEnabled": true,
+     "contCpuProfile": false,
+     "tracingEnabled": true,
+     "promiseTracking": false,
+     "redactSnapshots": true,
+     "traceSampleRate": 1,
+     "blockedLoopThreshold": 200,
+     "tracingModulesBlacklist": 0
+    },
+    "startupTimes": {
+     "loop_start": 85186553391182,
+     "timeOrigin": 85185940382488,
+     "initialized_v8": 85185952120298,
+     "initialized_node": 85185942468430,
+     "bootstrap_complete": 85186016512523,
+     "loaded_environment": 85185989466348
+    },
+    "packageCount": 417,
+    "session": {
+     "sessionId": "bf587ce5-ee4b-4c8d-8a6a-4f2ea990dded",
+     "gatewayId": "pop-os-416259",
+     "peer": "127.0.0.1:47238",
+     "host": "host.docker.internal:47051",
+     "nsolidVersion": "node-v24.19.0-nsolid-v6.3.6",
+     "connectedAt": "2026-11-03T16:15:50.024Z"
+    },
+    "presence": {
+     "sessionId": "bf587ce5-ee4b-4c8d-8a6a-4f2ea990dded",
+     "gatewayId": "pop-os-416259",
+     "connectedAt": "2026-11-03T16:15:50.024Z",
+     "refreshedAt": "2026-11-03T16:47:05.032Z"
+    },
+    "runtime": {
+     "version": "24.19.0",
+     "line": {
+      "line": 24,
+      "codename": "Krypton",
+      "start": "2025-05-06",
+      "lts": "2025-10-28",
+      "maintenance": "2026-10-20",
+      "end": "2028-04-30",
+      "latest": "24.22.2",
+      "latestAt": "2026-10-27",
+      "status": "maintenance"
+     },
+     "advisories": [
+      {
+       "id": "NODE-CORE-196",
+       "aliases": [
+        "CVE-2026-105482"
+       ],
+       "severity": "high",
+       "summary": "dns.resolve truncates names containing NUL char",
+       "fixed": "24.22.1",
+       "platforms": [],
+       "url": "https://nodejs.org/en/blog/vulnerability/october-2026-security-releases"
+      },
+      {
+       "id": "NODE-CORE-197",
+       "aliases": [
+        "CVE-2026-105483"
+       ],
+       "severity": "high",
+       "summary": "TLS certificate hostname bypass when the IP is written fullwidth digits",
+       "fixed": "24.22.1",
+       "platforms": [],
+       "url": "https://nodejs.org/en/blog/vulnerability/october-2026-security-releases"
+      },
+      {
+       "id": "NODE-CORE-198",
+       "aliases": [
+        "CVE-2026-106069"
+       ],
+       "severity": "high",
+       "summary": "TLS certificate hostname bypass when the host loosely resolves to an IP address",
+       "fixed": "24.22.1",
+       "platforms": [],
+       "url": "https://nodejs.org/en/blog/vulnerability/october-2026-security-releases"
+      },
+      {
+       "id": "NODE-CORE-204",
+       "aliases": [
+        "CVE-2026-111497"
+       ],
+       "severity": "high",
+       "summary": "Node.js Brotli decoder out-of-bounds write permits remote code execution",
+       "fixed": "24.22.1",
+       "platforms": [],
+       "url": "https://nodejs.org/en/blog/vulnerability/october-2026-security-releases"
+      },
+      {
+       "id": "NODE-CORE-195",
+       "aliases": [
+        "CVE-2026-105481"
+       ],
+       "severity": "medium",
+       "summary": "Keep-alive socket process a response that was written before the request was sent",
+       "fixed": "24.22.1",
+       "platforms": [],
+       "url": "https://nodejs.org/en/blog/vulnerability/october-2026-security-releases"
+      },
+      {
+       "id": "NODE-CORE-201",
+       "aliases": [
+        "CVE-2026-106072"
+       ],
+       "severity": "medium",
+       "summary": "Improper certificate validation for non-canonical IPv4 hostnames allows DNS SANs to authenticate IP endpoints",
+       "fixed": "24.22.1",
+       "platforms": [],
+       "url": "https://nodejs.org/en/blog/vulnerability/october-2026-security-releases"
+      },
+      {
+       "id": "NODE-CORE-203",
+       "aliases": [
+        "CVE-2026-106074"
+       ],
+       "severity": "medium",
+       "summary": "crypto.randomUUID() and randomInt() entropy caches are saved into user-land startup snapshots and SEAs, so every process repeats the same values",
+       "fixed": "24.22.1",
+       "platforms": [],
+       "url": "https://nodejs.org/en/blog/vulnerability/october-2026-security-releases"
+      },
+      {
+       "id": "NODE-CORE-202",
+       "aliases": [
+        "CVE-2026-106073"
+       ],
+       "severity": "low",
+       "summary": "Permission Model bypass with fs.realpathSync",
+       "fixed": "24.22.1",
+       "platforms": [],
+       "url": "https://nodejs.org/en/blog/vulnerability/october-2026-security-releases"
+      }
+     ],
+     "severity": "high",
+     "fixed": "24.22.1",
+     "endsInDays": 544,
+     "endingSoon": false
+    }
+   }
+  },
+  {
+   "tool": "agent_config",
+   "input": {
+    "tenant": "dev",
+    "agentId": "e729fa2829fe6a001a4910545062d30074b5cd65"
+   },
+   "response": {
+    "state": "converged",
+    "stateAt": "2026-11-03T16:15:53.104Z",
+    "observed": {
+     "tags": [
+      "demo"
+     ],
+     "interval": 5000,
+     "pauseMetrics": false,
+     "statsdBucket": "nsolid.${env}.${app}.${hostname}.${shortId}",
+     "assetsEnabled": true,
+     "contCpuProfile": false,
+     "tracingEnabled": true,
+     "promiseTracking": false,
+     "redactSnapshots": true,
+     "traceSampleRate": 1,
+     "blockedLoopThreshold": 200,
+     "tracingModulesBlacklist": 0
+    },
+    "baseline": {
+     "tags": [
+      "demo"
+     ],
+     "interval": 5000,
+     "pauseMetrics": false,
+     "statsdBucket": "nsolid.${env}.${app}.${hostname}.${shortId}",
+     "assetsEnabled": true,
+     "contCpuProfile": false,
+     "tracingEnabled": true,
+     "promiseTracking": false,
+     "redactSnapshots": true,
+     "traceSampleRate": 1,
+     "blockedLoopThreshold": 200,
+     "tracingModulesBlacklist": 0
+    },
+    "desired": {
+     "redactSnapshots": true
+    },
+    "sources": {
+     "redactSnapshots": "platform"
+    },
+    "changes": {},
+    "drift": []
+   }
+  },
+  {
+   "tool": "list_threads",
+   "input": {
+    "tenant": "dev",
+    "agentId": "e729fa2829fe6a001a4910545062d30074b5cd65"
+   },
+   "response": {
+    "from": "2026-11-03T16:32:19.848Z",
+    "to": "2026-11-03T16:47:19.848Z",
+    "threads": [
+     {
+      "threadId": 0,
+      "running": true,
+      "metrics": {
+       "active_handles": 2,
+       "active_requests": 0,
+       "external_memory": 2818637,
+       "heap_size_limit": 2251816960,
+       "loop_estimated_lag": 0,
+       "loop_idle_percent": 99.99900332878488,
+       "loop_utilization": 0.000009966712151211797,
+       "total_heap_size": 18427904,
+       "used_heap_size": 17194544
+      },
+      "perSecond": {
+       "http_client_count": 0,
+       "http_server_count": 0
+      }
+     }
+    ]
+   }
+  },
+  {
+   "tool": "query_metric",
+   "input": {
+    "tenant": "dev",
+    "metric": "loop_utilization",
+    "app": "demo-loadbalancer",
+    "from": "-15m"
+   },
+   "response": {
+    "metric": "loop_utilization",
+    "agg": "avg",
+    "resolution": "raw",
+    "stepMs": 1000,
+    "seriesCount": 1,
+    "series": [
+     {
+      "labels": {
+       "agentId": "e729fa2829fe6a001a4910545062d30074b5cd65"
+      },
+      "points": 180,
+      "first": "2026-11-03T16:32:35.000Z",
+      "last": "2026-11-03T16:47:30.000Z",
+      "min": 0,
+      "max": 0,
+      "avg": 0,
+      "latest": 0,
+      "sampled": [
+       [
+        1793723555000,
+        0
+       ],
+       [
+        1793723580000,
+        0
+       ],
+       [
+        1793723605000,
+        0
+       ],
+       [
+        1793723630000,
+        0
+       ],
+       [
+        1793723655000,
+        0
+       ],
+       [
+        1793723680000,
+        0
+       ],
+       [
+        1793723705000,
+        0
+       ],
+       [
+        1793723730000,
+        0
+       ],
+       [
+        1793723755000,
+        0
+       ],
+       [
+        1793723780000,
+        0
+       ],
+       [
+        1793723805000,
+        0
+       ],
+       [
+        1793723830000,
+        0
+       ],
+       [
+        1793723855000,
+        0
+       ],
+       [
+        1793723880000,
+        0
+       ],
+       [
+        1793723905000,
+        0
+       ],
+       [
+        1793723930000,
+        0
+       ],
+       [
+        1793723955000,
+        0
+       ],
+       [
+        1793723980000,
+        0
+       ],
+       [
+        1793724005000,
+        0
+       ],
+       [
+        1793724030000,
+        0
+       ],
+       [
+        1793724055000,
+        0
+       ],
+       [
+        1793724080000,
+        0
+       ],
+       [
+        1793724105000,
+        0
+       ],
+       [
+        1793724130000,
+        0
+       ],
+       [
+        1793724155000,
+        0
+       ],
+       [
+        1793724180000,
+        0
+       ],
+       [
+        1793724205000,
+        0
+       ],
+       [
+        1793724230000,
+        0
+       ],
+       [
+        1793724255000,
+        0
+       ],
+       [
+        1793724280000,
+        0
+       ],
+       [
+        1793724305000,
+        0
+       ],
+       [
+        1793724330000,
+        0
+       ],
+       [
+        1793724355000,
+        0
+       ],
+       [
+        1793724380000,
+        0
+       ],
+       [
+        1793724405000,
+        0
+       ],
+       [
+        1793724430000,
+        0
+       ]
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "tool": "query_metric",
+   "input": {
+    "tenant": "dev",
+    "metric": "loop_estimated_lag",
+    "app": "demo-loadbalancer",
+    "from": "-15m"
+   },
+   "response": {
+    "metric": "loop_estimated_lag",
+    "unit": "ms",
+    "agg": "avg",
+    "resolution": "raw",
+    "stepMs": 1000,
+    "seriesCount": 1,
+    "series": [
+     {
+      "labels": {
+       "agentId": "e729fa2829fe6a001a4910545062d30074b5cd65"
+      },
+      "points": 180,
+      "first": "2026-11-03T16:32:35.000Z",
+      "last": "2026-11-03T16:47:30.000Z",
+      "min": 0,
+      "max": 0,
+      "avg": 0,
+      "latest": 0,
+      "sampled": [
+       [
+        1793723555000,
+        0
+       ],
+       [
+        1793723580000,
+        0
+       ],
+       [
+        1793723605000,
+        0
+       ],
+       [
+        1793723630000,
+        0
+       ],
+       [
+        1793723655000,
+        0
+       ],
+       [
+        1793723680000,
+        0
+       ],
+       [
+        1793723705000,
+        0
+       ],
+       [
+        1793723730000,
+        0
+       ],
+       [
+        1793723755000,
+        0
+       ],
+       [
+        1793723780000,
+        0
+       ],
+       [
+        1793723805000,
+        0
+       ],
+       [
+        1793723830000,
+        0
+       ],
+       [
+        1793723855000,
+        0
+       ],
+       [
+        1793723880000,
+        0
+       ],
+       [
+        1793723905000,
+        0
+       ],
+       [
+        1793723930000,
+        0
+       ],
+       [
+        1793723955000,
+        0
+       ],
+       [
+        1793723980000,
+        0
+       ],
+       [
+        1793724005000,
+        0
+       ],
+       [
+        1793724030000,
+        0
+       ],
+       [
+        1793724055000,
+        0
+       ],
+       [
+        1793724080000,
+        0
+       ],
+       [
+        1793724105000,
+        0
+       ],
+       [
+        1793724130000,
+        0
+       ],
+       [
+        1793724155000,
+        0
+       ],
+       [
+        1793724180000,
+        0
+       ],
+       [
+        1793724205000,
+        0
+       ],
+       [
+        1793724230000,
+        0
+       ],
+       [
+        1793724255000,
+        0
+       ],
+       [
+        1793724280000,
+        0
+       ],
+       [
+        1793724305000,
+        0
+       ],
+       [
+        1793724330000,
+        0
+       ],
+       [
+        1793724355000,
+        0
+       ],
+       [
+        1793724380000,
+        0
+       ],
+       [
+        1793724405000,
+        0
+       ],
+       [
+        1793724430000,
+        0
+       ]
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "tool": "query_metric",
+   "input": {
+    "tenant": "dev",
+    "metric": "active_handles",
+    "app": "demo-loadbalancer",
+    "from": "-7d",
+    "step": "1h",
+    "groupBy": "agent"
+   },
+   "response": {
+    "metric": "active_handles",
+    "agg": "avg",
+    "resolution": "1h",
+    "stepMs": 3600000,
+    "seriesCount": 1,
+    "series": [
+     {
+      "labels": {
+       "agentId": "e729fa2829fe6a001a4910545062d30074b5cd65"
+      },
+      "points": 1,
+      "first": "2026-11-03T16:00:00.000Z",
+      "last": "2026-11-03T16:00:00.000Z",
+      "min": 2.195,
+      "max": 2.195,
+      "avg": 2.195,
+      "latest": 2.195,
+      "sampled": [
+       [
+        1793721600000,
+        2.195
+       ]
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "tool": "query_metric",
+   "input": {
+    "tenant": "dev",
+    "metric": "used_heap_size",
+    "app": "demo-loadbalancer",
+    "from": "-1h"
+   },
+   "response": {
+    "metric": "used_heap_size",
+    "unit": "byte",
+    "agg": "avg",
+    "resolution": "raw",
+    "stepMs": 5000,
+    "seriesCount": 1,
+    "series": [
+     {
+      "labels": {
+       "agentId": "e729fa2829fe6a001a4910545062d30074b5cd65"
+      },
+      "points": 380,
+      "first": "2026-11-03T16:15:50.000Z",
+      "last": "2026-11-03T16:47:30.000Z",
+      "min": 9408688,
+      "max": 17194984,
+      "avg": 15826676,
+      "latest": 17194984,
+      "sampled": [
+       [
+        1793722550000,
+        9761390
+       ],
+       [
+        1793722600000,
+        13647333
+       ],
+       [
+        1793722650000,
+        11329774
+       ],
+       [
+        1793722700000,
+        11897937
+       ],
+       [
+        1793722755000,
+        11536467
+       ],
+       [
+        1793722805000,
+        11895593
+       ],
+       [
+        1793722855000,
+        12642117
+       ],
+       [
+        1793722905000,
+        13127289
+       ],
+       [
+        1793722955000,
+        13952536
+       ],
+       [
+        1793723005000,
+        14547828
+       ],
+       [
+        1793723055000,
+        15176658
+       ],
+       [
+        1793723105000,
+        15740085
+       ],
+       [
+        1793723155000,
+        16600198
+       ],
+       [
+        1793723205000,
+        17170163
+       ],
+       [
+        1793723255000,
+        17171142
+       ],
+       [
+        1793723305000,
+        17172164
+       ],
+       [
+        1793723355000,
+        17173201
+       ],
+       [
+        1793723405000,
+        17174230
+       ],
+       [
+        1793723455000,
+        17175252
+       ],
+       [
+        1793723505000,
+        17176274
+       ],
+       [
+        1793723555000,
+        17177270
+       ],
+       [
+        1793723605000,
+        17178292
+       ],
+       [
+        1793723655000,
+        17179314
+       ],
+       [
+        1793723705000,
+        17180310
+       ],
+       [
+        1793723755000,
+        17181332
+       ],
+       [
+        1793723805000,
+        17182354
+       ],
+       [
+        1793723855000,
+        17183350
+       ],
+       [
+        1793723905000,
+        17184372
+       ],
+       [
+        1793723955000,
+        17185394
+       ],
+       [
+        1793724005000,
+        17186390
+       ],
+       [
+        1793724055000,
+        17187412
+       ],
+       [
+        1793724105000,
+        17188434
+       ],
+       [
+        1793724155000,
+        17189430
+       ],
+       [
+        1793724205000,
+        17190452
+       ],
+       [
+        1793724255000,
+        17191474
+       ],
+       [
+        1793724305000,
+        17192470
+       ],
+       [
+        1793724355000,
+        17193492
+       ],
+       [
+        1793724405000,
+        17194514
+       ]
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "tool": "query_metric",
+   "input": {
+    "tenant": "dev",
+    "metric": "rss",
+    "app": "demo-loadbalancer",
+    "from": "-1h"
+   },
+   "response": {
+    "metric": "rss",
+    "unit": "byte",
+    "agg": "avg",
+    "resolution": "raw",
+    "stepMs": 5000,
+    "seriesCount": 1,
+    "series": [
+     {
+      "labels": {
+       "agentId": "e729fa2829fe6a001a4910545062d30074b5cd65"
+      },
+      "points": 380,
+      "first": "2026-11-03T16:15:50.000Z",
+      "last": "2026-11-03T16:47:30.000Z",
+      "min": 34459648,
+      "max": 104157184,
+      "avg": 53196466,
+      "latest": 34459648,
+      "sampled": [
+       [
+        1793722550000,
+        103213466
+       ],
+       [
+        1793722600000,
+        103855718
+       ],
+       [
+        1793722650000,
+        86991667
+       ],
+       [
+        1793722700000,
+        85476147
+       ],
+       [
+        1793722755000,
+        85312307
+       ],
+       [
+        1793722805000,
+        83783680
+       ],
+       [
+        1793722855000,
+        68015718
+       ],
+       [
+        1793722905000,
+        68618650
+       ],
+       [
+        1793722955000,
+        69024973
+       ],
+       [
+        1793723005000,
+        60406170
+       ],
+       [
+        1793723055000,
+        46355251
+       ],
+       [
+        1793723105000,
+        43815322
+       ],
+       [
+        1793723155000,
+        45050266
+       ],
+       [
+        1793723205000,
+        47058944
+       ],
+       [
+        1793723255000,
+        47058944
+       ],
+       [
+        1793723305000,
+        47058944
+       ],
+       [
+        1793723355000,
+        46927872
+       ],
+       [
+        1793723405000,
+        46783693
+       ],
+       [
+        1793723455000,
+        46675558
+       ],
+       [
+        1793723505000,
+        45871923
+       ],
+       [
+        1793723555000,
+        45137920
+       ],
+       [
+        1793723605000,
+        44272845
+       ],
+       [
+        1793723655000,
+        43696128
+       ],
+       [
+        1793723705000,
+        43696128
+       ],
+       [
+        1793723755000,
+        43696128
+       ],
+       [
+        1793723805000,
+        43696128
+       ],
+       [
+        1793723855000,
+        43696128
+       ],
+       [
+        1793723905000,
+        43578163
+       ],
+       [
+        1793723955000,
+        43538842
+       ],
+       [
+        1793724005000,
+        43394662
+       ],
+       [
+        1793724055000,
+        43027661
+       ],
+       [
+        1793724105000,
+        41769370
+       ],
+       [
+        1793724155000,
+        38925107
+       ],
+       [
+        1793724205000,
+        37745459
+       ],
+       [
+        1793724255000,
+        36827955
+       ],
+       [
+        1793724305000,
+        35962880
+       ],
+       [
+        1793724355000,
+        36176691
+       ],
+       [
+        1793724405000,
+        35272294
+       ]
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "tool": "query_metric",
+   "input": {
+    "tenant": "dev",
+    "metric": "http_client_abort_count",
+    "app": "demo-loadbalancer",
+    "from": "-15m"
+   },
+   "response": {
+    "metric": "http_client_abort_count",
+    "agg": "rate",
+    "resolution": "raw",
+    "stepMs": 1000,
+    "seriesCount": 1,
+    "series": [
+     {
+      "labels": {
+       "agentId": "e729fa2829fe6a001a4910545062d30074b5cd65"
+      },
+      "points": 179,
+      "first": "2026-11-03T16:32:40.000Z",
+      "last": "2026-11-03T16:47:30.000Z",
+      "min": 0,
+      "max": 0,
+      "avg": 0,
+      "latest": 0,
+      "sampled": [
+       [
+        1793723560000,
+        0
+       ],
+       [
+        1793723585000,
+        0
+       ],
+       [
+        1793723610000,
+        0
+       ],
+       [
+        1793723635000,
+        0
+       ],
+       [
+        1793723660000,
+        0
+       ],
+       [
+        1793723685000,
+        0
+       ],
+       [
+        1793723710000,
+        0
+       ],
+       [
+        1793723735000,
+        0
+       ],
+       [
+        1793723760000,
+        0
+       ],
+       [
+        1793723785000,
+        0
+       ],
+       [
+        1793723810000,
+        0
+       ],
+       [
+        1793723835000,
+        0
+       ],
+       [
+        1793723860000,
+        0
+       ],
+       [
+        1793723885000,
+        0
+       ],
+       [
+        1793723910000,
+        0
+       ],
+       [
+        1793723935000,
+        0
+       ],
+       [
+        1793723960000,
+        0
+       ],
+       [
+        1793723985000,
+        0
+       ],
+       [
+        1793724010000,
+        0
+       ],
+       [
+        1793724035000,
+        0
+       ],
+       [
+        1793724060000,
+        0
+       ],
+       [
+        1793724085000,
+        0
+       ],
+       [
+        1793724110000,
+        0
+       ],
+       [
+        1793724135000,
+        0
+       ],
+       [
+        1793724160000,
+        0
+       ],
+       [
+        1793724185000,
+        0
+       ],
+       [
+        1793724210000,
+        0
+       ],
+       [
+        1793724235000,
+        0
+       ],
+       [
+        1793724260000,
+        0
+       ],
+       [
+        1793724285000,
+        0
+       ],
+       [
+        1793724310000,
+        0
+       ],
+       [
+        1793724335000,
+        0
+       ],
+       [
+        1793724360000,
+        0
+       ],
+       [
+        1793724385000,
+        0
+       ],
+       [
+        1793724410000,
+        0
+       ],
+       [
+        1793724435000,
+        0
+       ]
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "tool": "query_metric",
+   "input": {
+    "tenant": "dev",
+    "metric": "http_client",
+    "app": "demo-loadbalancer",
+    "from": "-15m"
+   },
+   "response": {
+    "metric": "http_client",
+    "unit": "ms",
+    "agg": "max",
+    "field": "p99",
+    "resolution": "raw",
+    "stepMs": 1000,
+    "seriesCount": 1,
+    "series": [
+     {
+      "labels": {
+       "agentId": "e729fa2829fe6a001a4910545062d30074b5cd65"
+      },
+      "points": 180,
+      "first": "2026-11-03T16:32:35.000Z",
+      "last": "2026-11-03T16:47:30.000Z",
+      "min": 0,
+      "max": 0,
+      "avg": 0,
+      "latest": 0,
+      "sampled": [
+       [
+        1793723555000,
+        0
+       ],
+       [
+        1793723580000,
+        0
+       ],
+       [
+        1793723605000,
+        0
+       ],
+       [
+        1793723630000,
+        0
+       ],
+       [
+        1793723655000,
+        0
+       ],
+       [
+        1793723680000,
+        0
+       ],
+       [
+        1793723705000,
+        0
+       ],
+       [
+        1793723730000,
+        0
+       ],
+       [
+        1793723755000,
+        0
+       ],
+       [
+        1793723780000,
+        0
+       ],
+       [
+        1793723805000,
+        0
+       ],
+       [
+        1793723830000,
+        0
+       ],
+       [
+        1793723855000,
+        0
+       ],
+       [
+        1793723880000,
+        0
+       ],
+       [
+        1793723905000,
+        0
+       ],
+       [
+        1793723930000,
+        0
+       ],
+       [
+        1793723955000,
+        0
+       ],
+       [
+        1793723980000,
+        0
+       ],
+       [
+        1793724005000,
+        0
+       ],
+       [
+        1793724030000,
+        0
+       ],
+       [
+        1793724055000,
+        0
+       ],
+       [
+        1793724080000,
+        0
+       ],
+       [
+        1793724105000,
+        0
+       ],
+       [
+        1793724130000,
+        0
+       ],
+       [
+        1793724155000,
+        0
+       ],
+       [
+        1793724180000,
+        0
+       ],
+       [
+        1793724205000,
+        0
+       ],
+       [
+        1793724230000,
+        0
+       ],
+       [
+        1793724255000,
+        0
+       ],
+       [
+        1793724280000,
+        0
+       ],
+       [
+        1793724305000,
+        0
+       ],
+       [
+        1793724330000,
+        0
+       ],
+       [
+        1793724355000,
+        0
+       ],
+       [
+        1793724380000,
+        0
+       ],
+       [
+        1793724405000,
+        0
+       ],
+       [
+        1793724430000,
+        0
+       ]
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "tool": "query_metric",
+   "input": {
+    "tenant": "dev",
+    "metric": "dns",
+    "app": "demo-loadbalancer",
+    "from": "-15m"
+   },
+   "response": {
+    "metric": "dns",
+    "unit": "ms",
+    "agg": "max",
+    "field": "p99",
+    "resolution": "raw",
+    "stepMs": 1000,
+    "seriesCount": 1,
+    "series": [
+     {
+      "labels": {
+       "agentId": "e729fa2829fe6a001a4910545062d30074b5cd65"
+      },
+      "points": 180,
+      "first": "2026-11-03T16:32:35.000Z",
+      "last": "2026-11-03T16:47:30.000Z",
+      "min": 0,
+      "max": 0,
+      "avg": 0,
+      "latest": 0,
+      "sampled": [
+       [
+        1793723555000,
+        0
+       ],
+       [
+        1793723580000,
+        0
+       ],
+       [
+        1793723605000,
+        0
+       ],
+       [
+        1793723630000,
+        0
+       ],
+       [
+        1793723655000,
+        0
+       ],
+       [
+        1793723680000,
+        0
+       ],
+       [
+        1793723705000,
+        0
+       ],
+       [
+        1793723730000,
+        0
+       ],
+       [
+        1793723755000,
+        0
+       ],
+       [
+        1793723780000,
+        0
+       ],
+       [
+        1793723805000,
+        0
+       ],
+       [
+        1793723830000,
+        0
+       ],
+       [
+        1793723855000,
+        0
+       ],
+       [
+        1793723880000,
+        0
+       ],
+       [
+        1793723905000,
+        0
+       ],
+       [
+        1793723930000,
+        0
+       ],
+       [
+        1793723955000,
+        0
+       ],
+       [
+        1793723980000,
+        0
+       ],
+       [
+        1793724005000,
+        0
+       ],
+       [
+        1793724030000,
+        0
+       ],
+       [
+        1793724055000,
+        0
+       ],
+       [
+        1793724080000,
+        0
+       ],
+       [
+        1793724105000,
+        0
+       ],
+       [
+        1793724130000,
+        0
+       ],
+       [
+        1793724155000,
+        0
+       ],
+       [
+        1793724180000,
+        0
+       ],
+       [
+        1793724205000,
+        0
+       ],
+       [
+        1793724230000,
+        0
+       ],
+       [
+        1793724255000,
+        0
+       ],
+       [
+        1793724280000,
+        0
+       ],
+       [
+        1793724305000,
+        0
+       ],
+       [
+        1793724330000,
+        0
+       ],
+       [
+        1793724355000,
+        0
+       ],
+       [
+        1793724380000,
+        0
+       ],
+       [
+        1793724405000,
+        0
+       ],
+       [
+        1793724430000,
+        0
+       ]
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "tool": "find_agents",
+   "input": {
+    "tenant": "dev",
+    "where": "status == \"connected\" && user != \"root\""
+   },
+   "response": []
+  },
+  {
+   "tool": "find_agents",
+   "input": {
+    "tenant": "dev",
+    "where": "status == \"connected\" && nodeEnv != \"production\""
+   },
+   "response": [
+    {
+     "agentId": "e729fa2829fe6a001a4910545062d30074b5cd65",
+     "app": "demo-loadbalancer",
+     "appVersion": "1.0.0",
+     "hostname": "5832756854d9",
+     "status": "connected",
+     "nsolid": "6.3.6",
+     "node": "24.19.0",
+     "tags": [
+      "demo"
+     ],
+     "lastSeen": "2026-11-03T16:47:08.995Z"
+    },
+    {
+     "agentId": "549a6afff5155100fe140ad52ed25600565db6ce",
+     "app": "demo-uiserver",
+     "appVersion": "1.0.0",
+     "hostname": "75d5ae7e904f",
+     "status": "connected",
+     "nsolid": "6.3.6",
+     "node": "24.19.0",
+     "tags": [
+      "demo"
+     ],
+     "lastSeen": "2026-11-03T16:47:08.995Z"
+    },
+    {
+     "agentId": "a55377c368615e00af32304f91888d001cbb92e3",
+     "app": "demo-worker-blocking",
+     "appVersion": "1.0.0",
+     "hostname": "641b3c2760fb",
+     "status": "connected",
+     "nsolid": "6.3.6",
+     "node": "24.19.0",
+     "tags": [
+      "blocking",
+      "demo"
+     ],
+     "lastSeen": "2026-11-03T16:47:08.995Z"
+    },
+    {
+     "agentId": "17d1fdfbf38857003f7866ed5445a300223ac8a1",
+     "app": "demo-worker-cluster",
+     "appVersion": "1.0.0",
+     "hostname": "579344d95a57",
+     "status": "connected",
+     "nsolid": "6.3.6",
+     "node": "24.19.0",
+     "tags": [
+      "cluster",
+      "demo"
+     ],
+     "lastSeen": "2026-11-03T16:47:08.995Z"
+    },
+    {
+     "agentId": "1e9a47c4e9176c006147b68df7cde40005853aab",
+     "app": "demo-worker-cluster",
+     "appVersion": "1.0.0",
+     "hostname": "579344d95a57",
+     "status": "connected",
+     "nsolid": "6.3.6",
+     "node": "24.19.0",
+     "tags": [
+      "cluster",
+      "demo"
+     ],
+     "lastSeen": "2026-11-03T16:47:08.995Z"
+    },
+    {
+     "agentId": "201916513b4a2000a24ba62361995e0078277d1f",
+     "app": "demo-worker-cluster",
+     "appVersion": "1.0.0",
+     "hostname": "579344d95a57",
+     "status": "connected",
+     "nsolid": "6.3.6",
+     "node": "24.19.0",
+     "tags": [
+      "cluster",
+      "demo"
+     ],
+     "lastSeen": "2026-11-03T16:47:08.995Z"
+    },
+    {
+     "agentId": "9a9056ec9aa1230072865a6d31775400fbaa475b",
+     "app": "demo-worker-cluster",
+     "appVersion": "1.0.0",
+     "hostname": "579344d95a57",
+     "status": "connected",
+     "nsolid": "6.3.6",
+     "node": "24.19.0",
+     "tags": [
+      "cluster",
+      "demo"
+     ],
+     "lastSeen": "2026-11-03T16:47:08.995Z"
+    },
+    {
+     "agentId": "d13a02225ea34600be43e7fcbef4a50057f4a11b",
+     "app": "demo-worker-cluster",
+     "appVersion": "1.0.0",
+     "hostname": "579344d95a57",
+     "status": "connected",
+     "nsolid": "6.3.6",
+     "node": "24.19.0",
+     "tags": [
+      "cluster",
+      "demo"
+     ],
+     "lastSeen": "2026-11-03T16:47:08.995Z"
+    },
+    {
+     "agentId": "8ba9735bc1850f00f1598249cffc7400ef9e1de6",
+     "app": "demo-worker-leaky",
+     "appVersion": "1.0.0",
+     "hostname": "cb9c55265ae5",
+     "status": "connected",
+     "nsolid": "6.3.6",
+     "node": "24.19.0",
+     "tags": [
+      "build:v1",
+      "demo",
+      "leak"
+     ],
+     "lastSeen": "2026-11-03T16:47:08.995Z"
+    },
+    {
+     "agentId": "db2d34be225143008d9f6d7744d65e001e3c5115",
+     "app": "demo-worker-minified",
+     "appVersion": "1.0.0",
+     "hostname": "0dc86d653089",
+     "status": "connected",
+     "nsolid": "6.3.6",
+     "node": "24.19.0",
+     "tags": [
+      "build:v1",
+      "demo",
+      "ts"
+     ],
+     "lastSeen": "2026-11-03T16:47:08.995Z"
+    },
+    {
+     "agentId": "4a875a466a713900cd90212846673d0030ddd5e3",
+     "app": "demo-worker-simple",
+     "appVersion": "1.0.0",
+     "hostname": "512b6e94839b",
+     "status": "connected",
+     "nsolid": "6.3.6",
+     "node": "24.19.0",
+     "tags": [
+      "demo",
+      "simple"
+     ],
+     "lastSeen": "2026-11-03T16:47:08.995Z"
+    },
+    {
+     "agentId": "76fd3664030b4e0062e1936bc6508d008c286c63",
+     "app": "demo-worker-slow",
+     "appVersion": "1.0.0",
+     "hostname": "3bd12191729c",
+     "status": "connected",
+     "nsolid": "6.3.6",
+     "node": "24.19.0",
+     "tags": [
+      "build:v1",
+      "demo",
+      "slow"
+     ],
+     "lastSeen": "2026-11-03T16:47:08.995Z"
+    },
+    {
+     "agentId": "da36c7f7ae0a12004918f96798f47b00e9c2bdd8",
+     "app": "demo-worker-threads",
+     "appVersion": "1.0.0",
+     "hostname": "494d8aac476b",
+     "status": "connected",
+     "nsolid": "6.3.6",
+     "node": "24.19.0",
+     "tags": [
+      "demo",
+      "threads"
+     ],
+     "lastSeen": "2026-11-03T16:47:08.995Z"
+    }
+   ]
+  },
+  {
+   "tool": "span_histogram",
+   "input": {
+    "tenant": "dev",
+    "where": "type == \"http_server\"",
+    "from": "-24h",
+    "step": "1h"
+   },
+   "response": {
+    "stepMs": 3600000,
+    "buckets": [
+     {
+      "at": "2026-11-03T16:00:00.000Z",
+      "count": 1435,
+      "p50Ms": 27.66,
+      "p99Ms": 1039.081
+     }
+    ]
+   }
+  },
+  {
+   "tool": "span_histogram",
+   "input": {
+    "tenant": "dev",
+    "service": "demo-loadbalancer",
+    "rootOnly": true,
+    "from": "-1h",
+    "step": "5m"
+   },
+   "response": {
+    "stepMs": 300000,
+    "buckets": [
+     {
+      "at": "2026-11-03T16:15:00.000Z",
+      "count": 246,
+      "p50Ms": 32.13,
+      "p99Ms": 1042.926
+     },
+     {
+      "at": "2026-11-03T16:20:00.000Z",
+      "count": 359,
+      "p50Ms": 27.635,
+      "p99Ms": 1037.745
+     },
+     {
+      "at": "2026-11-03T16:25:00.000Z",
+      "count": 112,
+      "p50Ms": 26.661,
+      "p99Ms": 1043.257
+     }
+    ]
+   }
+  },
+  {
+   "tool": "search_spans",
+   "input": {
+    "tenant": "dev",
+    "from": "-30d",
+    "limit": 5
+   },
+   "response": [
+    {
+     "traceId": "dd73bcb08b8ac42524bdec9dbd778024",
+     "spanId": "aebcfe64f940b543",
+     "name": "HTTP POST",
+     "kind": "server",
+     "service": "demo-worker-simple",
+     "agentId": "4a875a466a713900cd90212846673d0030ddd5e3",
+     "start": "2026-11-03T16:26:32.590Z",
+     "durationMs": 24.851,
+     "attributes": {
+      "http.method": "POST",
+      "http.status_code": "200",
+      "http.status_text": "OK",
+      "http.url": "http://localhost:3002/generate",
+      "network.protocol.version": "1.1",
+      "thread.id": "0",
+      "nsolid.span_type": "8"
+     }
+    },
+    {
+     "traceId": "dd73bcb08b8ac42524bdec9dbd778024",
+     "spanId": "f9d63a0d78e0a70c",
+     "name": "HTTP POST",
+     "kind": "client",
+     "service": "demo-loadbalancer",
+     "agentId": "e729fa2829fe6a001a4910545062d30074b5cd65",
+     "start": "2026-11-03T16:26:32.589Z",
+     "durationMs": 26.22,
+     "attributes": {
+      "http.method": "POST",
+      "http.status_code": "200",
+      "http.status_text": "OK",
+      "http.url": "http://localhost:3002/generate",
+      "network.protocol.version": "1.1",
+      "thread.id": "0",
+      "nsolid.span_type": "4"
+     }
+    },
+    {
+     "traceId": "dd73bcb08b8ac42524bdec9dbd778024",
+     "spanId": "df31077fb2572870",
+     "name": "DNS lookup",
+     "kind": "client",
+     "service": "demo-loadbalancer",
+     "agentId": "e729fa2829fe6a001a4910545062d30074b5cd65",
+     "start": "2026-11-03T16:26:32.589Z",
+     "durationMs": 0.5,
+     "attributes": {
+      "dns.hostname": "worker_simple",
+      "dns.op_type": "0",
+      "thread.id": "0",
+      "nsolid.span_type": "1"
+     }
+    },
+    {
+     "traceId": "dd73bcb08b8ac42524bdec9dbd778024",
+     "spanId": "e41d263f4f26caa5",
+     "name": "keys",
+     "kind": "client",
+     "service": "demo-loadbalancer",
+     "agentId": "e729fa2829fe6a001a4910545062d30074b5cd65",
+     "start": "2026-11-03T16:26:32.588Z",
+     "durationMs": 0.142,
+     "attributes": {
+      "db.connection_string": "redis://redis:6379",
+      "db.statement": "keys excluded:*",
+      "db.system": "redis",
+      "net.peer.name": "redis",
+      "net.peer.port": "6379",
+      "thread.id": "0",
+      "nsolid.span_type": "16"
+     }
+    },
+    {
+     "traceId": "dd73bcb08b8ac42524bdec9dbd778024",
+     "spanId": "c2c93b2dd01c2145",
+     "name": "keys",
+     "kind": "client",
+     "service": "demo-loadbalancer",
+     "agentId": "e729fa2829fe6a001a4910545062d30074b5cd65",
+     "start": "2026-11-03T16:26:32.588Z",
+     "durationMs": 0.343,
+     "attributes": {
+      "db.connection_string": "redis://redis:6379",
+      "db.statement": "keys workers:*",
+      "db.system": "redis",
+      "net.peer.name": "redis",
+      "net.peer.port": "6379",
+      "thread.id": "0",
+      "nsolid.span_type": "16"
+     }
+    }
+   ]
+  },
+  {
+   "tool": "search_spans",
+   "input": {
+    "tenant": "dev",
+    "where": "attr[\"db.system\"] == \"redis\"",
+    "from": "-30d",
+    "limit": 5
+   },
+   "response": [
+    {
+     "traceId": "dd73bcb08b8ac42524bdec9dbd778024",
+     "spanId": "e41d263f4f26caa5",
+     "name": "keys",
+     "kind": "client",
+     "service": "demo-loadbalancer",
+     "agentId": "e729fa2829fe6a001a4910545062d30074b5cd65",
+     "start": "2026-11-03T16:26:32.588Z",
+     "durationMs": 0.142,
+     "attributes": {
+      "db.connection_string": "redis://redis:6379",
+      "db.statement": "keys excluded:*",
+      "db.system": "redis",
+      "net.peer.name": "redis",
+      "net.peer.port": "6379",
+      "thread.id": "0",
+      "nsolid.span_type": "16"
+     }
+    },
+    {
+     "traceId": "dd73bcb08b8ac42524bdec9dbd778024",
+     "spanId": "c2c93b2dd01c2145",
+     "name": "keys",
+     "kind": "client",
+     "service": "demo-loadbalancer",
+     "agentId": "e729fa2829fe6a001a4910545062d30074b5cd65",
+     "start": "2026-11-03T16:26:32.588Z",
+     "durationMs": 0.343,
+     "attributes": {
+      "db.connection_string": "redis://redis:6379",
+      "db.statement": "keys workers:*",
+      "db.system": "redis",
+      "net.peer.name": "redis",
+      "net.peer.port": "6379",
+      "thread.id": "0",
+      "nsolid.span_type": "16"
+     }
+    },
+    {
+     "traceId": "dd73bcb08b8ac42524bdec9dbd778024",
+     "spanId": "9a7269f9d79dd2c8",
+     "name": "get",
+     "kind": "client",
+     "service": "demo-loadbalancer",
+     "agentId": "e729fa2829fe6a001a4910545062d30074b5cd65",
+     "start": "2026-11-03T16:26:32.588Z",
+     "durationMs": 0.17,
+     "attributes": {
+      "db.connection_string": "redis://redis:6379",
+      "db.statement": "get workers:3010",
+      "db.system": "redis",
+      "net.peer.name": "redis",
+      "net.peer.port": "6379",
+      "thread.id": "0",
+      "nsolid.span_type": "16"
+     }
+    },
+    {
+     "traceId": "cbe1934428d889284fe641b1ee76747a",
+     "spanId": "a4d4d1c0129e38d8",
+     "name": "get",
+     "kind": "client",
+     "service": "demo-loadbalancer",
+     "agentId": "e729fa2829fe6a001a4910545062d30074b5cd65",
+     "start": "2026-11-03T16:26:32.061Z",
+     "durationMs": 0.115,
+     "attributes": {
+      "db.connection_string": "redis://redis:6379",
+      "db.statement": "get workers:3040",
+      "db.system": "redis",
+      "net.peer.name": "redis",
+      "net.peer.port": "6379",
+      "thread.id": "0",
+      "nsolid.span_type": "16"
+     }
+    },
+    {
+     "traceId": "cbe1934428d889284fe641b1ee76747a",
+     "spanId": "841ae4439764b6ca",
+     "name": "keys",
+     "kind": "client",
+     "service": "demo-loadbalancer",
+     "agentId": "e729fa2829fe6a001a4910545062d30074b5cd65",
+     "start": "2026-11-03T16:26:32.061Z",
+     "durationMs": 0.12,
+     "attributes": {
+      "db.connection_string": "redis://redis:6379",
+      "db.statement": "keys excluded:*",
+      "db.system": "redis",
+      "net.peer.name": "redis",
+      "net.peer.port": "6379",
+      "thread.id": "0",
+      "nsolid.span_type": "16"
+     }
+    }
+   ]
+  },
+  {
+   "tool": "search_logs",
+   "input": {
+    "tenant": "dev",
+    "from": "-14d",
+    "limit": 5
+   },
+   "response": []
+  },
+  {
+   "tool": "list_assets",
+   "input": {
+    "tenant": "dev",
+    "limit": 20
+   },
+   "response": [
+    {
+     "assetId": "588fae41-5152-4389-871f-7937304a9058",
+     "kind": "cpu_profile",
+     "origin": "continuous",
+     "agentId": "f71d4c9dffdd3c00c10dfea6d29a8100804ec763",
+     "status": "expired",
+     "bytes": 216536,
+     "durationMs": 30018,
+     "finishedAt": "2026-10-21T16:12:55.611Z",
+     "analyzed": true
+    },
+    {
+     "assetId": "f7ba9149-1ffa-4208-9274-6deb38b7ee90",
+     "kind": "cpu_profile",
+     "origin": "continuous",
+     "agentId": "f71d4c9dffdd3c00c10dfea6d29a8100804ec763",
+     "status": "expired",
+     "bytes": 214810,
+     "durationMs": 30022,
+     "finishedAt": "2026-10-21T16:12:25.601Z",
+     "analyzed": true
+    },
+    {
+     "assetId": "68f71c9b-b2e8-4ed1-a536-f2c01b4b0b37",
+     "kind": "cpu_profile",
+     "origin": "continuous",
+     "agentId": "f71d4c9dffdd3c00c10dfea6d29a8100804ec763",
+     "status": "expired",
+     "bytes": 217919,
+     "durationMs": 30019,
+     "finishedAt": "2026-10-21T16:11:55.582Z",
+     "analyzed": true
+    },
+    {
+     "assetId": "07d371ed-6685-4361-be19-504fe6c39aba",
+     "kind": "cpu_profile",
+     "origin": "continuous",
+     "agentId": "f71d4c9dffdd3c00c10dfea6d29a8100804ec763",
+     "status": "expired",
+     "bytes": 237146,
+     "durationMs": 30019,
+     "finishedAt": "2026-10-21T16:11:25.559Z",
+     "analyzed": true
+    },
+    {
+     "assetId": "6e6d1cb2-948e-4215-9be8-600c89a371f2",
+     "kind": "cpu_profile",
+     "origin": "continuous",
+     "agentId": "f71d4c9dffdd3c00c10dfea6d29a8100804ec763",
+     "status": "expired",
+     "bytes": 217912,
+     "durationMs": 30015,
+     "finishedAt": "2026-10-21T16:10:55.534Z",
+     "analyzed": true
+    },
+    {
+     "assetId": "3f6624f6-3f22-40a1-94e4-23ae7384925a",
+     "kind": "cpu_profile",
+     "origin": "continuous",
+     "agentId": "f71d4c9dffdd3c00c10dfea6d29a8100804ec763",
+     "status": "expired",
+     "bytes": 218931,
+     "durationMs": 30018,
+     "finishedAt": "2026-10-21T16:10:25.517Z",
+     "analyzed": true
+    },
+    {
+     "assetId": "d9e6eb57-d46d-4f3b-b757-68ff426a3c0d",
+     "kind": "cpu_profile",
+     "origin": "continuous",
+     "agentId": "f71d4c9dffdd3c00c10dfea6d29a8100804ec763",
+     "status": "expired",
+     "bytes": 218348,
+     "durationMs": 30019,
+     "finishedAt": "2026-10-21T16:09:55.499Z",
+     "analyzed": true
+    },
+    {
+     "assetId": "5a3d3bc9-432d-40a3-8a0a-25d03301bcd8",
+     "kind": "cpu_profile",
+     "origin": "continuous",
+     "agentId": "f71d4c9dffdd3c00c10dfea6d29a8100804ec763",
+     "status": "expired",
+     "bytes": 219060,
+     "durationMs": 30018,
+     "finishedAt": "2026-10-21T16:09:25.482Z",
+     "analyzed": true
+    },
+    {
+     "assetId": "f75cc349-17dc-4e44-8feb-d61e52d6a02e",
+     "kind": "cpu_profile",
+     "origin": "continuous",
+     "agentId": "f71d4c9dffdd3c00c10dfea6d29a8100804ec763",
+     "status": "expired",
+     "bytes": 216217,
+     "durationMs": 30021,
+     "finishedAt": "2026-10-21T16:08:55.468Z",
+     "analyzed": true
+    },
+    {
+     "assetId": "5f8f5552-5513-488d-9da2-e3daac4f235d",
+     "kind": "cpu_profile",
+     "origin": "continuous",
+     "agentId": "f71d4c9dffdd3c00c10dfea6d29a8100804ec763",
+     "status": "expired",
+     "bytes": 217593,
+     "durationMs": 30018,
+     "finishedAt": "2026-10-21T16:08:25.443Z",
+     "analyzed": true
+    },
+    {
+     "assetId": "2b97e3e4-e635-4133-8800-aaf0c4bc84c5",
+     "kind": "cpu_profile",
+     "origin": "continuous",
+     "agentId": "f71d4c9dffdd3c00c10dfea6d29a8100804ec763",
+     "status": "expired",
+     "bytes": 214297,
+     "durationMs": 30018,
+     "finishedAt": "2026-10-21T16:07:55.421Z",
+     "analyzed": true
+    },
+    {
+     "assetId": "9f8808b4-7854-4898-a59d-affc6792ef79",
+     "kind": "cpu_profile",
+     "origin": "continuous",
+     "agentId": "f71d4c9dffdd3c00c10dfea6d29a8100804ec763",
+     "status": "expired",
+     "bytes": 215913,
+     "durationMs": 30025,
+     "finishedAt": "2026-10-21T16:07:25.402Z",
+     "analyzed": true
+    },
+    {
+     "assetId": "866d7cb1-34e9-488a-b2e2-83a6f90bee94",
+     "kind": "cpu_profile",
+     "origin": "continuous",
+     "agentId": "f71d4c9dffdd3c00c10dfea6d29a8100804ec763",
+     "status": "expired",
+     "bytes": 215415,
+     "durationMs": 30020,
+     "finishedAt": "2026-10-21T16:06:55.388Z",
+     "analyzed": true
+    },
+    {
+     "assetId": "0b1844a8-e7d0-4c24-9790-e65aa15b4cd4",
+     "kind": "cpu_profile",
+     "origin": "continuous",
+     "agentId": "f71d4c9dffdd3c00c10dfea6d29a8100804ec763",
+     "status": "expired",
+     "bytes": 217990,
+     "durationMs": 30028,
+     "finishedAt": "2026-10-21T16:06:25.392Z",
+     "analyzed": true
+    },
+    {
+     "assetId": "2c8f0666-9af7-4c17-8e7c-43c91f724844",
+     "kind": "cpu_profile",
+     "origin": "continuous",
+     "agentId": "f71d4c9dffdd3c00c10dfea6d29a8100804ec763",
+     "status": "expired",
+     "bytes": 214936,
+     "durationMs": 30032,
+     "finishedAt": "2026-10-21T16:05:55.346Z",
+     "analyzed": true
+    },
+    {
+     "assetId": "2fc49d78-7e42-4224-9eff-69688c83cc3f",
+     "kind": "cpu_profile",
+     "origin": "continuous",
+     "agentId": "f71d4c9dffdd3c00c10dfea6d29a8100804ec763",
+     "status": "expired",
+     "bytes": 215449,
+     "durationMs": 30018,
+     "finishedAt": "2026-10-21T16:05:25.344Z",
+     "analyzed": true
+    },
+    {
+     "assetId": "4b04c699-74ff-41dd-ac96-c2555882317d",
+     "kind": "cpu_profile",
+     "origin": "continuous",
+     "agentId": "f71d4c9dffdd3c00c10dfea6d29a8100804ec763",
+     "status": "expired",
+     "bytes": 215343,
+     "durationMs": 30024,
+     "finishedAt": "2026-10-21T16:04:55.290Z",
+     "analyzed": true
+    },
+    {
+     "assetId": "ffbfd45b-ccb8-4b54-9459-22bb7d77e4f7",
+     "kind": "cpu_profile",
+     "origin": "continuous",
+     "agentId": "f71d4c9dffdd3c00c10dfea6d29a8100804ec763",
+     "status": "expired",
+     "bytes": 236466,
+     "durationMs": 30023,
+     "finishedAt": "2026-10-21T16:04:25.275Z",
+     "analyzed": true
+    },
+    {
+     "assetId": "23f8ec35-4647-44a1-b9e2-3b3ce3a559ae",
+     "kind": "cpu_profile",
+     "origin": "continuous",
+     "agentId": "f71d4c9dffdd3c00c10dfea6d29a8100804ec763",
+     "status": "expired",
+     "bytes": 216546,
+     "durationMs": 30026,
+     "finishedAt": "2026-10-21T16:03:55.245Z",
+     "analyzed": true
+    },
+    {
+     "assetId": "3543fae5-1e0f-4ebe-b4c6-86fea61d62c0",
+     "kind": "cpu_profile",
+     "origin": "continuous",
+     "agentId": "f71d4c9dffdd3c00c10dfea6d29a8100804ec763",
+     "status": "expired",
+     "bytes": 218567,
+     "durationMs": 30021,
+     "finishedAt": "2026-10-21T16:03:25.248Z",
+     "analyzed": true
+    }
+   ]
+  },
+  {
+   "tool": "asset_usage",
+   "input": {
+    "tenant": "dev"
+   },
+   "response": {
+    "tier": "standard",
+    "retentionDays": {
+     "continuous": 1,
+     "other": 30
+    },
+    "pinned": {
+     "assets": 0,
+     "mb": 0,
+     "limitMb": 10240
+    },
+    "keptForAlerts": {
+     "assets": 0,
+     "mb": 0,
+     "limitMb": 10240,
+     "days": 14
+    },
+    "month": {
+     "month": "2026-11",
+     "assets": 0,
+     "mb": 0,
+     "limitMb": "none",
+     "resetsAt": "2026-12-01T00:00:00.000Z"
+    }
+   }
+  },
+  {
+   "tool": "get_sbom",
+   "input": {
+    "tenant": "dev",
+    "app": "demo-loadbalancer"
+   },
+   "response": {
+    "app": "demo-loadbalancer",
+    "of": "1 running process of demo-loadbalancer",
+    "packages": 417,
+    "loaded": 93,
+    "dependencies": [
+     "@fastify/static@7.0.4",
+     "@fastify/websocket@10.0.1",
+     "@opentelemetry/instrumentation-ioredis@0.51.0",
+     "@types/node@24.3.0",
+     "esbuild@0.27.3",
+     "fastify@4.28.1",
+     "ioredis@5.4.1",
+     "standard@17.1.2",
+     "terminus@1.1.0",
+     "terser@5.43.1",
+     "typescript@5.9.2"
+    ],
+    "severalVersions": [
+     "ajv-formats: 2.1.1, 3.0.1",
+     "ajv: 6.12.6, 8.17.1",
+     "ansi-regex: 5.0.1, 6.1.0",
+     "ansi-styles: 4.3.0, 6.2.1",
+     "brace-expansion: 1.1.11, 2.0.1",
+     "debug: 3.2.7, 4.3.7",
+     "doctrine: 2.1.0, 3.0.0",
+     "emoji-regex: 8.0.0, 9.2.2",
+     "eslint-utils: 2.1.0, 3.0.0",
+     "eslint-visitor-keys: 1.3.0, 2.1.0, 3.4.3",
+     "fast-uri: 2.4.0, 3.0.1",
+     "find-up: 3.0.0, 5.0.0",
+     "glob: 10.4.5, 7.2.3",
+     "isarray: 1.0.0, 2.0.5",
+     "json-schema-traverse: 0.4.1, 1.0.0",
+     "locate-path: 3.0.0, 6.0.0",
+     "minimatch: 3.1.2, 9.0.5",
+     "p-limit: 2.3.0, 3.1.0",
+     "p-locate: 3.0.0, 5.0.0",
+     "path-exists: 3.0.0, 4.0.0",
+     "process-warning: 3.0.0, 4.0.0",
+     "readable-stream: 2.0.6, 3.6.2",
+     "resolve: 1.22.10, 2.0.0-next.5",
+     "semver: 6.3.1, 7.6.3",
+     "string-width: 4.2.3, 5.1.2",
+     "string_decoder: 0.10.31, 1.3.0",
+     "strip-ansi: 6.0.1, 7.1.0",
+     "type-fest: 0.20.2, 0.3.1",
+     "wrap-ansi: 7.0.0, 8.1.0"
+    ],
+    "advisories": [
+     "GHSA-jqcg-44mw-7w3h critical: proxy-addr vulnerable to IP spoofing via IPv4-mapped IPv6 trust subnet [proxy-addr@2.0.7 (loaded)] Upgrade proxy-addr to 2.0.8 or later.",
+     "GHSA-23c5-xmqv-rm74 high: minimatch ReDoS: nested *() extglobs generate catastrophically backtracking regular expressions [minimatch@3.1.2, minimatch@9.0.5 (loaded)] Upgrade minimatch to 3.1.4, minimatch to 9.0.7 or later.",
+     "GHSA-25h7-pfq9-p65f high: flatted vulnerable to unbounded recursion DoS in parse() revive phase [flatted@3.3.3] Upgrade flatted to 3.4.0 or later.",
+     "GHSA-2883-xcg3-v3hh high: js-yaml: maxTotalMergeKeys does not limit CPU use for empty merge sources [js-yaml@4.1.0] Upgrade js-yaml to 4.3.2 or later.",
+     "GHSA-3jxr-9vmj-r5cp high: brace-expansion: DoS via exponential-time expansion of consecutive non-expanding {} groups [brace-expansion@1.1.11, brace-expansion@2.0.1 (loaded)] Upgrade brace-expansion to 1.1.16, brace-expansion to 2.1.2 or later.",
+     "GHSA-3ppc-4f35-3m26 high: minimatch has a ReDoS via repeated wildcards with non-matching literal in pattern [minimatch@3.1.2, minimatch@9.0.5 (loaded)] Upgrade minimatch to 3.1.3, minimatch to 9.0.6 or later.",
+     "GHSA-3xgq-45jj-v275 high: Regular Expression Denial of Service (ReDoS) in cross-spawn [cross-spawn@7.0.3] Upgrade cross-spawn to 7.0.5 or later.",
+     "GHSA-4c8g-83qw-93j6 high: fast-uri vulnerable to host confusion via failed IDN canonicalization [fast-uri@2.4.0 (loaded), fast-uri@3.0.1 (loaded)] Upgrade fast-uri to 2.4.2, fast-uri to 3.1.3 or later.",
+     "GHSA-52cp-r559-cp3m high: js-yaml: YAML merge-key chains can force quadratic CPU consumption [js-yaml@4.1.0] Upgrade js-yaml to 4.3.0 or later.",
+     "GHSA-5j98-mcp5-4vw2 high: glob CLI: Command injection via -c/--cmd executes matches with shell:true [glob@10.4.5 (loaded)] Upgrade glob to 10.5.0 or later.",
+     "GHSA-5p4m-2wfm-xmqj high: JS-YAML: Quadratic CPU consumption in !!omap resolution (3.x and 4.x) — CVE-2026-59870 fix not backported [js-yaml@4.1.0] Upgrade js-yaml to 4.3.1 or later.",
+     "GHSA-667r-xxjv-c9mm high: fastify vulnerable to request body replacement via an async validation result collision [fastify@4.28.1 (loaded)] Upgrade fastify to 5.12.2 or later.",
+     "GHSA-6j4f-fj2g-mc7p high: brace-expansion: DoS via uncontrolled recursion in parseCommaParts causing stack exhaustion [brace-expansion@1.1.11, brace-expansion@2.0.1 (loaded)] Upgrade brace-expansion to 1.1.19, brace-expansion to 2.1.5 or later.",
+     "GHSA-7p8r-x3mc-p8w7 high: fast-uri vulnerable to host confusion via backslash authority introducer [fast-uri@2.4.0 (loaded), fast-uri@3.0.1 (loaded)] Upgrade fast-uri to 2.4.4, fast-uri to 3.1.5 or later.",
+     "GHSA-7r86-cg39-jmmj high: minimatch has ReDoS: matchOne() combinatorial backtracking via multiple non-adjacent GLOBSTAR segments [minimatch@9.0.5 (loaded), minimatch@3.1.2] Upgrade minimatch to 9.0.7, minimatch to 3.1.3 or later.",
+     "GHSA-83w8-p2f5-377r high: @fastify/static vulnerable to route guard bypass via path traversal [@fastify/static@7.0.4 (loaded)] Upgrade @fastify/static to 10.1.1 or later.",
+     "GHSA-96hv-2xvq-fx4p high: ws: Memory exhaustion DoS from tiny fragments and data chunks [ws@8.18.0 (loaded)] Upgrade ws to 8.21.0 or later.",
+     "GHSA-9q9j-q6p8-xq58 high: fastify vulnerable to header validation bypass via incomplete schema case normalization [fastify@4.28.1 (loaded)] Upgrade fastify to 5.12.2 or later.",
+     "GHSA-c96f-x56v-gq3h high: find-my-way: DDoS with HTTP2 [find-my-way@8.2.0 (loaded)] Upgrade find-my-way to 9.7.0 or later.",
+     "GHSA-f65p-4m7j-42xc high: fast-uri vulnerable to server-side request forgery via malformed IPv6 normalization [fast-uri@2.4.0 (loaded), fast-uri@3.0.1 (loaded)] Upgrade fast-uri to 2.4.5, fast-uri to 3.1.6 or later.",
+     "GHSA-hwr6-493r-vm6h high: fastify vulnerable to request validation bypass via skipped boolean false schemas [fastify@4.28.1 (loaded)] Upgrade fastify to 5.12.2 or later.",
+     "GHSA-jqff-g426-hqxp high: fast-uri vulnerable to host confusion via percent-encoded scheme normalization [fast-uri@2.4.0 (loaded), fast-uri@3.0.1 (loaded)] Upgrade fast-uri to 2.4.5, fast-uri to 3.1.6 or later.",
+     "GHSA-jx2c-rxcm-jvmq high: Fastify's Content-Type header tab character allows body validation bypass [fastify@4.28.1 (loaded)] Upgrade fastify to 5.7.2 or later.",
+     "GHSA-mh99-v99m-4gvg high: brace-expansion: DoS via unbounded expansion length causing an out-of-memory process crash [brace-expansion@1.1.11, brace-expansion@2.0.1 (loaded)] Upgrade brace-expansion to 1.1.17, brace-expansion to 2.1.3 or later.",
+     "GHSA-p68q-wchp-6fh7 high: fastify vulnerable to authentication bypass via malformed URLs reaching encapsulated not-found handlers [fastify@4.28.1 (loaded)] Upgrade fastify to 5.12.2 or later.",
+     "GHSA-q3j6-qgpj-74h6 high: fast-uri vulnerable to path traversal via percent-encoded dot segments [fast-uri@2.4.0 (loaded), fast-uri@3.0.1 (loaded)] Upgrade fast-uri to 2.4.1, fast-uri to 3.1.1 or later.",
+     "GHSA-qhr7-859c-m2p7 high: brace-expansion: DoS via uncontrolled recursion on nested brace groups causing stack exhaustion [brace-expansion@1.1.11, brace-expansion@2.0.1 (loaded)] Upgrade brace-expansion to 1.1.20, brace-expansion to 2.1.6 or later.",
+     "GHSA-qw65-cvwx-89v3 high: fast-uri vulnerable to authority injection via an unvalidated port in serialize [fast-uri@3.0.1 (loaded), fast-uri@2.4.0 (loaded)] Upgrade fast-uri to 3.1.7, fast-uri to 2.4.6 or later.",
+     "GHSA-rf6f-7fwh-wjgh high: Prototype Pollution via parse() in NodeJS flatted [flatted@3.3.3] Upgrade flatted to 3.4.2 or later.",
+     "GHSA-rgw5-rvv9-x895 high: brace-expansion: DoS via unbounded intermediate arrays, bypassing the CVE-2026-14257 mitigation [brace-expansion@1.1.11, brace-expansion@2.0.1 (loaded)] Upgrade brace-expansion to 1.1.18, brace-expansion to 2.1.4 or later.",
+     "and 23 more"
+    ]
+   }
+  },
+  {
+   "tool": "list_behaviors",
+   "input": {
+    "tenant": "dev",
+    "app": "demo-loadbalancer",
+    "kind": "drift"
+   },
+   "response": []
+  },
+  {
+   "tool": "find_package",
+   "input": {
+    "tenant": "dev",
+    "name": "fastify"
+   },
+   "response": {
+    "name": "fastify",
+    "versions": [
+     {
+      "version": "4.28.1",
+      "agents": 29,
+      "apps": [
+       "demo-worker-cluster",
+       "demo-worker-simple",
+       "demo-worker-leaky",
+       "demo-worker-blocking",
+       "demo-worker-minified",
+       "demo-uiserver",
+       "demo-worker-slow",
+       "demo-worker-threads",
+       "demo-loadbalancer"
+      ],
+      "sample": [
+       {
+        "agentId": "17d1fdfbf38857003f7866ed5445a300223ac8a1",
+        "app": "demo-worker-cluster",
+        "status": "connected"
+       },
+       {
+        "agentId": "1e8c42e2b7bd6900a235e77c6dac7b00e7723e1e",
+        "app": "demo-worker-simple",
+        "status": "exited"
+       },
+       {
+        "agentId": "1e9a47c4e9176c006147b68df7cde40005853aab",
+        "app": "demo-worker-cluster",
+        "status": "connected"
+       },
+       {
+        "agentId": "1ffdf2c65169400052a77f5a81376f00de8352b8",
+        "app": "demo-worker-cluster",
+        "status": "exited"
+       },
+       {
+        "agentId": "201916513b4a2000a24ba62361995e0078277d1f",
+        "app": "demo-worker-cluster",
+        "status": "connected"
+       },
+       {
+        "agentId": "23de4873a7f30b00c1647e69ec396c004cb613c6",
+        "app": "demo-worker-leaky",
+        "status": "exited"
+       },
+       {
+        "agentId": "3433952a66f1030072491cbcd1910d0036b8f2e4",
+        "app": "demo-worker-blocking",
+        "status": "exited"
+       },
+       {
+        "agentId": "3b136621dbb65500dd3607031677a200a6a2b4af",
+        "app": "demo-worker-cluster",
+        "status": "exited"
+       },
+       {
+        "agentId": "3e91cf6f4eca7000493a727c7e0ca5009e2043df",
+        "app": "demo-worker-minified",
+        "status": "exited"
+       },
+       {
+        "agentId": "3e9e4c43adfe25002e18a8a8d4222c0088569314",
+        "app": "demo-worker-cluster",
+        "status": "exited"
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "tool": "find_package",
+   "input": {
+    "tenant": "dev",
+    "name": "ioredis"
+   },
+   "response": {
+    "name": "ioredis",
+    "versions": [
+     {
+      "version": "5.4.1",
+      "agents": 29,
+      "apps": [
+       "demo-worker-cluster",
+       "demo-worker-simple",
+       "demo-worker-leaky",
+       "demo-worker-blocking",
+       "demo-worker-minified",
+       "demo-uiserver",
+       "demo-worker-slow",
+       "demo-worker-threads",
+       "demo-loadbalancer"
+      ],
+      "sample": [
+       {
+        "agentId": "17d1fdfbf38857003f7866ed5445a300223ac8a1",
+        "app": "demo-worker-cluster",
+        "status": "connected"
+       },
+       {
+        "agentId": "1e8c42e2b7bd6900a235e77c6dac7b00e7723e1e",
+        "app": "demo-worker-simple",
+        "status": "exited"
+       },
+       {
+        "agentId": "1e9a47c4e9176c006147b68df7cde40005853aab",
+        "app": "demo-worker-cluster",
+        "status": "connected"
+       },
+       {
+        "agentId": "1ffdf2c65169400052a77f5a81376f00de8352b8",
+        "app": "demo-worker-cluster",
+        "status": "exited"
+       },
+       {
+        "agentId": "201916513b4a2000a24ba62361995e0078277d1f",
+        "app": "demo-worker-cluster",
+        "status": "connected"
+       },
+       {
+        "agentId": "23de4873a7f30b00c1647e69ec396c004cb613c6",
+        "app": "demo-worker-leaky",
+        "status": "exited"
+       },
+       {
+        "agentId": "3433952a66f1030072491cbcd1910d0036b8f2e4",
+        "app": "demo-worker-blocking",
+        "status": "exited"
+       },
+       {
+        "agentId": "3b136621dbb65500dd3607031677a200a6a2b4af",
+        "app": "demo-worker-cluster",
+        "status": "exited"
+       },
+       {
+        "agentId": "3e91cf6f4eca7000493a727c7e0ca5009e2043df",
+        "app": "demo-worker-minified",
+        "status": "exited"
+       },
+       {
+        "agentId": "3e9e4c43adfe25002e18a8a8d4222c0088569314",
+        "app": "demo-worker-cluster",
+        "status": "exited"
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "tool": "get_trace",
+   "input": {
+    "tenant": "dev",
+    "traceId": "dd73bcb08b8ac42524bdec9dbd778024",
+    "attributeKeys": [
+     "db.statement",
+     "http.url",
+     "http.status_code"
+    ]
+   },
+   "response": "trace dd73bcb08b8ac42524bdec9dbd778024: 27.279 ms, 8 spans, 4 deep, 0 errors, services demo-loadbalancer, demo-worker-simple\ncalls:\n  demo-loadbalancer -> redis (database, redis:6379): 3 calls, avg 0.218 ms, max 0.343 ms\n  demo-loadbalancer -> DNS (dns, worker_simple): 1 call, avg 0.5 ms, max 0.5 ms\n  demo-loadbalancer -> demo-worker-simple: 1 call, avg 26.22 ms, max 26.22 ms\nspans:\n- HTTP POST (server, 27.279 ms) [demo-loadbalancer]\n    http.status_code=200, http.url=http://localhost:3002/generate\n  - loadbalancer.POST./generate (internal, 27.171 ms) [demo-loadbalancer]\n      http.url=/generate\n    - get (client, 0.17 ms) [demo-loadbalancer]\n        db.statement=get workers:3010\n    - keys (client, 0.343 ms) [demo-loadbalancer]\n        db.statement=keys workers:*\n    - keys (client, 0.142 ms) [demo-loadbalancer]\n        db.statement=keys excluded:*\n    - HTTP POST (client, 26.22 ms) [demo-loadbalancer]\n        http.status_code=200, http.url=http://localhost:3002/generate\n      - DNS lookup (client, 0.5 ms) [demo-loadbalancer]\n      - HTTP POST (server, 24.851 ms) [demo-worker-simple]\n          http.status_code=200, http.url=http://localhost:3002/generate"
+  },
+  {
+   "tool": "list_assets",
+   "input": {
+    "tenant": "dev",
+    "agentId": "e729fa2829fe6a001a4910545062d30074b5cd65"
+   },
+   "response": []
+  }
+ ]
+}

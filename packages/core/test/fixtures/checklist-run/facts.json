@@ -1,0 +1,35 @@
+{
+  "checklist_version": "0.1.0-dev.1",
+  "answers": {
+    "applies_if:security-posture.child-processes-spawned-without-a-shell": {
+      "answer": "no",
+      "source": "source",
+      "evidence": "no child_process import, exec call or spawn call in git ls-files"
+    },
+    "applies_if:security-posture.sourcemaps-never-served-publicly": {
+      "answer": "no",
+      "source": "dependency",
+      "evidence": "the service serves no browser bundle and publishes no public static assets"
+    },
+    "applies_if:security-posture.multi-tenant-data-isolation-verified": {
+      "answer": "unknown",
+      "source": "user",
+      "evidence": "asked; no answer in a non-interactive run"
+    },
+    "applies_if:security-posture.http-header-hardening": {
+      "answer": "yes",
+      "source": "source",
+      "evidence": "the Fastify server registers routes and serves JSON responses"
+    },
+    "applies_if:security-posture.sql-nosql-injection-prevention": {
+      "answer": "yes",
+      "source": "dependency",
+      "evidence": "pg and knex are production dependencies"
+    },
+    "applies_if:secrets-management.secrets-fetched-via-iam-scoped-runtime-access": {
+      "answer": "yes",
+      "source": "source",
+      "evidence": "src/secrets.ts reads AWS Secrets Manager with the task role"
+    }
+  }
+}

@@ -9,8 +9,9 @@ import { installWithRuntime, setup, uninstall, logout, doctor, restore, loadCred
 import type { AuthConfirmation, HarnessType } from './types.js'
 import { HARNESS_VALUES, PLUGIN_OWNED_HARNESSES } from './types.js'
 import { formatPluginError } from './errors.js'
+import { runChecklist } from './checklist.js'
 import { listConfigBackups } from './utils/backup.js'
-import { C, supportsColor } from './utils/format.js'
+import { C, piInstallCommand, supportsColor } from './utils/format.js'
 import { createConsoleProgress, silentProgress } from './utils/progress.js'
 const PACKAGE_OWNED_SKILL_HARNESSES = new Set<HarnessType>(['pi'])
 const HARNESS_SPECIFIC_SKILL_HARNESSES = new Set<HarnessType>(['opencode'])
@@ -61,6 +62,8 @@ Commands:
   switch-org Force re-authentication to switch NodeSource organizations (opens a browser; affects all harnesses)
   doctor     Check installation health for a harness
   restore    Restore a harness MCP config from the latest backup
+  checklist  Run the pinned @nodesource/checklist CLI (development build; arguments and output pass through):
+             version, applicability-questions, applicable, score, changed, get, symptom
 
 Options:
   --harness <harness>    Target harness (required in non-interactive mode): ${HARNESS_VALUES.join(', ')}
@@ -355,11 +358,9 @@ async function main (): Promise<void> {
             : 'Credentials present'
           console.log(`${paint.green('✓')} ${HARNESS_LABELS[installHarness]} — fallback direct install. ${authNote}`)
           if (installHarness === 'claude') {
-            console.log(`  ${paint.dim('Native plugin:')} ${paint.yellow('claude plugin marketplace add NodeSource/nsolid-plugin && claude plugin install nsolid-plugin@nodesource')}`)
+            console.log(`  ${paint.dim('Native plugin:')} ${paint.yellow('claude plugin marketplace add NodeSource/nsolid-plugin#nsolid-console-7 && claude plugin install nsolid-plugin@nodesource')}`)
           } else if (installHarness === 'codex') {
-            console.log(`  ${paint.dim('Native plugin:')} ${paint.yellow('codex plugin marketplace add NodeSource/nsolid-plugin && codex plugin add nsolid-plugin@nodesource')}`)
-          } else if (installHarness === 'antigravity') {
-            console.log(`  ${paint.dim('Native plugin:')} ${paint.yellow('agy plugin install https://github.com/NodeSource/nsolid-plugin.git')}`)
+            console.log(`  ${paint.dim('Native plugin:')} ${paint.yellow('codex plugin marketplace add NodeSource/nsolid-plugin --ref nsolid-console-7 && codex plugin add nsolid-plugin@nodesource')}`)
           }
           continue
         }
@@ -377,7 +378,7 @@ async function main (): Promise<void> {
             console.log(fmt('      pi install npm:pi-mcp-adapter'))
             console.log(fmt(`    MCP config written to ${getAdapter('pi').getMcpConfigPath()}`))
             console.log(fmt('    Install/reload the Pi package to load package-owned skills:'))
-            console.log(fmt('      pi install npm:nsolid-pi-plugin'))
+            console.log(fmt(`      ${piInstallCommand()}`))
             console.log(fmt('      (local QA: pi install ./packages/pi-plugin --no-approve, then /reload)'))
           }
           continue
@@ -564,6 +565,13 @@ async function main (): Promise<void> {
       printUsage()
       process.exit(1)
   }
+}
+
+// `checklist` is a pass-through to the pinned module: dispatch before parseArgs so its own
+// flags, output and exit codes are untouched, and outside main().catch so its stderr JSON is
+// never reformatted.
+if (process.argv[2] === 'checklist') {
+  process.exit(await runChecklist(process.argv.slice(3)))
 }
 
 main().catch((err) => {

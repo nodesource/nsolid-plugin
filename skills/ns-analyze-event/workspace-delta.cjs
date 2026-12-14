@@ -9,6 +9,9 @@ const { createHash } = require('crypto')
 const DEFAULT_CONTEXT_LINES = 12
 const MAX_CONTEXT_LINES = 40
 const APP_ENV_KEYS = ['NSOLID_APPNAME', 'NSOLID_APP']
+// The files that name the workspace's app, by their path under its root.
+const MAPPED_APP_FILE = '.vscode/settings.json'
+const PACKAGE_FILE = 'package.json'
 const KNOWN_RUNTIME_PREFIXES = [
   'app/',
   'usr/src/app/',
@@ -63,7 +66,7 @@ function readInput (argv) {
   }
 
   // Windows PowerShell puts a byte-order mark in front of what it pipes.
-  return JSON.parse(raw.replace(/^﻿/, ''))
+  return JSON.parse(raw.replace(/^\uFEFF/, ''))
 }
 
 function computeWorkspaceDelta (input) {
@@ -291,9 +294,11 @@ function findWorkspaceRoot (startDir) {
   }
 }
 
-function discoverWorkspaceIdentity (workspaceRoot) {
-  const mappedApp = readMappedAppName(workspaceRoot)
-  const workspaceInfo = discoverWorkspaceAppInfo(workspaceRoot)
+// `files` reads the workspace's files. It reads them from disk unless the
+// caller passes another reader, such as one for a git revision.
+function discoverWorkspaceIdentity (workspaceRoot, files = diskFiles(workspaceRoot)) {
+  const mappedApp = readMappedAppName(files)
+  const workspaceInfo = discoverWorkspaceAppInfo(files)
 
   if (mappedApp) {
     return {
@@ -326,14 +331,35 @@ function discoverWorkspaceIdentity (workspaceRoot) {
   }
 }
 
-function readMappedAppName (workspaceRoot) {
-  const settingsPath = path.join(workspaceRoot, '.vscode', 'settings.json')
-  if (!fs.existsSync(settingsPath)) {
+// A reader for the files under `workspaceRoot` on disk. `list` gives the names
+// at its top level, and `read` a file's text by its relative path, or null when
+// it can't be read.
+function diskFiles (workspaceRoot) {
+  return {
+    list () {
+      try {
+        return fs.readdirSync(workspaceRoot)
+      } catch {
+        return []
+      }
+    },
+    read (relativePath) {
+      try {
+        return fs.readFileSync(path.join(workspaceRoot, relativePath), 'utf-8')
+      } catch {
+        return null
+      }
+    }
+  }
+}
+
+function readMappedAppName (files) {
+  const raw = files.read(MAPPED_APP_FILE)
+  if (raw == null) {
     return null
   }
 
   try {
-    const raw = fs.readFileSync(settingsPath, 'utf-8')
     const cleaned = stripTrailingCommas(stripJsonComments(raw))
     const settings = JSON.parse(cleaned)
     return cleanString(settings['nsolid.mappedApp'])
@@ -342,7 +368,7 @@ function readMappedAppName (workspaceRoot) {
   }
 }
 
-function discoverWorkspaceAppInfo (workspaceRoot) {
+function discoverWorkspaceAppInfo (files) {
   let configuredAppName = null
   let workspacePackageName = null
   const candidates = []
@@ -354,10 +380,9 @@ function discoverWorkspaceAppInfo (workspaceRoot) {
     }
   }
 
-  const packageJsonPath = path.join(workspaceRoot, 'package.json')
-  if (fs.existsSync(packageJsonPath)) {
+  const packageJsonRaw = files.read(PACKAGE_FILE)
+  if (packageJsonRaw != null) {
     try {
-      const packageJsonRaw = fs.readFileSync(packageJsonPath, 'utf-8')
       const packageJson = JSON.parse(packageJsonRaw)
 
       if (typeof packageJson?.nsolid?.app === 'string' && packageJson.nsolid.app.trim().length > 0) {
@@ -373,9 +398,10 @@ function discoverWorkspaceAppInfo (workspaceRoot) {
     } catch {}
   }
 
-  for (const filePath of listWorkspaceConfigFiles(workspaceRoot)) {
+  for (const fileName of listWorkspaceConfigFiles(files)) {
     try {
-      const content = fs.readFileSync(filePath, 'utf-8')
+      const content = files.read(fileName)
+      if (content == null) continue
       const discovered = findAllAppNamesInText(content)
       for (const name of discovered) {
         pushCandidate(name)
@@ -393,23 +419,26 @@ function discoverWorkspaceAppInfo (workspaceRoot) {
   }
 }
 
-function listWorkspaceConfigFiles (workspaceRoot) {
-  let names = []
-  try {
-    names = fs.readdirSync(workspaceRoot)
-  } catch {
-    return []
-  }
+function listWorkspaceConfigFiles (files) {
+  return files.list().filter(isWorkspaceConfigFileName)
+}
 
-  return names
-    .filter(name =>
-      name === '.env' ||
-      name.startsWith('.env.') ||
-      /^docker-compose(\.[^.]+)?\.ya?ml$/i.test(name) ||
-      /^compose(\.[^.]+)?\.ya?ml$/i.test(name) ||
-      /^Dockerfile(\..+)?$/i.test(name)
-    )
-    .map(name => path.join(workspaceRoot, name))
+// An env, compose or Docker file at the workspace's top level, where an
+// NSOLID_APP names the app.
+function isWorkspaceConfigFileName (name) {
+  return name === '.env' ||
+    name.startsWith('.env.') ||
+    /^docker-compose(\.[^.]+)?\.ya?ml$/i.test(name) ||
+    /^compose(\.[^.]+)?\.ya?ml$/i.test(name) ||
+    /^Dockerfile(\..+)?$/i.test(name)
+}
+
+// Whether discoverWorkspaceIdentity reads `relativePath`, a path under the
+// workspace root written with `/` as git prints it, to name the app. A change
+// to any of these files can change the app it names.
+function isWorkspaceIdentityFile (relativePath) {
+  if (relativePath === MAPPED_APP_FILE || relativePath === PACKAGE_FILE) return true
+  return !relativePath.includes('/') && isWorkspaceConfigFileName(relativePath)
 }
 
 function findAllAppNamesInText (content) {
@@ -780,4 +809,8 @@ function normalizeCodeForComparison (value) {
   return value.replace(/\s+/g, ' ').trim()
 }
 
-main()
+if (require.main === module) main()
+
+// checklist-prevention.cjs ties an audit to the app its repository named at the
+// audited commit.
+module.exports = { discoverWorkspaceIdentity, isWorkspaceIdentityFile }

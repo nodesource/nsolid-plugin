@@ -7,10 +7,10 @@ description: >-
 This skill reads N|Solid through its MCP server (`nsolid`). Most N|Solid tools take a `tenant`: when the token can use one tenant it is the default; otherwise call `list_tenants` (it takes no `tenant`) once and check each tenant the user cares about (production and staging are usually separate tenants).
 
 ### 1. Scope
-- The whole tenant by default, or the app the user names. `list_apps` lists the apps (50 by default) with their processes by status and the app, N|Solid and Node.js versions in use.
+- The whole tenant by default, or the app the user names. `list_apps` with `seenSince: "-1d"` lists the apps seen in the last day (50 by default, at most 200 with `limit`), with their processes by status and the app, N|Solid and Node.js versions in use. Without `seenSince`, it looks back 7 days.
 
 ### Bounded Lists
-- Read `total`, `returned`, `truncated`, `more`, `totalAtLeast`, `appsOmitted`, any `outputCut` notice and any cut notice in each content block before drawing conclusions. `more: true` means the entries are a sample, not the whole set; `totalAtLeast` is a lower bound, not a count. List results stay within 20,000 serialized UTF-8 bytes, so fewer entries may fit than the requested limit. An omitted app or process is not proof that it is absent or healthy; say when the briefing covers only part of the tenant.
+- Read `total`, `returned`, `truncated`, `more`, `totalAtLeast`, `appsOmitted`, any `outputCut` notice and every cut notice in the content blocks before drawing conclusions. `more: true` means the entries are a sample, not the whole set; `totalAtLeast` is a lower bound, not a total. List results stay within 20,000 serialized UTF-8 bytes, so fewer entries may fit than the requested limit. An omitted app or process is not proof that it is absent or healthy; say when the briefing covers only part of the tenant.
 - Narrow with arguments the tool takes. `list_apps` has no app filter or cursor; for a named app, use the app-scoped calls below. Full lists that cannot be narrowed through MCP need the Console or REST API. Cursor-paginated lists refuse an oversized page whole: retry the same request and cursor with a lower `limit`; if limit 1 still fails, read that record through REST.
 
 ### 2. Gather the Picture
@@ -18,10 +18,10 @@ Run what fits the question; for a full briefing, all of it:
 - **Hot processes:** `fleet_snapshot` with `sort: "cpu_percent"`, then `sort: "used_heap_size"` and `sort: "loop_estimated_lag"` (limit 5 each; add `where: 'app == "<app>"'` for one app). Note anything far from its peers.
 - **Growing memory:** `query_metric` with `metric: "used_heap_size"`, `groupBy: "app"` and `from: "-24h"`: a series that only climbs needs a look (`ns-memory-spike-analysis`).
 - **Latency:** `query_metric` with `metric: "http_server"` (the p99) and `groupBy: "app"`.
-- **Crashes and restarts:** `list_ended_processes` with `byApp: true` and `from: "-24h"` (25 apps by default): how many processes of each app ended and how the latest did, lost ones (gone without an exit: killed, or the host lost) included. Beyond `tenant` and `byApp`, it takes only `from`, `to` and `limit`; `app`, `host` and `ending` are refused, so for one app pass `app` without `byApp`. `truncated` or `totalAtLeast` means some apps were left out, so an app missing from the list isn't zero. `event_stacks` with `type: "exit"` groups exits by error; `event_histogram` with `types: ["exit", "lost"]` shows when they came.
+- **Crashes and restarts:** `list_ended_processes` with `byApp: true` and `from: "-24h"` (25 apps by default): how many processes of each app ended and how the latest did, lost ones (gone without an exit: killed, or the host lost) included. In `byApp` mode, beyond `tenant` and `byApp`, it takes only `from`, `to` and `limit`; `app`, `host` and `ending` are refused, so for one app pass `app` without `byApp`. `truncated` or `totalAtLeast` means some apps were left out, so an app missing from the list isn't zero. `event_stacks` with `type: "exit"` groups exits by error; `event_histogram` with `types: ["exit", "lost"]` shows when they came.
 - **Blocked event loops:** `event_stacks` (default `loop_blocked`) over the last day: where loops blocked, how often and how long.
 - **Alerts:** `list_alerts` with `state: "firing"`. `list_alert_rules` shows each rule's `health`: a rule that is `no-data`, `failing` or `stale` protects nothing, so name it under Needs attention.
-- **Vulnerabilities:** `list_vulnerabilities` with `severity: "high"` (and `where: 'evidence >= "loaded"'` for the ones whose code is in use); malicious packages first, then findings marked `knownExploited` (CISA lists them as exploited in the wild), whatever their severity: `where: "knownExploited"`. A result that fills its `limit` or carries a cut notice is partial, never an all-clear.
+- **Vulnerabilities:** `list_vulnerabilities` with `severity: "high"` (and `where: 'evidence >= "loaded"'` for the ones whose code is in use); malicious packages first, then findings marked `knownExploited` (CISA lists them as exploited in the wild), whatever their severity: `where: "knownExploited"`. The list leaves out findings stated not to affect their app. Mention accepted risks (`vex: "accepted_risk"`) apart, as known; a finding whose `vex` is `needs_review` goes under Needs attention. `list_vulnerabilities` returns a bare list of at most `limit` findings (default 50, maximum 200), with no `truncated` or coverage field; a result that fills its limit or carries a cut notice is partial, so report the findings shown without treating omitted findings as absent or calling an app clear.
 - **Node.js runtimes:** `list_runtimes`: versions at or near end of life, and core advisories with the release that fixes them (`upgradeTo`). Each version names at most 20 apps, and `appsOmitted` counts the rest: an app it doesn't name may still run that version.
 - **New behaviors:** `list_behaviors`: dependencies doing something new, release regressions and drift.
 - **Agent credentials** (admins, on request): the web UI's Connect agents page, or `GET /v1/tenants/<tenant>/ingest-tokens`, shows ingest tokens due for rotation (`rotationDueAt`) and rotated ones still in use; rotation is covered in `ns-configure-agents`.
@@ -30,7 +30,7 @@ Run what fits the question; for a full briefing, all of it:
 
 ### 3. Prioritize
 - Order by impact: crashes and firing critical alerts, then malicious or loaded high-severity vulnerabilities and end-of-life runtimes, then resource and latency outliers, then the rest.
-- Say plainly when everything looks fine, and name any check whose results were partial.
+- Say plainly when everything looks fine, and name any check whose list was partial: it can't support "fine".
 
 ### 4. Present the Briefing
 - `# Fleet Health — <tenant or app> — <date>`

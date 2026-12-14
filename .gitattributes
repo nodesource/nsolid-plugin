@@ -2,3 +2,4 @@
 # byte-for-byte against its committed source (wrapper sync test), so Windows
 # CRLF checkouts would break that guarantee.
 * text=auto eol=lf
+skills/ns-audit-checklist/vendor/checklist.mjs linguist-generated=true

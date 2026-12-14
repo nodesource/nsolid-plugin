@@ -13,15 +13,15 @@ This skill reads SBOMs through the N|Solid MCP server (`nsolid`) and a bundled s
 
 ### 2. Identify Target Application
 - Determine the specific `app` name you need the SBOM for.
-- If the app name is unknown, call `list_apps` for the apps and their process counts. An app missing from an omitted or truncated answer is not proven absent: if the user gave its exact name, pass it straight to `get_sbom`; otherwise ask for the exact name rather than guess.
+- If the app name is unknown, call `list_apps` for the apps and their process counts. An app missing from an omitted or truncated answer is not proven absent: pass the named app straight to `get_sbom`, or ask the user for its exact name.
 - An app's SBOM covers its connected processes together. For one process instead, find its `agentId` with `find_agents` (`app`).
 
 ### 3. Know What It Contains
 - N|Solid builds the SBOM from each process's own package inventory: CycloneDX 1.6, with every installed copy (`nsolid:path`), whether it was loaded (`nsolid:loaded`), the dependency graph, the advisories each copy matches, and the VEX statement in force on an advisory (`analysis`) where the team made one.
-- Components carry `licenses` where NCM knows the package's license.
+- A component that NCM has a report for also carries its package license (`licenses`) and its NCM risk level (`nsolid:ncm-risk`, the worst failing check outside quality); one that NCM has no report for carries neither, so a missing license means no data, not an unlicensed package. `ns-audit-dependencies` covers the project's declared dependencies.
 
 ### 4. Summarize
-- Call `get_sbom` with the `app` (or `agentId`): how many packages and how many were loaded, the app's own dependencies, packages installed at several versions, and in `advisories` the open advisories they match (malicious first, then by severity) with the fix.
+- Call `get_sbom` with the `app` (or `agentId`): how many packages and how many were loaded, the app's own dependencies, packages installed at several versions, the packages NCM rates high or critical (worst first), and in `advisories` the open advisories they match (malicious first, then by severity) with the fix.
 - `notAffected` lists the advisories a VEX statement marks not affected, a false positive or fixed in place, each with its reason instead of the fix. Report them apart from the open ones, with their reason. They are not open: don't count them with the open ones or tell the user to upgrade for them.
 - An open advisory can carry a statement too: an accepted risk, or under investigation or needs review. Give it with the fix.
 - A statement on an advisory over several packages is labeled advisory-wide: the SBOM doesn't say which package's it is. `get_vulnerability` has each package's.

@@ -1,5 +1,6 @@
 set -e
 
+pnpm --dir packages/core run skills:check
 pnpm lint
 pnpm typecheck
 pnpm test

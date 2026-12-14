@@ -327,6 +327,8 @@ export async function ensureMcpRemoteRuntime (
     afterRootAside: options?.publish?.afterRootAside,
   }
   let skipCleanup = false
+  let installFailed = false
+  let failure: unknown
   const sidecarRecord: OwnershipSidecarRecord = {
     token: publish.token,
     pid: publish.holderPid,
@@ -398,6 +400,8 @@ export async function ensureMcpRemoteRuntime (
 
     await publishStaging(staging, root, parent, created, publish)
   } catch (err) {
+    installFailed = true
+    failure = err
     if (err instanceof SimulatedInterruptionError) {
       // The fault-injection hook simulates the replacing process dying: skip
       // cleanup so the on-disk state matches a real interruption.
@@ -408,10 +412,9 @@ export async function ensureMcpRemoteRuntime (
     // Clean up only what this operation created; a previously valid runtime
     // is never touched here.
     if (!skipCleanup) {
-      // safeRemove is ENOENT-idempotent; no existsSync precondition (it would
-      // follow a terminal symlink and leak a broken link this operation made).
-      for (const target of created) {
-        safeRemove(target, parent)
+      const leftover = await removeCreated(created, parent, installFailed)
+      if (leftover && failure instanceof Error) {
+        failure.message += ` Cleanup could not remove ${leftover.path} (${leftover.code}); delete it once no process is using it.`
       }
     }
   }
@@ -804,6 +807,48 @@ function isManagedTreeProvenAbsent (managedPid: number): boolean {
 }
 
 /**
+ * Removes what one install created. safeRemove is ENOENT-idempotent, so there
+ * is no existsSync precondition (it would follow a terminal symlink and leak a
+ * broken link this operation made). An EBUSY is retried for about 1.5 s:
+ * Node 22's rmSync rethrows an EBUSY on the directory itself at once, and
+ * Node 24+ retries it.
+ *
+ * After a failed install, any other filesystem error is returned instead of
+ * thrown: the install's own error says what to fix (timeout, npm exit), and
+ * the caller adds the path left behind to it. Removal stops there: the tree's
+ * sidecar (after it in `created`) is what lets reclamation prove the tree is
+ * ours, so it stays with the tree. Reclamation runs only in an install that
+ * publishes, for trees older than the grace period, and setup returns early
+ * once a runtime is ready. So a rerun that succeeds right away leaves the tree
+ * until the next mcp-remote version bump, as it does a retained-live tree.
+ * A boundary refusal (McpRemoteRuntimeError) always surfaces.
+ */
+async function removeCreated (
+  created: string[],
+  parent: string,
+  installFailed: boolean
+): Promise<{ path: string, code: string } | undefined> {
+  for (const target of created) {
+    for (let attempt = 1; ; attempt++) {
+      try {
+        safeRemove(target, parent)
+        break
+      } catch (err) {
+        if (err instanceof McpRemoteRuntimeError) throw err
+        const code = (err as NodeJS.ErrnoException)?.code
+        if (code === 'EBUSY' && attempt < 6) {
+          await sleep(attempt * 100)
+          continue
+        }
+        if (!installFailed || typeof code !== 'string') throw err
+        return { path: target, code }
+      }
+    }
+  }
+  return undefined
+}
+
+/**
  * Recursive delete guarded to only accept strict descendants of the runtime
  * parent (lexically and, for non-links, canonically). A deletion target that
  * is itself a symlink is unlinked lexically — its referent is never touched —
@@ -842,5 +887,8 @@ function safeRemove (target: string, parent: string): void {
   if (!isInsideBoundary(canonicalTarget, canonicalParent)) {
     throw new McpRemoteRuntimeError(`Refusing to remove a path outside the runtime directory: ${target}`)
   }
-  rmSync(target, { recursive: true, force: true })
+  // Windows keeps a directory busy for a moment after a process that used it
+  // as its cwd is killed. Node 24+'s rmSync retries that EBUSY; Node 22's
+  // retries only ENOTEMPTY, EEXIST and EPERM, so removeCreated retries EBUSY.
+  rmSync(target, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 })
 }

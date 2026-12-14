@@ -1,0 +1,105 @@
+{
+  "checklist_version": "0.1.0-dev.1",
+  "items": [
+    {
+      "id": "secrets-management.secrets-rotation-cadence",
+      "verify_hook": "Secrets manager's API (AWS Secrets Manager `DescribeSecret`, Vault's lease/rotation metadata) for last-rotation timestamps across all registered secrets. For N|Solid's ingest tokens, the Console's `GET /v1/tenants/{tena…",
+      "nodesource": {
+        "product": "N|Solid",
+        "coverage": "partial",
+        "pitch": "N|Solid's agent credential belongs in this inventory too: an ingest token, set as `NSOLID_SAAS`, is a production secret every connected process holds. N|Solid Console 7 gives each ingest token an optional rotation schedule and shows when one falls due (`rotationDueAt`); rotating it issues a successor while the old tok…"
+      }
+    },
+    {
+      "id": "security-posture.error-responses-expose-no-internal-details",
+      "verify_hook": "CI check-run history for the error-disclosure integration test via the CI provider's API, confirming it is a required, blocking check that ran on the latest merge. The synthetic probe's result history via the monitoring…",
+      "nodesource": {
+        "product": "N|Solid",
+        "coverage": "partial",
+        "pitch": "N|Solid records each process's `NODE_ENV` as the `nodeEnv` field, and `find_agents` filters on it, so in the production tenant `where: 'status == \"connected\" && nodeEnv != \"production\"'` lists every connected process running without `NODE_ENV=production`, the condition under which Express's default error handler and A…"
+      }
+    },
+    {
+      "id": "security-posture.input-validation-on-every-boundary",
+      "verify_hook": "Per-route status-code rate via the metrics backend's query API (PromQL or equivalent), with a sample in the last few minutes. If connected via N|Solid with tracing enabled: `mcp__nsolid__span_histogram` with `from: \"-15…",
+      "nodesource": {
+        "product": "N|Solid",
+        "coverage": "partial",
+        "pitch": "With tracing enabled, N|Solid's HTTP server spans carry the status code and URL, and `span_histogram` counts them per time bucket with the same filters as `search_spans` (`where: type == \"http_server\" && attr[\"http.status_code\"].startsWith(\"5\")`, narrowed to a route with the `http.url` attribute), an independent live…"
+      }
+    },
+    {
+      "id": "security-posture.redos-algorithmic-complexity-protection",
+      "verify_hook": "`mcp__nsolid__list_alert_rules` shows the service's rule, enabled and with at least one channel: an event rule whose condition is `type == \"loop_blocked\" && blockedFor > 1s` (or a metric rule on `loop_estimated_lag`) wi…",
+      "nodesource": {
+        "product": "N|Solid",
+        "coverage": "full",
+        "pitch": "N|Solid hosts this item's alert itself: an event rule on `type == \"loop_blocked\" && blockedFor > 1s`, scoped to the service with an agent expression and delivered to Slack, Microsoft Teams, PagerDuty or a signed webhook, fires when a process's event loop stays blocked past that bound, and the `ns-manage-alerts` skill…"
+      }
+    },
+    {
+      "id": "security-posture.non-root-container-execution",
+      "verify_hook": "The admission controller's policy-report API (e.g., Kyverno `PolicyReport` objects via the Kubernetes API) queried for recent evaluation events, which confirms the policy is active and being evaluated, not silently disa…",
+      "nodesource": {
+        "product": "N|Solid",
+        "coverage": "partial",
+        "pitch": "N|Solid records the OS account each process actually runs as (the `user` field, read from the OS on every metrics sample, so it reflects an identity change made after start), and `find_agents` filters on it: `where: 'status == \"connected\" && user == \"root\"'` lists every live process running as root, containerized or n…"
+      }
+    },
+    {
+      "id": "security-posture.security-critical-flags-fail-closed",
+      "verify_hook": "CI check-run history for the lint/Semgrep rule via the CI provider's API, confirming it is a required, blocking check that ran on the latest merge. For the startup assertion: the application's startup log line for the f…",
+      "nodesource": {
+        "product": "N|Solid",
+        "coverage": "partial",
+        "pitch": "N|Solid records each process's `NODE_ENV` as the `nodeEnv` field (`prod` when it's unset), and `find_agents` filters on it, so `where: 'nodeEnv != \"production\"'` lists the live processes whose environment string isn't the exact value a fail-closed check expects. A startup assertion that refuses to boot shows as an end…"
+      }
+    },
+    {
+      "id": "security-posture.dynamic-code-execution-restricted",
+      "verify_hook": "CI check-run history for both the lint rule and the dependency-analysis step via the CI provider's API, confirming each is a required, blocking check, not just that the workflow step exists. For the Runtime Enforcement…",
+      "nodesource": {
+        "product": "NCM",
+        "coverage": "partial",
+        "pitch": "NCM's `uses-eval` risk score flags every dependency whose code uses `eval` or implied eval such as `Function()`, the half of this item a first-party `no-eval` lint rule can't see. The same list doubles as the compatibility check before turning on `--disallow-code-generation-from-strings`: it names the dependencies lik…"
+      }
+    },
+    {
+      "id": "security-posture.orphaned-handles-audited-for-unexplained-resources",
+      "verify_hook": "The scheduled audit's own report via its scheduler's API. If connected via N|Solid, `mcp__nsolid__query_metric` with `metric: \"active_handles\"`, the service's `app`, `from: \"-7d\"`, `step: \"1h\"` and `groupBy: \"agent\"` re…",
+      "nodesource": {
+        "product": "N|Solid",
+        "coverage": "partial",
+        "pitch": "`query_metric` and `list_threads` expose a continuously collected, historical `active_handles` count for each process and each worker thread, queryable on demand rather than a snapshot a human has to remember to pull, which is what this item's verify_hook leans on to spot an unexplained increase. A metric rule on `act…"
+      }
+    },
+    {
+      "id": "incident-response-disaster-recovery.on-call-rotation-and-escalation-path-defined",
+      "verify_hook": "The paging tool's API for on-call schedule coverage gaps and the dead-man's-switch page's ack history. Where N|Solid's alerts page the rotation, `mcp__nsolid__list_alert_deliveries` with `status: \"dead\"` shows no notifi…",
+      "nodesource": {
+        "product": "N|Solid",
+        "coverage": "assist",
+        "pitch": "N|Solid alert rules notify PagerDuty, Microsoft Teams, Slack or a signed webhook, so N|Solid's alerts enter the rotation's own escalation policy. `list_alert_deliveries` with `status: \"dead\"` lists any notification that gave up, with its last error, and `test_alert_channel` (admin API tokens only, never over an OAuth…"
+      }
+    },
+    {
+      "id": "incident-response-disaster-recovery.actively-exploited-vulnerability-reported-within-24-hours",
+      "verify_hook": "The catalog-match job's run history via its CI/cron provider's API, confirming a successful run within the last 24 hours against the current list of supported versions, and that the catalog it read is current (CISA's fe…",
+      "nodesource": {
+        "product": "N|Solid",
+        "coverage": "partial",
+        "pitch": "For a service that is an in-scope product's remote data processing and runs on N|Solid, findings carry CISA's Known Exploited Vulnerabilities listing (`knownExploited`: the CVE, when CISA listed it, its federal due date, and whether ransomware campaigns use it), re-checked every 6 hours. A finding rule on `knownExploi…"
+      }
+    },
+    {
+      "id": "incident-response-disaster-recovery.evidence-preservation-before-remediation",
+      "verify_hook": "The drill's own dated record and timing via the doc system or issue tracker's API. Where the drill snapshots a process running N|Solid, `mcp__nsolid__list_assets` (`agentId` of the drill's target process, `kind: \"heap_s…",
+      "nodesource": {
+        "product": "N|Solid",
+        "coverage": "partial",
+        "pitch": "`take_heap_snapshot` captures a live process's JavaScript heap from the Console without exec access to the pod; `take_cpu_profile` (or, with continuous profiling on, the profiles it already keeps) and `take_heap_sampling` record what it does over a window rather than its state. Each capture someone requests, and each…"
+      }
+    }
+  ],
+  "excluded": []
+}

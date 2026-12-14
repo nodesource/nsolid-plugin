@@ -355,7 +355,7 @@ When no tracking file is present, the uninstaller scans only these predefined pa
 **And** Pi package activation is side-effect free: no browser auth, no user-level skill copy/link, and no MCP config write
 **When** the user runs `nsolid-plugin setup --harness pi`
 **Then** Pi MCP entries are written to `~/.pi/agent/mcp.json`
-**And** each NodeSource Pi MCP entry includes `"auth": false`
+**And** no NodeSource Pi MCP entry includes `auth` (Pi 0.99+ skips an entry whose `auth` is not a provider object), and a legacy `"auth": false` is dropped from the entries setup writes
 **And** setup does not copy or link skills into `~/.agents/skills/` or `~/.pi/agent/skills/`
 **And** Pi loads skills from the installed Pi package.
 

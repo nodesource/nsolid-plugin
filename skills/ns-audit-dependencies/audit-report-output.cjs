@@ -1,17 +1,10 @@
 'use strict'
 
-const crypto = require('crypto')
-const fs = require('fs')
 const path = require('path')
+const { reportTimestamp, saveReport } = require('./report-output.cjs')
 const { renderAuditReport, renderAuditSummary, validateAuditSummary } = require('./render-audit-report.cjs')
 
 const RETRYABLE_TRANSPORT_REASONS = new Set(['network', 'rate-limit', 'server', 'timeout'])
-
-function reportTimestamp (now) {
-  const date = now instanceof Date ? now : new Date(now)
-  if (Number.isNaN(date.getTime())) throw new Error('Invalid audit report timestamp')
-  return date.toISOString().replace(/[:.]/g, '-')
-}
 
 function auditOutputError (code, message) {
   const error = new Error(message)
@@ -44,30 +37,11 @@ function assertPublishableAuditSummary (summary) {
 }
 
 async function saveAuditReport (projectDir, markdown, options = {}) {
-  const now = options.now || new Date()
-  const assetsDir = path.resolve(projectDir, '.nsolid', 'assets')
-  const baseName = `dependency-audit-${reportTimestamp(now)}`
-  const contents = markdown.endsWith('\n') ? markdown : `${markdown}\n`
-  const tempPath = path.join(assetsDir, `.${baseName}-${process.pid}-${crypto.randomUUID()}.tmp`)
-
-  await fs.promises.mkdir(assetsDir, { recursive: true, mode: 0o700 })
-  try {
-    await fs.promises.writeFile(tempPath, contents, { encoding: 'utf8', flag: 'wx', mode: 0o600 })
-    for (let collision = 0; ; collision++) {
-      const suffix = collision === 0 ? '' : `-${collision + 1}`
-      const reportPath = path.join(assetsDir, `${baseName}${suffix}.md`)
-      try {
-        await fs.promises.link(tempPath, reportPath)
-        return reportPath
-      } catch (error) {
-        if (!error || error.code !== 'EEXIST') throw error
-      }
-    }
-  } finally {
-    await fs.promises.unlink(tempPath).catch(error => {
-      if (!error || error.code !== 'ENOENT') throw error
-    })
-  }
+  return saveReport(
+    path.resolve(projectDir, '.nsolid', 'assets'),
+    `dependency-audit-${reportTimestamp(options.now || new Date())}`,
+    markdown
+  )
 }
 
 async function createSavedAuditOutput (summary, projectDir, options = {}) {

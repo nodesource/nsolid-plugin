@@ -14,12 +14,12 @@ This skill reads traces through the N|Solid MCP server (`nsolid`). Most N|Solid 
 
 ### 2. Discover Services Only When Needed
 - **Skip this step if sufficient host-provided trace data is present**, or when the user names the service or app.
-- Call `list_apps` for the app names. A span's `service` is its app's name. An app missing from an omitted or truncated answer is not proven absent: if the user gave its exact name, pass it straight to the tools that take it; otherwise ask for the exact name rather than guess.
+- Call `list_apps` for the app names. A span's `service` is its app's name. An app missing from an omitted or truncated answer is not proven absent: pass the named app straight to the tools that take it, or ask the user for its exact name.
 - The N|Solid server doesn't collect AWS Lambda functions; if the user asks about a serverless function, say so.
 
 ### 3. Find Slow Requests Only If No Trace Was Supplied
-- Call `search_spans` with `rootOnly: true` (one span per request), `order: "slowest"`, the `service`, and `from`/`to` (default the last hour).
-- Narrow by duration with `minDurationMs`, or a range with `where`, e.g. `duration > 1s && duration < 5s`. Narrow by endpoint with `where: 'name.startsWith("GET /api")'` or `name` (exact).
+- Call `search_spans` with `rootOnly: true` (one span per request), `order: "slowest"`, the `service`, and `from`/`to` (default the last hour). That finds requests where they enter. A service behind another (an API a frontend calls) starts no traces, so `rootOnly` finds nothing for it: use `where: 'kind == "server"'` instead, one server span per request it handled.
+- Narrow by duration with `minDurationMs`, or a range with `where`, e.g. `duration > 1s && duration < 5s`. Narrow by endpoint with `name` where spans name their route, as OpenTelemetry SDKs do (`where: 'name.startsWith("GET /api")'`). N|Solid names its HTTP spans by method only (`HTTP GET`), with the URL in an attribute: narrow those with `where: 'attr["http.url"].contains("/api/orders")'`.
 - `query_metric` with `metric: "http_server"` (the p99 by default) and `groupBy: "app"` shows how latency moved over time. `span_histogram` with the same filters as `search_spans` (but no `order` or `limit`, which it doesn't take) gives, per time bucket, the requests, how many failed, and their p50 and p99: when a slowdown or a wave of errors started, for one endpoint.
 
 ### 4. Find Failing Endpoints Only If No Trace Was Supplied
@@ -35,7 +35,8 @@ This skill reads traces through the N|Solid MCP server (`nsolid`). Most N|Solid 
 - The calls between services show where the time went from each caller's side, and which calls failed. The span tree shows parent and child spans: a slow parent with one slow child, sequential awaits that could run in parallel, the same query repeated (N+1), or a slow outside host.
 - A long tree stops and ends with `… N more spans`: it lists the first part of the trace, not all of it. The header (duration, span and error counts) and the calls between services still cover every span, so read totals and the slow calls from them, and say the tree is partial. If the header says `(truncated)`, the trace has more spans than the server returns, and even the header covers only part of it.
 - If `get_trace` returns an error, stay with the `search_spans` evidence and say the span tree was not available.
-- To see what each span did, call `get_trace` again with `attributes: true`, or `attributeKeys` for just the ones you need (`["http.route", "db.statement", "http.status_code"]`): the repeated query of an N+1 shows in its `db.statement`, and each failing span shows its error message.
+- Compare each client span with the server span it called. When the client waited much longer than the server worked (229 ms against 21 ms, say), the time went in the caller, most often its blocked event loop: `event_stacks` with the caller's `app` shows where its loop blocked.
+- To see what each span did, call `get_trace` again with `attributes: true`, or `attributeKeys` for just the ones you need (`["http.route", "db.query.text", "db.statement", "http.status_code"]`): the repeated query of an N+1 shows in its `db.query.text` (`db.statement` from older instrumentations), and each failing span shows its error message.
 - `search_logs` with the `traceId` gives the logs written during that request.
 
 ### 7. Propose Architectural Fixes
@@ -50,6 +51,15 @@ This skill reads traces through the N|Solid MCP server (`nsolid`). Most N|Solid 
   - `## Findings`
   - `## Recommendations`
   - `## Validation Plan` when a fix is proposed
+  - `## What would have prevented this`, when the finding is slow or hanging requests: the output of the bundled script, as it is (use the absolute path of the directory where you read this SKILL.md), with the symptom that fits:
+    ```
+    node "<skill-dir>/checklist-prevention.cjs" <symptom> --app "<app>" --tenant "<tenant>"
+    ```
+    - `slow-response-times-under-load`: latency that degrades under real concurrent load.
+    - `high-p99-latency-with-low-average-cpu`: the slowest requests are slow while the process's average CPU stays low.
+    - `requests-hanging-or-timing-out`: requests hang or time out with no clear error.
+
+    `--app` is the app where the time went, the slow span's `service`. The script shows the latest audit's verdicts only when that audit is the app's: the app it recorded from N|Solid, or else the one app the repository named at the commit the audit recorded (its `nsolid.mappedApp` VS Code setting, else `package.json`'s `nsolid.app` or `NSOLID_APP` in its env or compose files, else `package.json`'s `name`), never the app the checkout names now. When those files had uncommitted changes as the audit ran, or it didn't record which files had, that commit may not name the app it saw, so no verdicts show. Names compare exactly, so pass the app as N|Solid names it. `--tenant` is the tenant you passed to N|Solid's tools, by id (when you used the default, `list_tenants` gives its id). The audit's live results count only when it ran them against that tenant: otherwise each verdict is the source check's, which judges the code and so holds for any tenant. When the app's repository is checked out somewhere other than this workspace, point `--repo` at it. Otherwise it lists the items without verdicts and says why. Leave the section out for an error-only finding, or if the script fails.
 - Ground every claim in supplied trace data or N|Solid's spans and traces. State when the span tree covered only part of the trace.
 
 ### 9. Write the Report to Disk

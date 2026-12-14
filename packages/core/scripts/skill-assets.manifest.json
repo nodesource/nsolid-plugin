@@ -28,7 +28,9 @@
     "ns-advanced-memory-leak-hunter",
     "ns-analyze-asset",
     "ns-analyze-event",
-    "ns-cpu-spike-analysis"
+    "ns-analyze-tracing",
+    "ns-cpu-spike-analysis",
+    "ns-memory-spike-analysis"
   ],
   "render-cpu-report.cjs": [
     "ns-analyze-asset",
@@ -41,5 +43,42 @@
   ],
   "render-activity-report.cjs": [
     "ns-activity-report"
-  ]
+  ],
+  "render-checklist-report.cjs": [
+    "ns-audit-checklist"
+  ],
+  "checklist-reaudit.cjs": [
+    "ns-audit-checklist"
+  ],
+  "checklist-correlate.cjs": [
+    "ns-audit-checklist"
+  ],
+  "report-output.cjs": [
+    "ns-audit-checklist",
+    "ns-audit-dependencies"
+  ],
+  "checklist-prevention.cjs": [
+    "ns-analyze-event",
+    "ns-analyze-tracing",
+    "ns-cpu-spike-analysis",
+    "ns-memory-spike-analysis"
+  ],
+  "checklist.mjs": {
+    "package": "@nodesource/checklist",
+    "file": "checklist.mjs",
+    "to": [
+      "ns-audit-checklist/vendor/checklist.mjs",
+      "ns-analyze-event/vendor/checklist.mjs",
+      "ns-analyze-tracing/vendor/checklist.mjs",
+      "ns-cpu-spike-analysis/vendor/checklist.mjs",
+      "ns-memory-spike-analysis/vendor/checklist.mjs"
+    ]
+  },
+  "checklist-decision-pack.json": {
+    "package": "@nodesource/checklist",
+    "file": "pack.json",
+    "to": [
+      "ns-decision-records/vendor/checklist-decision-pack.json"
+    ]
+  }
 }

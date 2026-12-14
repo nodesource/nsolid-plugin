@@ -347,9 +347,19 @@ function backupMcpConfig (
   }
 }
 
+interface HarnessWriteOptions {
+  /**
+   * Pi: the entries this write manages. A legacy `"auth": false` (written by
+   * earlier versions of this plugin) is dropped from them; every other entry
+   * is left exactly as it is.
+   */
+  managed?: ReadonlySet<string>
+}
+
 function applyHarnessWriteFormat (
   harness: HarnessType,
-  config: NormalizedMcpConfig
+  config: NormalizedMcpConfig,
+  options: HarnessWriteOptions = {}
 ): NormalizedMcpConfig {
   if (harness === 'claude') {
     const servers = {} as NormalizedMcpConfig['mcpServers']
@@ -387,9 +397,16 @@ function applyHarnessWriteFormat (
     const servers = {} as NormalizedMcpConfig['mcpServers']
     for (const [name, srv] of Object.entries(config.mcpServers)) {
       if (typeof srv.url === 'string' && srv.url.length > 0 && srv.command === undefined) {
+        // ~/.pi/agent/mcp.json is Pi's own format on Pi 0.99+: pi-mcp-adapter
+        // translates it and skips any entry whose `auth` is not a
+        // `{ "provider": ... }` object, so `"auth": false` would drop the
+        // server. No `auth` is written: the adapter then sends an entry's
+        // headers (a token header turns its OAuth detection off) and detects
+        // OAuth for an entry without headers.
+        const { auth, ...rest } = srv
+        const dropLegacyAuth = auth === false && options.managed?.has(name) === true
         servers[name] = {
-          ...srv,
-          auth: srv.auth ?? false,
+          ...(dropLegacyAuth || auth === undefined ? rest : srv),
           headers: srv.headers ?? {},
         }
       } else {
@@ -441,8 +458,10 @@ export async function writeMcpConfig (
   const existing = readExistingConfig(resolvedPath, format, jsonMcpKey)
   const merged = mergeMcpConfig(existing, resolvedServers)
 
+  const managed = new Set(resolvedServers.map((s) => s.name))
+
   backupMcpConfig(harness, resolvedPath, options?.logger)
-  writeConfigFile(resolvedPath, format, applyHarnessWriteFormat(harness, merged), jsonMcpKey)
+  writeConfigFile(resolvedPath, format, applyHarnessWriteFormat(harness, merged, { managed }), jsonMcpKey)
   options?.logger?.info('mcp.config.write', { harness, configPath: resolvedPath })
 }
 

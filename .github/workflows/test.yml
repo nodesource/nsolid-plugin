@@ -30,6 +30,7 @@ jobs:
           node-version: '22'
           cache: 'pnpm'
       - run: pnpm install --frozen-lockfile
+      - run: pnpm --dir packages/core run skills:check
       - run: pnpm lint
       - run: pnpm build
       - run: pnpm test
