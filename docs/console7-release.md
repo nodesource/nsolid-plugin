@@ -92,8 +92,13 @@ The checklist module is `@nodesource/checklist`, published on npm from
    npm takes each version once, so don't re-run a run that staged `nsolid-plugin` and then
    failed. First approve the staged `nsolid-plugin`, and check that
    `npm view nsolid-plugin@<version> version` prints the version: `nsolid-pi-plugin` depends
-   on that exact version, and can't be installed while it's still staged. Then publish the
-   rest by hand from the run's artifact with a maintainer's npm login:
+   on that exact version, and can't be installed while it's still staged. Then check that
+   the tag is still the branch's tip:
+   `git ls-remote https://github.com/nodesource/nsolid-plugin.git refs/heads/nsolid-console-7 refs/tags/v<version>`
+   must print the same commit on both lines. If it doesn't, the branch has moved since the
+   run, so the artifact is no longer what branch installs get: don't publish
+   `nsolid-pi-plugin` by hand, and release the new tip as the next version instead. If it
+   does, publish the rest by hand from the run's artifact with a maintainer's npm login:
    `npm publish ./nsolid-pi-plugin-<version>.tgz --access public --tag console7`. It has no
    provenance attestation. If the run failed before staging anything, fix the cause, delete
    the tag, and tag the fixed commit with the next version.
