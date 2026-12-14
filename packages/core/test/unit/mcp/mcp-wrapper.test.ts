@@ -245,6 +245,33 @@ describe('MCP wrapper runtime contract', () => {
     }
   })
 
+  it('starts the wrapper from the installed Codex plugin even with a different default cache', () => {
+    const fixture = createWrapperFixture('source')
+    const installed = join(fixture.directory, 'other-codex-home', 'plugins', 'cache', 'nodesource', 'nsolid-plugin', 'new')
+    const legacy = join(fixture.home, '.codex', 'plugins', 'cache', 'nodesource', 'nsolid-plugin', 'old')
+    const server = JSON.parse(generateCodexMcpJson()).mcpServers['nsolid-console']
+    assert.strictEqual(server.cwd, '.')
+
+    const seedBootstrapWrapper = (root: string, label: string): void => {
+      const scripts = join(root, 'scripts')
+      mkdirSync(scripts, { recursive: true })
+      writeFileSync(join(scripts, 'mcp-wrapper.js'), `console.log(${JSON.stringify(label)} + ':' + process.argv.slice(2).join(':'))\n`)
+    }
+    seedBootstrapWrapper(installed, 'installed')
+    const launch = (cwd: string) => spawnSync(process.execPath, server.args, {
+      cwd, env: { HOME: fixture.home, USERPROFILE: fixture.home }, encoding: 'utf8', timeout: 15000
+    })
+    for (const withLegacyCache of [false, true]) {
+      if (withLegacyCache) seedBootstrapWrapper(legacy, 'legacy')
+      const result = launch(join(installed, server.cwd))
+      assert.strictEqual(result.status, 0, result.stderr)
+      assert.strictEqual(result.stdout.trim(), 'installed:nsolid-console:codex')
+    }
+    const fallback = launch(fixture.home)
+    assert.strictEqual(fallback.status, 0, fallback.stderr)
+    assert.strictEqual(fallback.stdout.trim(), 'legacy:nsolid-console:codex')
+  })
+
   it('bounds the Codex bootstrap search to the plugin cache, never cwd (QA-05)', () => {
     const bootstrap = generateCodexBootstrap()
     // The readdirSync walk may only run over the Codex plugin cache: codex
