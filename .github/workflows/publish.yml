@@ -22,6 +22,7 @@ jobs:
     timeout-minutes: 30
     outputs:
       version: ${{ steps.tag.outputs.version }}
+      commit: ${{ steps.tag.outputs.commit }}
     steps:
       - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5
         with:
@@ -56,6 +57,7 @@ jobs:
           fi
           echo "VERSION=$version" >> "$GITHUB_ENV"
           echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "commit=$tip" >> "$GITHUB_OUTPUT"
       - run: pnpm install --frozen-lockfile
       # Step 6 of docs/console7-release.md.
       - run: pnpm release:check
@@ -136,6 +138,17 @@ jobs:
         with:
           node-version: '24'
           registry-url: 'https://registry.npmjs.org'
+      # Checked again here: the branch may have moved since the build job checked it, or this job
+      # may be a re-run of its own. Either way, these tarballs are no longer the branch's tip.
+      - name: The commit built is still the tip of nsolid-console-7
+        env:
+          COMMIT: ${{ needs.build.outputs.commit }}
+        run: |
+          tip="$(git ls-remote "https://github.com/$GITHUB_REPOSITORY.git" refs/heads/nsolid-console-7 | cut -f1)"
+          if [ -z "$COMMIT" ] || [ "$tip" != "$COMMIT" ]; then
+            echo "::error::nsolid-console-7 is at ${tip:-an unknown commit}, not ${COMMIT:-the commit built}. Nothing was staged. Tag the branch's tip instead (docs/console7-release.md, step 9)."
+            exit 1
+          fi
       # nsolid-plugin first: nsolid-pi-plugin depends on it. Always --tag console7, never latest or next.
       # ./ makes npm read a file: <name>.tgz alone is a GitHub owner/repo shorthand.
       - name: Stage nsolid-plugin

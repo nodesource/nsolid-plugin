@@ -75,7 +75,7 @@ The checklist module is `@nodesource/checklist`, published on npm from
    take the tip, so npm gets the same code. It runs step 6's checks,
    packs (step 7), checks the packed manifests, runs step 8's install smoke test and keeps
    the tarballs as the run's `packages-<version>` artifact. Then a second job, the only one
-   with an OIDC token, stages those tarballs on
+   with an OIDC token, checks the branch's tip again and stages those tarballs on
    npm under the `console7` dist-tag, with provenance: `nsolid-plugin` first, then
    `nsolid-pi-plugin`. A staged package isn't installable yet. A maintainer approves each
    one with 2FA, `nsolid-plugin` first, under Staged Packages on npmjs.com, or with
