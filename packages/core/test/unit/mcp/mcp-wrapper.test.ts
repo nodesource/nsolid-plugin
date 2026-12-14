@@ -6,7 +6,7 @@ import { homedir, tmpdir } from 'node:os'
 import { delimiter, join } from 'node:path'
 
 // @ts-expect-error The repository's JavaScript generator intentionally has no TypeScript declarations.
-import { CODEX_MCP_STARTUP_TIMEOUT_SEC, CODEX_NSOLID_TOOL_TIMEOUT_SEC, generateCodexBootstrap, generateCodexMcpJson, generateMcpWrapper, HARNESS_VALUES as GENERATOR_HARNESS_VALUES, MCP_REMOTE_RUNTIME_PARENT_SEGMENTS, MCP_REMOTE_VERSION as GENERATOR_VERSION, PLUGIN_VERSION as GENERATOR_PLUGIN_VERSION } from '../../../../../scripts/plugin-generators.mjs'
+import { CODEX_MCP_STARTUP_TIMEOUT_SEC, CODEX_NSOLID_TOOL_TIMEOUT_SEC, generateAntigravityBootstrap, generateAntigravityMcpJson, generateCodexBootstrap, generateCodexMcpJson, generateMcpWrapper, HARNESS_VALUES as GENERATOR_HARNESS_VALUES, MCP_REMOTE_RUNTIME_PARENT_SEGMENTS, MCP_REMOTE_VERSION as GENERATOR_VERSION, PLUGIN_VERSION as GENERATOR_PLUGIN_VERSION } from '../../../../../scripts/plugin-generators.mjs'
 import { getMcpRemoteRuntimeParent, MCP_REMOTE_VERSION as CORE_VERSION } from '../../../src/mcp/mcp-remote-runtime.js'
 import { HARNESS_VALUES as CORE_HARNESS_VALUES, PLUGIN_OWNED_HARNESSES, NATIVE_PLUGIN_HARNESSES } from '../../../src/types.js'
 
@@ -338,6 +338,27 @@ describe('MCP wrapper runtime contract', () => {
       const generated = JSON.parse(generateCodexMcpJson({ ...JSON.parse(readFileSync(join(repoRoot, 'bundle.json'), 'utf8')), version: '9.9.9' }))
       assert.ok(generated.mcpServers.nsolid.args[1].includes("const version='9.9.9';"))
       assert.throws(() => generateCodexBootstrap("1.0.0';process.exit(0);'"), /Invalid plugin version/)
+    })
+  })
+
+  describe('Antigravity bootstrap without an installed wrapper', () => {
+    // `agy plugin install <repo>` takes no branch, so it installs main, the
+    // Console 6 build. The reinstall hint must name this build's direct install.
+    it('points at the direct install of its own version, not agy plugin install', () => {
+      const home = mkdtempSync(join(tmpdir(), 'nsolid-agy-home-'))
+      temporaryPaths.push(home)
+      const result = spawnSync(process.execPath, ['-e', generateAntigravityBootstrap(), 'nsolid'], {
+        cwd: home, encoding: 'utf8', env: { ...process.env, HOME: home, USERPROFILE: home },
+      })
+      assert.notStrictEqual(result.status, 0)
+      assert.ok(result.stderr.includes(`npx -y nsolid-plugin@${GENERATOR_PLUGIN_VERSION} install --harness antigravity`), result.stderr)
+      assert.ok(!result.stderr.includes('agy plugin install'), result.stderr)
+    })
+
+    it('bakes in the version of the bundle it is generated for', () => {
+      const generated = JSON.parse(generateAntigravityMcpJson({ ...JSON.parse(readFileSync(join(repoRoot, 'bundle.json'), 'utf8')), version: '9.9.9' }))
+      assert.ok(generated.mcpServers.nsolid.args[1].includes('nsolid-plugin@9.9.9 install --harness antigravity'))
+      assert.throws(() => generateAntigravityBootstrap("1.0.0';process.exit(0);'"), /Invalid plugin version/)
     })
   })
 

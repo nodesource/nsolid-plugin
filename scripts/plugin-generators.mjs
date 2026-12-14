@@ -107,7 +107,7 @@ export function generateAntigravityPluginJson (bundle) {
 
 export function generateAntigravityMcpJson (bundle) {
   const b = getBundle(bundle)
-  const bootstrap = generateAntigravityBootstrap()
+  const bootstrap = generateAntigravityBootstrap(b.version)
   const mcpServers = {}
   for (const server of b.mcpServers) {
     mcpServers[server.name] = {
@@ -174,8 +174,11 @@ export function generateCodexBootstrap (version = PLUGIN_VERSION) {
   return "const fs=require('node:fs');const os=require('node:os');const path=require('node:path');const {pathToFileURL}=require('node:url');const serverName=process.argv[1];const version='" + version + "';const rel=['scripts','mcp-wrapper.js'];const roots=[path.join(os.homedir(),'.codex','plugins','cache')];const candidates=[];for(const root of roots){try{const stack=[root];while(stack.length){const dir=stack.pop();if(!fs.existsSync(dir))continue;const direct=path.join(dir,...rel);if(fs.existsSync(direct))candidates.push(direct);for(const entry of fs.readdirSync(dir,{withFileTypes:true})){if(entry.isDirectory())stack.push(path.join(dir,entry.name))}}}catch{}}for(const dev of [path.join(process.cwd(),...rel),path.join(process.cwd(),'nsolid-plugin',...rel)]){try{if(fs.existsSync(dev))candidates.push(dev)}catch{}}const wrapper=candidates.find((p)=>{if(!p.includes(`${path.sep}nsolid-plugin${path.sep}`))return false;try{const m=/^const PLUGIN_VERSION = (.+)$/m.exec(fs.readFileSync(p,'utf8'));return !!m&&JSON.parse(m[1])===version}catch{return false}});if(!wrapper){console.error('[nsolid-plugin] Could not locate the Codex MCP wrapper of nsolid-plugin '+version+'. Reinstall with: codex plugin marketplace add NodeSource/nsolid-plugin --ref nsolid-console-7 && codex plugin add nsolid-plugin@nodesource');process.exit(1)}process.argv=[process.execPath,wrapper,serverName,'codex'];import(pathToFileURL(wrapper).href)"
 }
 
-export function generateAntigravityBootstrap () {
-  return "const fs=require('node:fs');const os=require('node:os');const path=require('node:path');const {pathToFileURL}=require('node:url');const serverName=process.argv[1];const rel=['scripts','mcp-wrapper.js'];const candidates=[path.join(os.homedir(),'.gemini','config','plugins','nsolid-plugin',...rel),path.join(os.homedir(),'.gemini','antigravity-cli','plugins','nsolid-plugin',...rel),path.join(process.cwd(),'packages','antigravity-plugin',...rel),path.join(process.cwd(),...rel)];const wrapper=candidates.find((p)=>fs.existsSync(p));if(!wrapper){console.error('[nsolid-plugin] Could not locate Antigravity MCP wrapper. Reinstall with: agy plugin install https://github.com/NodeSource/nsolid-plugin.git');process.exit(1)}process.argv=[process.execPath,wrapper,serverName,'antigravity'];import(pathToFileURL(wrapper).href)"
+export function generateAntigravityBootstrap (version = PLUGIN_VERSION) {
+  // `agy plugin install <repo>` takes no branch and installs main, the Console 6
+  // build, so the hint names the direct install of this build's version.
+  if (!/^[\w.+-]+$/.test(version)) throw new Error(`Invalid plugin version for the Antigravity bootstrap: ${version}`)
+  return "const fs=require('node:fs');const os=require('node:os');const path=require('node:path');const {pathToFileURL}=require('node:url');const serverName=process.argv[1];const rel=['scripts','mcp-wrapper.js'];const candidates=[path.join(os.homedir(),'.gemini','config','plugins','nsolid-plugin',...rel),path.join(os.homedir(),'.gemini','antigravity-cli','plugins','nsolid-plugin',...rel),path.join(process.cwd(),'packages','antigravity-plugin',...rel),path.join(process.cwd(),...rel)];const wrapper=candidates.find((p)=>fs.existsSync(p));if(!wrapper){console.error('[nsolid-plugin] Could not locate Antigravity MCP wrapper. Reinstall with: npx -y nsolid-plugin@" + version + " install --harness antigravity');process.exit(1)}process.argv=[process.execPath,wrapper,serverName,'antigravity'];import(pathToFileURL(wrapper).href)"
 }
 
 export function generateMcpConfig (wrapperPath, bundle, harness) {
