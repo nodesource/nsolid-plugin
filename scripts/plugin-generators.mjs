@@ -128,6 +128,8 @@ export function generateCodexMcpJson (bundle) {
     mcpServers[server.name] = {
       command: 'node',
       args: ['-e', bootstrap, server.name],
+      // Codex resolves a relative cwd against the plugin's installed root.
+      cwd: '.',
       startup_timeout_sec: CODEX_MCP_STARTUP_TIMEOUT_SEC,
     }
   }
@@ -138,12 +140,13 @@ export function generateCodexBootstrap () {
   // Fail closed: only trust wrappers positively identified as this plugin's
   // install root (a path segment matching `nsolid-plugin`). Never fall back to
   // an unrelated discovered scripts/mcp-wrapper.js.
-  // The recursive search is bounded to the Codex plugin cache; cwd is probed
-  // only at fixed dev candidate paths. Recursively walking cwd made startup
+  // Prefer the wrapper in the installed plugin cwd, not a different version
+  // in the default cache. Probe cwd only at fixed paths; the recursive
+  // fallback stays bounded to the default Codex plugin cache. Recursively walking cwd made startup
   // exceed codex's 60s timeout when codex launched the servers from the
   // user's home directory (QA-05).
   // eslint-disable-next-line no-template-curly-in-string -- codegen: ${path.sep} must stay literal in the generated bootstrap string, it is evaluated at runtime in the host process
-  return "const fs=require('node:fs');const os=require('node:os');const path=require('node:path');const {pathToFileURL}=require('node:url');const serverName=process.argv[1];const rel=['scripts','mcp-wrapper.js'];const roots=[path.join(os.homedir(),'.codex','plugins','cache')];const candidates=[];for(const root of roots){try{const stack=[root];while(stack.length){const dir=stack.pop();if(!fs.existsSync(dir))continue;const direct=path.join(dir,...rel);if(fs.existsSync(direct))candidates.push(direct);for(const entry of fs.readdirSync(dir,{withFileTypes:true})){if(entry.isDirectory())stack.push(path.join(dir,entry.name))}}}catch{}}for(const dev of [path.join(process.cwd(),...rel),path.join(process.cwd(),'nsolid-plugin',...rel)]){try{if(fs.existsSync(dev))candidates.push(dev)}catch{}}const wrapper=candidates.find((p)=>p.includes(`${path.sep}nsolid-plugin${path.sep}`));if(!wrapper){console.error('[nsolid-plugin] Could not locate Codex MCP wrapper. Reinstall with: codex plugin marketplace add NodeSource/nsolid-plugin && codex plugin add nsolid-plugin@nodesource');process.exit(1)}process.argv=[process.execPath,wrapper,serverName,'codex'];import(pathToFileURL(wrapper).href)"
+  return "const fs=require('node:fs');const os=require('node:os');const path=require('node:path');const {pathToFileURL}=require('node:url');const serverName=process.argv[1];const rel=['scripts','mcp-wrapper.js'];const roots=[path.join(os.homedir(),'.codex','plugins','cache')];const direct=path.join(process.cwd(),...rel);const isPlugin=(p)=>p.includes(`${path.sep}nsolid-plugin${path.sep}`);const installed=direct.includes(`${path.sep}plugins${path.sep}cache${path.sep}`)&&isPlugin(direct)&&fs.existsSync(direct)?direct:undefined;const candidates=[];for(const root of installed?[]:roots){try{const stack=[root];while(stack.length){const dir=stack.pop();if(!fs.existsSync(dir))continue;const direct=path.join(dir,...rel);if(fs.existsSync(direct))candidates.push(direct);for(const entry of fs.readdirSync(dir,{withFileTypes:true})){if(entry.isDirectory())stack.push(path.join(dir,entry.name))}}}catch{}}for(const dev of [direct,path.join(process.cwd(),'nsolid-plugin',...rel)]){try{if(fs.existsSync(dev))candidates.push(dev)}catch{}}const wrapper=installed??candidates.find(isPlugin);if(!wrapper){console.error('[nsolid-plugin] Could not locate Codex MCP wrapper. Reinstall with: codex plugin marketplace add NodeSource/nsolid-plugin && codex plugin add nsolid-plugin@nodesource');process.exit(1)}process.argv=[process.execPath,wrapper,serverName,'codex'];import(pathToFileURL(wrapper).href)"
 }
 
 export function generateAntigravityBootstrap () {
