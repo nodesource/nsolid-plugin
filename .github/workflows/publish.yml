@@ -1,6 +1,6 @@
 name: publish
 
-# A v<version> tag on a Console 7 build, such as v2.0.0-console7.0, stages nsolid-plugin and
+# A v<version> tag on the tip of nsolid-console-7, such as v2.0.0-console7.0, stages nsolid-plugin and
 # nsolid-pi-plugin at that version on npm, under the console7 dist-tag, with provenance
 # attestations. Each is installable once a maintainer approves it with 2FA, under Staged Packages
 # on npmjs.com or with `npm stage approve`: nsolid-plugin first. There's no npm token: npm's
@@ -13,19 +13,19 @@ on:
 
 permissions:
   contents: read
-  # Trusted publishing and the provenance attestations both use GitHub's OIDC token.
-  id-token: write
 
 jobs:
-  publish:
+  # Checks, builds, tests and packs. It runs the dependencies' install scripts and the test suite,
+  # so it gets no OIDC token: only the stage job can publish.
+  build:
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    outputs:
+      version: ${{ steps.tag.outputs.version }}
     steps:
       - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5
         with:
           persist-credentials: false
-          # The whole history, to check that the tagged commit is on nsolid-console-7.
-          fetch-depth: 0
       # pnpm 10: pnpm pack turns nsolid-pi-plugin's workspace:* dependency into the version.
       - uses: pnpm/action-setup@f40ffcd9367d9f12939873eb1018b921a783ffaa
         with:
@@ -35,7 +35,8 @@ jobs:
         with:
           node-version: '24'
           registry-url: 'https://registry.npmjs.org'
-      - name: The tag matches both packages' version, and the commit is on nsolid-console-7
+      - name: The tag matches both packages' version, and the commit is the tip of nsolid-console-7
+        id: tag
         run: |
           version="${GITHUB_REF_NAME#v}"
           for dir in packages/core packages/pi-plugin; do
@@ -45,12 +46,16 @@ jobs:
               exit 1
             fi
           done
-          git fetch --no-tags --quiet origin nsolid-console-7
-          if ! git merge-base --is-ancestor "$GITHUB_SHA" FETCH_HEAD; then
-            echo "::error::$GITHUB_REF_NAME is not on nsolid-console-7, and only that branch publishes a Console 7 build"
+          # Native installs take the branch's tip, so npm gets that same commit. An earlier commit
+          # with the same version would stage older code.
+          git fetch --no-tags --quiet --depth=1 origin nsolid-console-7
+          tip="$(git rev-parse FETCH_HEAD)"
+          if [ "$(git rev-parse HEAD)" != "$tip" ]; then
+            echo "::error::$GITHUB_REF_NAME is not the tip of nsolid-console-7 ($tip). Only that branch publishes a Console 7 build, and only from its tip."
             exit 1
           fi
           echo "VERSION=$version" >> "$GITHUB_ENV"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
       - run: pnpm install --frozen-lockfile
       # Step 6 of docs/console7-release.md.
       - run: pnpm release:check
@@ -103,16 +108,39 @@ jobs:
           npm init -y > /dev/null
           npm install --no-audit --no-fund ../out/*.tgz
           npx --no-install nsolid-plugin checklist version
-      # Kept before staging, so a stage npm refuses can still be done by hand from the same files.
+      # The stage job publishes these files. A stage npm refuses can be done by hand from them too.
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: packages-${{ env.VERSION }}
           path: ${{ runner.temp }}/out/*.tgz
+
+  # Stages the tarballs the build job checked. It runs no code from the repository or its
+  # dependencies.
+  stage:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      # Trusted publishing and the provenance attestations both use GitHub's OIDC token.
+      id-token: write
+    env:
+      VERSION: ${{ needs.build.outputs.version }}
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: packages-${{ needs.build.outputs.version }}
+          path: out
+      # Node 24 ships npm 11, which staged publishing needs (11.15.0 or later).
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '24'
+          registry-url: 'https://registry.npmjs.org'
       # nsolid-plugin first: nsolid-pi-plugin depends on it. Always --tag console7, never latest or next.
       # ./ makes npm read a file: <name>.tgz alone is a GitHub owner/repo shorthand.
       - name: Stage nsolid-plugin
-        working-directory: ${{ runner.temp }}/out
+        working-directory: out
         run: npm stage publish "./nsolid-plugin-$VERSION.tgz" --access public --provenance --tag console7
       - name: Stage nsolid-pi-plugin
-        working-directory: ${{ runner.temp }}/out
+        working-directory: out
         run: npm stage publish "./nsolid-pi-plugin-$VERSION.tgz" --access public --provenance --tag console7

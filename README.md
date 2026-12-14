@@ -263,7 +263,7 @@ This branch, `nsolid-console-7`, builds the plugin for N|Solid Console 7. Its ve
 
 - **Version.** Count builds of one release in the suffix: `2.0.0-console7.0`, then `2.0.0-console7.1`. Never reuse a version that is on npm. The version-consistency test fails if the version has no `-console7.N` suffix.
 - **Publish, instead of step 2.** Only this branch publishes a Console 7 build, from its head after the merge. [docs/console7-release.md](docs/console7-release.md) ("One branch publishes: this one") says why. Pushing the tag `v<version>` runs `.github/workflows/publish.yml`, which checks, packs and smoke-tests the build, then stages both packages on npm under the `console7` dist-tag. A maintainer approves each with 2FA, core first. Step 9 of that document has the details, including the one-time trusted publisher setup on npmjs.com. Never publish a Console 7 build under `next` or `latest`. Afterwards, check that `npm dist-tag ls nsolid-plugin` and `npm dist-tag ls nsolid-pi-plugin` show the new version under `console7` only.
-- **Merge, instead of step 4.** Merge into `nsolid-console-7` first, then tag `v<version>` on the merge commit: the tag is what publishes. Never move `latest` or `next` to a Console 7 version.
+- **Merge, instead of step 4.** Merge into `nsolid-console-7` first, then tag `v<version>` on the merge commit while it's still the branch's tip: the tag is what publishes, and the workflow refuses any other commit. Never move `latest` or `next` to a Console 7 version.
 
 ### Pins to bump when cutting a release
 

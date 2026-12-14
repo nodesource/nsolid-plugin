@@ -65,15 +65,17 @@ The checklist module is `@nodesource/checklist`, published on npm from
    `npx nsolid-plugin checklist` resolves the module instead of answering
    `CHECKLIST_UNAVAILABLE`. This step publishes nothing.
 9. **Publish, once the launch is authorized.** Merge into `nsolid-console-7`, then tag
-   the merge commit `v<version>` and push the tag:
+   the merge commit `v<version>` while it's still the branch's tip, and push the tag:
    ```bash
    git tag v<version> <commit>
    git push origin v<version>
    ```
    The tag runs `.github/workflows/publish.yml`. It checks that the tag matches both
-   packages' version and that the commit is on `nsolid-console-7`, runs step 6's checks,
+   packages' version and that the commit is the tip of `nsolid-console-7`: native installs
+   take the tip, so npm gets the same code. It runs step 6's checks,
    packs (step 7), checks the packed manifests, runs step 8's install smoke test and keeps
-   the tarballs as the run's `packages-<version>` artifact. Then it stages both packages on
+   the tarballs as the run's `packages-<version>` artifact. Then a second job, the only one
+   with an OIDC token, stages those tarballs on
    npm under the `console7` dist-tag, with provenance: `nsolid-plugin` first, then
    `nsolid-pi-plugin`. A staged package isn't installable yet. A maintainer approves each
    one with 2FA, `nsolid-plugin` first, under Staged Packages on npmjs.com, or with
@@ -88,7 +90,10 @@ The checklist module is `@nodesource/checklist`, published on npm from
    `publish.yml`, allowed to stage only.
 
    npm takes each version once, so don't re-run a run that staged `nsolid-plugin` and then
-   failed. Publish the rest by hand from the run's artifact with a maintainer's npm login:
+   failed. First approve the staged `nsolid-plugin`, and check that
+   `npm view nsolid-plugin@<version> version` prints the version: `nsolid-pi-plugin` depends
+   on that exact version, and can't be installed while it's still staged. Then publish the
+   rest by hand from the run's artifact with a maintainer's npm login:
    `npm publish ./nsolid-pi-plugin-<version>.tgz --access public --tag console7`. It has no
    provenance attestation. If the run failed before staging anything, fix the cause, delete
    the tag, and tag the fixed commit with the next version.
