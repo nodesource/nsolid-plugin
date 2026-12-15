@@ -149,7 +149,11 @@ export async function setup (options: SetupOptions): Promise<SetupResult> {
     return result
   }
 
-  if (bundle.auth) {
+  if (bundle.auth && options.skipLogin === true) {
+    // Only the N|Solid server, which signs in by itself, is wanted (#83).
+    progress.step('Checking NodeSource login', 'skipped (--skip-login): only the nsolid server is prepared')
+    logger.info('setup.login.skipped', { harness: options.harness })
+  } else if (bundle.auth) {
     const authConfig = { ...bundle.auth, accountsUrl: resolveAccountsUrl(bundle.auth.accountsUrl, logger) }
 
     let existingCredentials: Credentials | null = null
@@ -292,7 +296,7 @@ export async function install (options: InstallOptions): Promise<InstallResult> 
     }
   }
 
-  const canConfigureMcp = !bundle.auth || (!!credentials && !isExpired(credentials))
+  const signedIn = !!credentials && !isExpired(credentials)
 
   let linkedSkills: typeof bundle.skills = []
   let trackedSkillsDir: string | undefined
@@ -343,16 +347,15 @@ export async function install (options: InstallOptions): Promise<InstallResult> 
   }
 
   const variables: Record<string, string> = {}
-  if (credentials && canConfigureMcp) {
+  let consoleMcpUrl: string | null = null
+  if (credentials && signedIn) {
     variables.AUTH_TOKEN = credentials.serviceToken
     variables.AUTH_ORG_ID = credentials.organizationId
-    const mcpUrl = resolveMcpUrl(credentials)
-    if (!mcpUrl) {
-      result.errors.push('Could not derive MCP URL from console URL pattern')
-      return result
-    }
-    variables.MCP_URL = mcpUrl
-    logger.debug('install.variables.derived', { orgId: credentials.organizationId })
+    // None for an organization with no Console 6 console (one created in
+    // Console 7): its nsolid-console server is left out below.
+    consoleMcpUrl = resolveMcpUrl(credentials)
+    if (consoleMcpUrl) variables.MCP_URL = consoleMcpUrl
+    logger.debug('install.variables.derived', { orgId: credentials.organizationId, console6: consoleMcpUrl !== null })
   }
 
   // N|Solid servers take the N|Solid settings; without them they are left out.
@@ -375,20 +378,40 @@ export async function install (options: InstallOptions): Promise<InstallResult> 
     // Under OAuth the token stays for the skills' scripts: MCP never gets it.
     if (nsolid.mcpAuth === 'token' && nsolid.token) variables.NSOLID_API_TOKEN = nsolid.token
   }
+  // Each server gets what it needs: the N|Solid server its own settings (it
+  // signs in by itself), the others the NodeSource login, and the Console 6
+  // server that login's console.
+  const nodesourceServers = bundle.mcpServers.filter((s) => s.credentials !== 'nsolid')
+  const skippedForLogin = bundle.auth && !signedIn ? nodesourceServers : []
+  const skippedNoConsole = bundle.auth && signedIn && !consoleMcpUrl
+    ? nodesourceServers.filter(usesConsoleMcpUrl)
+    : []
   const mcpServers = bundle.mcpServers
-    .filter((s) => s.credentials !== 'nsolid' || nsolid)
+    .filter((s) => (s.credentials === 'nsolid' ? !!nsolid : !skippedForLogin.includes(s) && !skippedNoConsole.includes(s)))
     .map((s) => (s.credentials === 'nsolid' && nsolid?.mcpAuth === 'oauth' ? withoutTokenHeaders(s) : s))
   const skippedNsolid = nsolidInvalid ? [] : bundle.mcpServers.filter((s) => s.credentials === 'nsolid' && !nsolid)
 
   const mcpConfigPath = adapter.getMcpConfigPath()
 
-  // Said whenever the server is left out for lack of settings, including when
-  // it is the only server (nothing else to write).
-  if (adapter.supportsMcp() && canConfigureMcp && skippedNsolid.length > 0) {
+  // Said whenever a server is left out, including when it is the only server
+  // (nothing else to write).
+  if (adapter.supportsMcp() && skippedNsolid.length > 0) {
     progress.step('N|Solid MCP', `skipped ${skippedNsolid.map((s) => s.name).join(', ')} — ${nsolidSetupHint()}`)
   }
+  if (adapter.supportsMcp() && skippedNoConsole.length > 0) {
+    progress.step(
+      'N|Solid Console 6 MCP',
+      `skipped ${skippedNoConsole.map((s) => s.name).join(', ')} — organization ${credentials?.organizationId} has no Console 6 console`
+    )
+  }
+  if (adapter.supportsMcp() && skippedForLogin.length > 0) {
+    progress.step(
+      'MCP servers',
+      `skipped ${skippedForLogin.map((s) => s.name).join(', ')} — they need the NodeSource sign-in: run nsolid-plugin setup --harness ${options.harness}`
+    )
+  }
 
-  if (adapter.supportsMcp() && mcpServers.length > 0 && canConfigureMcp) {
+  if (adapter.supportsMcp() && mcpServers.length > 0) {
     try {
       await writeMcpConfig(options.harness, mcpServers, variables, {
         configPath: mcpConfigPath ?? undefined,
@@ -406,8 +429,6 @@ export async function install (options: InstallOptions): Promise<InstallResult> 
     if (options.harness === 'codex') {
       result.errors.push(...codexOAuthConflicts(nsolidServerNames(bundle)).map((c) => `N|Solid MCP is not on OAuth yet: ${c}`))
     }
-  } else if (adapter.supportsMcp() && bundle.mcpServers.length > 0 && !canConfigureMcp) {
-    progress.step('MCP servers', `skipped — run nsolid-plugin setup --harness ${options.harness} first`)
   } else if (!adapter.supportsMcp() && bundle.mcpServers.length > 0) {
     result.errors.push(
       `Bundle defines ${bundle.mcpServers.length} MCP server(s) but harness "${options.harness}" does not support MCP — they were not installed`
@@ -483,6 +504,12 @@ async function warnPiOAuthHeaders (
     )
     logger.warn('install.pi.oauthHeaders', { server: name, headers: names })
   }
+}
+
+/** Whether a server is the Console 6 console's: its URL or a header takes the console MCP URL. */
+function usesConsoleMcpUrl (server: McpServerRef): boolean {
+  const placeholder = '$' + '{MCP_URL}'
+  return server.url.includes(placeholder) || Object.values(server.headers).some((v) => v.includes(placeholder))
 }
 
 function nsolidServerNames (bundle: BundleDescriptor): string[] {

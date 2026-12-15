@@ -727,18 +727,17 @@ describe('ensureAuthenticated - manual sign-in URL fallback', () => {
   })
 })
 
-describe('ensureAuthenticated - unrecognized console URL', () => {
-  it('rejects fresh OAuth instead of persisting a guessed MCP URL, leaving old credentials intact', { timeout: 10000 }, async () => {
+describe('ensureAuthenticated - an organization with no Console 6 console', () => {
+  it('stores the sign-in without a console MCP URL, never a guessed one', { timeout: 10000 }, async () => {
     const { saveCredentials, loadCredentials } = await import('../../../src/auth/token-storage.js')
-    const creds: Credentials = {
+    saveCredentials({
       serviceToken: 'existing-token',
       organizationId: 'org-123',
       saasToken: 'test-saas-token',
       consoleUrl: 'https://one.saas.nodesource.io',
       mcpUrl: 'https://org-123.mcp.saas.nodesource.io',
       expiresAt: new Date(Date.now() + 86400000).toISOString(),
-    }
-    saveCredentials(creds)
+    })
 
     globalThis.fetch = mock.fn(async () => ({
       ok: true,
@@ -749,15 +748,16 @@ describe('ensureAuthenticated - unrecognized console URL', () => {
 
     const { ensureAuthenticated } = await import('../../../src/auth/auth-manager.js')
     const promise = ensureAuthenticated(authConfig, undefined, { force: true, browserLauncher: captureBrowserLauncher })
-    const rejection = assert.rejects(
-      promise,
-      /Could not determine the N\|Solid MCP endpoint from the console URL/
-    )
 
     const state = await pollForState(getStateFromBrowserLaunch)
     await sendCallback(callbackPort, state, { consoleId: 'org-456', url: 'https://console.example.com' })
-    await rejection
+    const creds = await promise
 
-    assert.strictEqual(loadCredentials()?.organizationId, 'org-123', 'old credentials must survive a rejected fresh OAuth')
+    assert.strictEqual(creds.organizationId, 'org-456')
+    assert.strictEqual(creds.mcpUrl, undefined)
+    const stored = loadCredentials()
+    assert.strictEqual(stored?.organizationId, 'org-456')
+    assert.strictEqual(stored?.consoleUrl, 'https://console.example.com')
+    assert.ok(stored && !('mcpUrl' in stored), 'no console MCP URL is stored')
   })
 })

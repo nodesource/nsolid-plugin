@@ -77,6 +77,14 @@ describe('nsolid MCP server through the wrapper', () => {
     assert.strictEqual(proxyArgs(fixture)[2], 'Authorization:Bearer from-env')
   })
 
+  it('names a setup without the NodeSource sign-in when the runtime is missing, which is all nsolid needs', () => {
+    const fixture = createFixture()
+    rmSync(join(fixture.home, '.agents', 'nsolid-plugin'), { recursive: true, force: true })
+    const result = runNsolid(fixture, { NSOLID_MCP_URL: 'https://nsolid.example.test/mcp', NSOLID_MCP_AUTH: 'oauth' })
+    assert.notStrictEqual(result.status, 0)
+    assert.match(result.stderr, /MCP bridge runtime is not ready\. Run: npx -y nsolid-plugin@\S+ setup --harness claude --skip-login/)
+  })
+
   it('says how to configure the N|Solid server when nothing is set', () => {
     const result = runNsolid(createFixture())
     assert.notStrictEqual(result.status, 0)
