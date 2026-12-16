@@ -77,6 +77,14 @@ describe('nsolid MCP server through the wrapper', () => {
     assert.strictEqual(proxyArgs(fixture)[2], 'Authorization:Bearer from-env')
   })
 
+  it('names a setup without the NodeSource sign-in when the runtime is missing, which is all nsolid needs', () => {
+    const fixture = createFixture()
+    rmSync(join(fixture.home, '.agents', 'nsolid-plugin'), { recursive: true, force: true })
+    const result = runNsolid(fixture, { NSOLID_MCP_URL: 'https://nsolid.example.test/mcp', NSOLID_MCP_AUTH: 'oauth' })
+    assert.notStrictEqual(result.status, 0)
+    assert.match(result.stderr, /MCP bridge runtime is not ready\. Run: npx -y nsolid-plugin@\S+ setup --harness claude --skip-login/)
+  })
+
   it('says how to configure the N|Solid server when nothing is set', () => {
     const result = runNsolid(createFixture())
     assert.notStrictEqual(result.status, 0)
@@ -90,6 +98,29 @@ describe('nsolid MCP server through the wrapper', () => {
     const args = proxyArgs(fixture)
     assert.strictEqual(args[0], 'https://nsolid.example.test/mcp')
     assert.ok(!args.includes('--header'), args.join(' '))
+  })
+
+  // The hosted Console allows no self-registration: under OAuth, mcp-remote
+  // signs in with the plugin's Client ID Metadata Document, which NodeSource
+  // serves at that URL (#110).
+  const PLUGIN_CLIENT_INFO = ['--static-oauth-client-info', JSON.stringify({ client_id: 'https://console.nodesource.com/oauth/nsolid-plugin.json' })]
+  const indexOfSequence = (args: string[], sequence: string[]) =>
+    args.findIndex((_, i) => sequence.every((value, j) => args[i + j] === value))
+
+  it('signs in under OAuth as the N|Solid plugin, with its Client ID Metadata Document', () => {
+    const fixture = createFixture()
+    const result = runNsolid(fixture, { NSOLID_MCP_URL: 'https://nsolid.example.test/mcp', NSOLID_API_TOKEN: 'synthetic-token', NSOLID_MCP_AUTH: 'oauth' })
+    assert.strictEqual(result.status, 0, result.stderr)
+    const args = proxyArgs(fixture)
+    assert.strictEqual(args[0], 'https://nsolid.example.test/mcp')
+    assert.ok(indexOfSequence(args, PLUGIN_CLIENT_INFO) > 0, args.join(' '))
+  })
+
+  it('sends no client id with an API token: the server takes the token, not a sign-in', () => {
+    const fixture = createFixture()
+    const result = runNsolid(fixture, { NSOLID_MCP_URL: 'https://nsolid.example.test/mcp', NSOLID_API_TOKEN: 'synthetic-token' })
+    assert.strictEqual(result.status, 0, result.stderr)
+    assert.ok(!proxyArgs(fixture).includes('--static-oauth-client-info'))
   })
 
   it('sends the token over plain http only to this machine', () => {

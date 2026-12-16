@@ -77,6 +77,8 @@ Options:
   --no-color            Disable colored output
   --quiet               Suppress step-by-step progress output (setup/install/switch-org)
   --yes                 Skip interactive confirmation prompts
+  --skip-login          setup only: no NodeSource sign-in. Prepares the MCP bridge runtime and the nsolid server, which signs in by itself
+                        (N|Solid Console 7). ncm, ns-benchmark and nsolid-console need the sign-in
   --accounts-url <url>  Explicit origin-only accounts URL override for setup/switch-org
   --help                Show this help message
 
@@ -246,6 +248,7 @@ async function main (): Promise<void> {
       'keep-credentials': { type: 'boolean' },
       quiet: { type: 'boolean' },
       yes: { type: 'boolean' },
+      'skip-login': { type: 'boolean' },
       help: { type: 'boolean', short: 'H' },
     },
   })
@@ -304,6 +307,7 @@ async function main (): Promise<void> {
           ...commonOptions,
           progress: values.quiet === true ? silentProgress : createConsoleProgress({ color }),
           confirmAuth: authConfirmation,
+          skipLogin: values['skip-login'] === true,
           packageOwnedSkills: PACKAGE_OWNED_SKILL_HARNESSES.has(setupHarness),
           harnessSpecificSkills: HARNESS_SPECIFIC_SKILL_HARNESSES.has(setupHarness),
         })
@@ -317,7 +321,9 @@ async function main (): Promise<void> {
           continue
         }
 
-        const verb = result.hadToAuthenticate ? 'Authenticated' : 'Credentials ready'
+        const verb = values['skip-login'] === true
+          ? 'NodeSource sign-in skipped'
+          : result.hadToAuthenticate ? 'Authenticated' : 'Credentials ready'
         console.log(`${paint.green('✓')} ${HARNESS_LABELS[setupHarness]} — ${verb}; MCP bridge ready.`)
       }
 

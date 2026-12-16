@@ -23,6 +23,15 @@ describe('CLI help', () => {
     assert.doesNotMatch(output, /OpenCode\/Codex/, 'help must not list Codex as a user-level skill harness')
   })
 
+  it('offers setup without the NodeSource sign-in, for the N|Solid server alone', () => {
+    const result = spawnSync(process.execPath, ['--import', 'tsx/esm', CLI_PATH, '--help'], {
+      encoding: 'utf-8',
+    })
+
+    assert.strictEqual(result.status, 0, `CLI --help failed: ${result.stderr}`)
+    assert.match(result.stdout, /--skip-login\s+setup only: no NodeSource sign-in\. Prepares the MCP bridge runtime and the nsolid server, which signs in by itself/)
+  })
+
   it('lists the switch-org command', () => {
     const result = spawnSync(process.execPath, ['--import', 'tsx/esm', CLI_PATH, '--help'], {
       encoding: 'utf-8',

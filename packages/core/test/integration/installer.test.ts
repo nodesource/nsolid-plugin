@@ -1918,3 +1918,138 @@ describe('doctor()', () => {
     assert.strictEqual(report.mcpServers.status, 'unknown')
   })
 })
+
+// An organization created in N|Solid Console 7 has no Console 6 console, so the
+// NodeSource sign-in gives no nsolid-console endpoint (#108). The nsolid server
+// signs in by itself and needs no NodeSource login at all (#83).
+describe('an organization with no Console 6 console, and N|Solid without a NodeSource login', () => {
+  const NSOLID_ENV = ['NSOLID_MCP_URL', 'NSOLID_API_TOKEN', 'NSOLID_MCP_AUTH', 'NSOLID_AUTH_FILE']
+  const savedEnv: Record<string, string | undefined> = {}
+  beforeEach(() => {
+    resetRuntimeControl()
+    for (const name of NSOLID_ENV) {
+      savedEnv[name] = process.env[name]
+      delete process.env[name]
+    }
+  })
+  afterEach(() => {
+    for (const name of NSOLID_ENV) {
+      if (savedEnv[name] === undefined) delete process.env[name]
+      else process.env[name] = savedEnv[name]
+    }
+  })
+
+  /* eslint-disable no-template-curly-in-string -- the bundle's own placeholders */
+  const SERVERS: BundleDescriptor['mcpServers'] = [
+    { name: 'nsolid-console', url: '${MCP_URL}', headers: { 'X-Nsolid-Service-Token': '${AUTH_TOKEN}' } },
+    { name: 'ncm', url: 'https://ncm.example.test/mcp', headers: { 'X-Nsolid-Service-Token': '${AUTH_TOKEN}' } },
+    { name: 'nsolid', url: '${NSOLID_MCP_URL}', headers: { Authorization: 'Bearer ${NSOLID_API_TOKEN}' }, credentials: 'nsolid' },
+  ]
+  /* eslint-enable no-template-curly-in-string */
+
+  async function bundleWithAuth (): Promise<string> {
+    return writeBundle(createBundle({
+      auth: { type: 'oauth', provider: 'nodesource', accountsUrl: 'https://accounts.nodesource.com', callbackPort: await getFreePort(8400, 8500) },
+      mcpServers: SERVERS,
+    }))
+  }
+
+  /** What a sign-in by a Console 7 organization stores: no console MCP URL. */
+  function seedConsole7Credentials (): void {
+    mkdirSync(join(tmpDir, '.agents'), { recursive: true })
+    writeFileSync(join(tmpDir, '.agents', '.nodesource-auth.json'), JSON.stringify({
+      serviceToken: 'test-token',
+      organizationId: 'org-7',
+      saasToken: 'test-saas',
+      consoleUrl: 'https://console.example.com',
+      expiresAt: '2099-01-01T00:00:00.000Z',
+      permissions: [],
+    }))
+  }
+
+  function writeNsolidSettings (): void {
+    mkdirSync(join(tmpDir, '.agents'), { recursive: true })
+    writeFileSync(join(tmpDir, '.agents', '.nsolid-auth.json'), JSON.stringify({ mcpUrl: 'https://nsolid.example.test/mcp', mcpAuth: 'oauth' }))
+  }
+
+  async function claudeServers (): Promise<Record<string, { url?: string }>> {
+    const { readJsonFile } = await import('../../src/utils/config.js')
+    const config = readJsonFile<{ mcpServers?: Record<string, { url?: string }> }>(join(tmpDir, '.claude.json'))
+    return config?.mcpServers ?? {}
+  }
+
+  const NO_NETWORK = (async () => { throw new Error('no network in this test') }) as unknown as typeof fetch
+
+  it('install leaves out the Console 6 server and configures the others', async () => {
+    const { install } = await import('../../src/index.js')
+    seedConsole7Credentials()
+    writeNsolidSettings()
+
+    const result = await install({ harness: 'claude', bundlePath: await bundleWithAuth(), skillsSource: createSkillSource('ns-test-skill') })
+
+    assert.strictEqual(result.success, true, result.errors.join('\n'))
+    assert.deepStrictEqual(result.mcpServersConfigured, ['ncm', 'nsolid'])
+    const servers = await claudeServers()
+    assert.strictEqual(servers['nsolid-console'], undefined)
+    assert.strictEqual(servers.ncm?.url, 'https://ncm.example.test/mcp')
+  })
+
+  it('install configures the N|Solid server without a NodeSource login, which only the others need', async () => {
+    const { install } = await import('../../src/index.js')
+    writeNsolidSettings()
+    const steps: string[] = []
+    const progress: ProgressReporter = { header: () => {}, step: (label, detail) => { steps.push(`${label}: ${detail ?? ''}`) }, done: () => {}, warn: () => {} }
+
+    const result = await install({ harness: 'claude', bundlePath: await bundleWithAuth(), skillsSource: createSkillSource('ns-test-skill'), progress })
+
+    assert.strictEqual(result.success, true, result.errors.join('\n'))
+    assert.strictEqual(result.hadToAuthenticate, true)
+    assert.deepStrictEqual(result.mcpServersConfigured, ['nsolid'])
+    assert.deepStrictEqual(Object.keys(await claudeServers()), ['nsolid'])
+    assert.ok(
+      steps.includes('MCP servers: skipped nsolid-console, ncm — they need the NodeSource sign-in: run nsolid-plugin setup --harness claude'),
+      steps.join('\n')
+    )
+  })
+
+  it('setup with skipLogin prepares the MCP bridge runtime and never signs in', async () => {
+    const { setup, loadCredentials } = await import('../../src/index.js')
+    globalThis.fetch = NO_NETWORK
+
+    const result = await setup({ harness: 'claude', bundlePath: await bundleWithAuth(), skillsSource: createSkillSource('ns-test-skill'), progress: SILENT_PROGRESS, browserLauncher: captureBrowserLauncher, skipLogin: true })
+
+    assert.strictEqual(result.success, true, result.errors.join('\n'))
+    assert.strictEqual(result.authSucceeded, false)
+    assert.deepStrictEqual(browserLaunches, [])
+    assert.strictEqual(loadCredentials(), null)
+    assert.ok(existsSync(join(mcpRuntimeRoot(), 'node_modules', 'mcp-remote', 'dist', 'proxy.js')), 'the runtime is provisioned')
+  })
+
+  it('setup with skipLogin for OpenCode configures only the N|Solid server', async () => {
+    const { setup } = await import('../../src/index.js')
+    globalThis.fetch = NO_NETWORK
+    writeNsolidSettings()
+
+    const result = await setup({ harness: 'opencode', bundlePath: await bundleWithAuth(), skillsSource: createSkillSource('ns-test-skill'), progress: SILENT_PROGRESS, harnessSpecificSkills: true, browserLauncher: captureBrowserLauncher, skipLogin: true })
+
+    assert.strictEqual(result.success, true, result.errors.join('\n'))
+    assert.deepStrictEqual(result.mcpServersConfigured, ['nsolid'])
+    assert.deepStrictEqual(browserLaunches, [])
+  })
+
+  it('setup signs in an organization with no Console 6 console and configures the other servers', { timeout: 10000 }, async () => {
+    const { setup, loadCredentials } = await import('../../src/index.js')
+    globalThis.fetch = OK_FETCH
+    writeNsolidSettings()
+
+    const promise = setup({ harness: 'opencode', bundlePath: await bundleWithAuth(), skillsSource: createSkillSource('ns-test-skill'), progress: SILENT_PROGRESS, harnessSpecificSkills: true, notify: captureAuthNotice, browserLauncher: captureBrowserLauncher })
+    const { state, port } = await pollForState()
+    await sendCallback(port, state, { consoleId: 'org-7', url: 'https://console.example.com' })
+    const result = await promise
+
+    assert.strictEqual(result.success, true, result.errors.join('\n'))
+    assert.strictEqual(result.authSucceeded, true)
+    assert.deepStrictEqual(result.mcpServersConfigured, ['ncm', 'nsolid'])
+    assert.strictEqual(loadCredentials()?.organizationId, 'org-7')
+  })
+})

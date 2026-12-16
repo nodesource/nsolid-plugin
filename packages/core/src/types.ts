@@ -54,7 +54,12 @@ export interface Credentials {
   organizationId: string;
   saasToken: string;
   consoleUrl: string;
-  mcpUrl: string;
+  /**
+   * The N|Solid Console 6 console's MCP endpoint. Absent when the
+   * organization has no Console 6 console (one created in Console 7): its
+   * nsolid-console server is then left out.
+   */
+  mcpUrl?: string;
   expiresAt: string;
   permissions?: string[];
   /** Auth origin used to mint/validate the token. */
@@ -171,6 +176,12 @@ export interface InstallResult {
 export interface SetupOptions extends InstallOptions {
   /** Force a fresh OAuth round-trip even if valid credentials exist (used to switch NodeSource organizations). */
   force?: boolean;
+  /**
+   * Skip the NodeSource sign-in: the runtime and the N|Solid server
+   * (`credentials: 'nsolid'`), which signs in by itself, are prepared. The
+   * other servers are configured only from an earlier sign-in still valid.
+   */
+  skipLogin?: boolean;
   /**
    * Injectable stdout/stderr sink for headless sign-in instructions.
    * Defaults to `process.stderr.write`. Library consumers can use this to
