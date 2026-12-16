@@ -1,0 +1,72 @@
+# PROMPTS.md: how Heap Whisperer was built
+
+Built in one afternoon with Claude Code (Opus 5.5), working in a Claude
+project that has every NodeSource repository attached, and a phone-sized
+amount of steering from me.
+
+## The brief that started it
+
+The project's coordinator turned my rough idea into a brief for a coding
+thread. This is the part that mattered:
+
+> Build "Heap Whisperer" in nodesource/nsolid-plugin, on the `hack-leak`
+> branch, not in a separate repo. A CLI that starts a Node app with the
+> inspector, takes three heap snapshots and shows which classes grow between
+> them and the retainer path that keeps them alive. Ship a sample app with a
+> leak for the demo. It must run with `npx github:nodesource/nsolid-plugin#hack-leak`
+> in under 60 s from an empty folder, with no configuration. Read issue #75 of
+> the plugin, which describes the three-snapshot technique.
+
+## Context that sped it up the most
+
+1. **An issue written as a spec.** nodesource/nsolid-plugin#75 already said
+   what a survivor is (ids in S2, not in S1, still in S3), how to report it
+   (by class, with sizes and retaining paths) and its acceptance tests (a
+   fixture that leaks one class into a `Map`; a run with no growth says
+   nothing leaked). Pointing the agent at the issue replaced a page of prompt.
+2. **CLAUDE.md in the backend repo.** It told the agent the product names to
+   use in anything customers see, and the house style for prose: short
+   sentences, specific names and numbers.
+3. **Project memory.** A note from the parallel hackathon project (Dependency
+   X-Ray) recorded the trick that makes `npx github:` fast: an orphan branch
+   that holds only `package.json` and the built files, with no dependencies.
+   This one reused it without being asked.
+4. **No dependencies as a constraint.** "Node 22+ only, nothing to install"
+   kept the agent on the inspector protocol over Node's built-in `WebSocket`
+   and on parsing the snapshot format by hand, which is what makes the
+   one-command run take seconds.
+
+## The loop that made it good
+
+The agent didn't stop at "it runs". Each round was: run the tool against a
+fixture, read the report as a user would, fix what read wrong.
+
+- First run: the top suspect was `Object` (the `history` entries inside each
+  leaked `Session`), the path started at `(GC roots) → global → ModuleWrap`,
+  and the source line pointed at line 1. Fixes: nest a class under the
+  suspect that holds it, start the path at the outermost variable, and read
+  the declaration line from the source file.
+- Second fixture, written by the agent to break the first heuristics: a CJS
+  app with two leaks at once, an `EventEmitter` listener added per request
+  and a `global.auditTrail.push()`. That exposed a cycle (`Order` held by
+  `Array`, `Array` held by `Order`), fixed by only counting a holder that is
+  itself a survivor. It also produced the hints ("a listener for 'tick' is
+  added on every call and never removed").
+- A control run (`--fixed`): the same app with the leak fixed must report
+  nothing. It does, which is the second acceptance test in #75.
+
+## Prompts worth stealing
+
+- "Run it, then read the output as the support engineer who will paste it
+  into a ticket. Fix whatever they would have to ask about."
+- "Write a second fixture whose only purpose is to break your heuristics."
+- "Every report needs a negative control: the same app without the bug must
+  come out clean."
+
+## MCP servers and tools
+
+- Claude Code with the GitHub CLI for the issue and the branch.
+- No MCP server at run time: the tool talks to the app through the V8
+  inspector. The N|Solid MCP server (`nsolid`, in this repo's `.mcp.json`) is
+  the next step: take the three snapshots of a production process through
+  the Console and feed them to `--analyze`.
