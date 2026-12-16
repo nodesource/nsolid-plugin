@@ -7,17 +7,26 @@
 // No dependencies: Node 22.4+ only.
 
 import { spawn } from 'node:child_process'
+import { randomBytes } from 'node:crypto'
+import { request as httpRequest } from 'node:http'
 import { createWriteStream } from 'node:fs'
 import { mkdir, readFile, writeFile } from 'node:fs/promises'
 import { createServer } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join, dirname, relative, isAbsolute } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { parseArgs } from 'node:util'
+import util from 'node:util'
 import { setTimeout as sleep } from 'node:timers/promises'
 
+const [major, minor] = process.versions.node.split('.').map(Number)
+if (major < 18 || (major === 18 && minor < 3)) {
+  process.stderr.write(`\n  heap-whisperer needs Node.js 18.3 or later; this is ${process.version}.\n  Install a current LTS from https://nodejs.org, or run it with: npx -p node@22 -c 'heap-whisperer'\n\n`)
+  process.exit(1)
+}
+const { parseArgs } = util
+
 const HERE = dirname(fileURLToPath(import.meta.url))
-const VERSION = '0.2.0'
+const VERSION = '0.3.0'
 
 // ---------------------------------------------------------------- terminal
 
@@ -109,6 +118,93 @@ function parseCli (argv) {
 
 // --------------------------------------------------------------------- CDP
 
+// A minimal WebSocket client, enough for the inspector protocol: text
+// frames, fragmentation, ping and close. Node's global WebSocket only exists
+// from 22.4, and this keeps one code path on Node 18, 20, 22 and 24.
+class MiniWebSocket {
+  constructor (url) {
+    this.handlers = { open: [], message: [], error: [], close: [] }
+    const u = new URL(url)
+    const req = httpRequest({
+      host: u.hostname,
+      port: u.port,
+      path: u.pathname + u.search,
+      headers: {
+        Connection: 'Upgrade',
+        Upgrade: 'websocket',
+        'Sec-WebSocket-Version': '13',
+        'Sec-WebSocket-Key': randomBytes(16).toString('base64')
+      }
+    })
+    req.on('upgrade', (res, socket, head) => {
+      this.socket = socket
+      socket.setNoDelay(true)
+      let buf = head
+      let parts = []
+      socket.on('data', (d) => {
+        buf = buf.length ? Buffer.concat([buf, d]) : d
+        for (;;) {
+          if (buf.length < 2) return
+          const fin = buf[0] & 0x80
+          const op = buf[0] & 0x0f
+          let len = buf[1] & 0x7f
+          let at = 2
+          if (len === 126) { if (buf.length < 4) return; len = buf.readUInt16BE(2); at = 4 }
+          if (len === 127) { if (buf.length < 10) return; len = Number(buf.readBigUInt64BE(2)); at = 10 }
+          if (buf.length < at + len) return
+          const payload = buf.subarray(at, at + len)
+          buf = buf.subarray(at + len)
+          if (op === 0x8) { socket.end(); return }
+          if (op === 0x9) { this.#frame(0xa, payload); continue }
+          if (op === 0x1 || op === 0x0) {
+            parts.push(Buffer.from(payload))
+            if (fin) {
+              const data = Buffer.concat(parts).toString('utf8')
+              parts = []
+              for (const fn of this.handlers.message) fn({ data })
+            }
+          }
+        }
+      })
+      socket.on('close', () => { for (const fn of this.handlers.close) fn() })
+      socket.on('error', () => {})
+      for (const fn of this.handlers.open) fn()
+    })
+    req.on('response', (res) => { res.resume(); this.#fail(new Error(`HTTP ${res.statusCode}`)) })
+    req.on('error', (err) => this.#fail(err))
+    req.end()
+  }
+
+  #fail (err) { for (const fn of this.handlers.error) fn(err) }
+
+  #frame (op, payload) {
+    const mask = randomBytes(4)
+    const len = payload.length
+    const head = len < 126
+      ? Buffer.from([0x80 | op, 0x80 | len])
+      : len < 65536
+        ? Buffer.from([0x80 | op, 0x80 | 126, len >> 8, len & 255])
+        : Buffer.concat([Buffer.from([0x80 | op, 0x80 | 127]), (() => { const b = Buffer.alloc(8); b.writeBigUInt64BE(BigInt(len)); return b })()])
+    const body = Buffer.from(payload)
+    for (let i = 0; i < body.length; i++) body[i] ^= mask[i & 3]
+    this.socket.write(Buffer.concat([head, mask, body]))
+  }
+
+  addEventListener (type, fn, { once } = {}) {
+    const wrapped = once ? (...a) => { this.handlers[type] = this.handlers[type].filter((f) => f !== wrapped); fn(...a) } : fn
+    this.handlers[type].push(wrapped)
+  }
+
+  send (text) { this.#frame(0x1, Buffer.from(text)) }
+
+  close () {
+    if (!this.socket || this.socket.destroyed) return
+    try { this.#frame(0x8, Buffer.alloc(0)) } catch {}
+    this.socket.end()
+    setTimeout(() => this.socket.destroy(), 500).unref()
+  }
+}
+
 class Inspector {
   constructor (url) {
     this.url = url
@@ -119,11 +215,10 @@ class Inspector {
   }
 
   async connect () {
-    if (typeof WebSocket !== 'function') throw new Error('Node 22.4 or later is needed (global WebSocket)')
-    this.ws = new WebSocket(this.url)
+    this.ws = new MiniWebSocket(this.url)
     await new Promise((resolve, reject) => {
       this.ws.addEventListener('open', resolve, { once: true })
-      this.ws.addEventListener('error', () => reject(new Error('cannot reach the inspector at ' + this.url)), { once: true })
+      this.ws.addEventListener('error', (err) => reject(new Error(`cannot open the inspector at ${this.url} (${err?.message ?? 'connection failed'})`)), { once: true })
     })
     this.ws.addEventListener('message', (ev) => {
       const msg = JSON.parse(ev.data)
@@ -256,22 +351,41 @@ async function launch (command, env, workDir) {
   return Object.assign(result, { child, target, firstLine: firstLineP, tail, exit, exited })
 }
 
+// Accepts 9229, host:9229, http://host:9229 or a ws:// debugger URL.
 async function attachUrl (target) {
-  if (target.startsWith('ws://')) return target
-  const port = /^\d+$/.test(target) ? target : new URL(target).port
-  const res = await fetch(`http://127.0.0.1:${port}/json/list`)
-  const list = await res.json()
-  if (!list.length) throw new Error(`no inspector target on port ${port}`)
-  return list[0].webSocketDebuggerUrl
+  if (/^wss?:\/\//.test(target)) return target
+  let host = '127.0.0.1'
+  let port
+  const m = target.match(/^(?:https?:\/\/)?(?:\[([^\]]+)\]|([^:/]+))?:?(\d+)\/?$/)
+  if (/^\d+$/.test(target)) port = target
+  else if (m) { host = m[1] ?? m[2] ?? host; port = m[3] } else throw new Error(`--attach takes a port (9229), host:port (10.0.0.5:9229) or a ws:// URL, not '${target}'`)
+  const hostPort = host.includes(':') ? `[${host}]:${port}` : `${host}:${port}`
+  let list
+  try {
+    const res = await fetch(`http://${hostPort}/json/list`, { signal: AbortSignal.timeout(5000) })
+    list = await res.json()
+  } catch (err) {
+    const why = err.cause?.code ?? err.name
+    if (why === 'ECONNREFUSED') throw new Error(`nothing is listening on ${hostPort}. Start the app with node --inspect=${port} app.js, or send it SIGUSR1 (kill -USR1 <pid>) to open the inspector on 9229`)
+    if (why === 'TimeoutError') throw new Error(`${hostPort} did not answer within 5 s. Check the host, and that the inspector listens there (--inspect=0.0.0.0:${port} for remote access)`)
+    if (err instanceof SyntaxError) throw new Error(`${hostPort} answered, but it is not a Node.js inspector`)
+    throw new Error(`cannot reach an inspector on ${hostPort} (${why}: ${err.cause?.message ?? err.message})`)
+  }
+  const node = list.find((t) => t.type === 'node') ?? list[0]
+  if (!node) throw new Error(`the inspector on ${hostPort} has no target to attach to`)
+  // The inspector reports its own bind address; use the host we reached.
+  const ws = new URL(node.webSocketDebuggerUrl)
+  ws.hostname = host
+  return ws.toString()
 }
 
 function startLoad (url, concurrency, rate) {
-  let stop = false
+  const state = { stop: false }
   const gap = rate > 0 ? (1000 * concurrency) / rate : 0
   let sent = 0
   let failed = 0
   const worker = async () => {
-    while (!stop) {
+    while (!state.stop) {
       try {
         const res = await fetch(url)
         await res.arrayBuffer()
@@ -287,7 +401,7 @@ function startLoad (url, concurrency, rate) {
   return {
     get sent () { return sent },
     get failed () { return failed },
-    async stop () { stop = true; await Promise.allSettled(workers) }
+    async stop () { state.stop = true; await Promise.allSettled(workers) }
   }
 }
 
@@ -411,6 +525,31 @@ async function loadSnapshot (file) {
   }
 }
 
+// The largest object id in a snapshot. V8 hands out ids in increasing
+// order, so it tells which of two snapshots of one process came later.
+async function maxObjectId (file) {
+  const buf = await readFile(file)
+  const nodesAt = buf.indexOf('"nodes":[')
+  if (nodesAt === -1) throw new Error(`${file} is not a heap snapshot`)
+  const header = JSON.parse(buf.toString('utf8', 0, nodesAt).replace(/,\s*$/, '') + '}')
+  const nf = header.snapshot.meta.node_fields
+  const iId = nf.indexOf('id')
+  let max = 0
+  readInts(buf, nodesAt + 9, header.snapshot.node_count * nf.length, (k, v) => { if (k % nf.length === iId && v > max) max = v })
+  return max
+}
+
+// Puts three snapshots in the order they were taken, and checks they come
+// from one process (they must share most object ids, which we can't check
+// cheaply, so we at least refuse duplicates).
+async function orderSnapshots (files) {
+  const withIds = await Promise.all(files.map(async (f) => ({ f, max: await maxObjectId(f) })))
+  if (new Set(withIds.map((x) => x.max)).size < 3) throw new Error('two of these snapshots look identical: pass three snapshots taken some time apart')
+  const sorted = [...withIds].sort((a, b) => a.max - b.max).map((x) => x.f)
+  const moved = sorted.some((f, k) => f !== files[k])
+  return { files: sorted, moved }
+}
+
 const SKIP_TYPES = new Set(['hidden', 'code', 'synthetic', 'number', 'symbol', 'object shape', 'bigint'])
 
 // The class a node is counted under, or null for V8 internals.
@@ -471,19 +610,29 @@ function shortestRetainers (s) {
   const queue = new Uint32Array(s.count)
   let head = 0
   let tail = 0
-  queue[tail++] = 0
-  parent[0] = 0
-  while (head < tail) {
-    const n = queue[head++]
-    for (let e = s.firstEdge[n]; e < s.firstEdge[n + 1]; e++) {
-      if (s.edgeType[e] === weak) continue
-      const to = s.edgeTo[e]
-      if (parent[to] !== -1) continue
-      parent[to] = n
-      parentEdge[to] = e
-      queue[tail++] = to
+  // V8's string tables and caches reach most strings in two steps, which
+  // would hide the variable that really keeps a string. Walk them last.
+  const late = []
+  const isLate = (n) => s.nodeTypes[s.type[n]] === 'synthetic' && /^\((Internalized strings|External strings|String table|Compilation cache|Handle scope|Builtins|Code flusher|Startup object cache|Read-only roots|Strong roots|Smi roots)/.test(s.strings[s.name[n]])
+  const visit = () => {
+    while (head < tail) {
+      const n = queue[head++]
+      for (let e = s.firstEdge[n]; e < s.firstEdge[n + 1]; e++) {
+        if (s.edgeType[e] === weak) continue
+        const to = s.edgeTo[e]
+        if (parent[to] !== -1) continue
+        parent[to] = n
+        parentEdge[to] = e
+        if (isLate(to)) late.push(to)
+        else queue[tail++] = to
+      }
     }
   }
+  queue[tail++] = 0
+  parent[0] = 0
+  visit()
+  for (const n of late) queue[tail++] = n
+  visit()
   return { parent, parentEdge }
 }
 
@@ -571,16 +720,39 @@ function closuresOfContext (s, ctx, limit = 20) {
 
 const isUserScript = (url) => url && !url.startsWith('node:') && !url.startsWith('internal/')
 
-// Line where a variable is declared, if the script is a local file we can read.
-async function declarationLine (url, variable) {
+// The script a closure was compiled from, read from the snapshot itself:
+// closure → shared function info → script → name (its URL) and source (the
+// first 1,024 characters). The inspector's own URL wins when we have it.
+function scriptOf (s, n, scripts) {
+  const child = (i, name) => {
+    if (i === undefined) return undefined
+    for (let e = s.firstEdge[i]; e < s.firstEdge[i + 1]; e++) {
+      if (s.strings[s.edgeName[e]] === name && s.edgeTypes[s.edgeType[e]] === 'internal') return s.edgeTo[e]
+    }
+    return undefined
+  }
+  const script = child(child(n, 'shared'), 'script')
+  const nameNode = child(script, 'name')
+  const sourceNode = child(script, 'source')
+  const loc = s.locations.get(n)
+  const url = (loc && scripts?.get(String(loc.scriptId))) || (nameNode !== undefined ? s.strings[s.name[nameNode]] : undefined)
+  if (!url) return undefined
+  return { url, source: sourceNode !== undefined ? s.strings[s.name[sourceNode]] : undefined }
+}
+
+// Line where a variable is declared: from the local file if we can read it,
+// else from the start of the source kept in the snapshot.
+async function declarationLine (url, variable, source) {
+  const re = new RegExp(`\\b(const|let|var)\\s+${variable.replace(/[$]/g, '\\$&')}\\b`)
+  const find = (text) => {
+    const k = text.split('\n').findIndex((l) => re.test(l))
+    return k === -1 ? undefined : k + 1
+  }
   try {
     const file = url.startsWith('file://') ? fileURLToPath(url) : url
-    if (!isAbsolute(file)) return undefined
-    const lines = (await readFile(file, 'utf8')).split('\n')
-    const re = new RegExp(`\\b(const|let|var)\\s+${variable.replace(/[$]/g, '\\$&')}\\b`)
-    const k = lines.findIndex((l) => re.test(l))
-    return k === -1 ? undefined : k + 1
-  } catch { return undefined }
+    if (isAbsolute(file)) return find(await readFile(file, 'utf8'))
+  } catch {}
+  return source ? find(source) : undefined
 }
 
 // Where the chain is held, in terms of the user's code.
@@ -597,27 +769,30 @@ async function describeHolder (s, r, full, tail, scripts) {
     if (s.edgeTypes[s.edgeType[st.edge]] !== 'context') continue
     const variable = s.strings[s.edgeName[st.edge]]
     let url
+    let source
     for (const cl of closuresOfContext(s, r.parent[st.node], 5)) {
-      const loc = s.locations.get(cl)
-      url = loc && scripts?.get(String(loc.scriptId))
+      const sc = scriptOf(s, cl, scripts)
+      url = sc?.url
+      source = sc?.source
       if (url) break
     }
     if (!holder.variable) Object.assign(holder, { variable, url })
-    // Without script URLs (--analyze), the outermost variable is the best guess.
-    if (isUserScript(url) || (!scripts && !holder.variable.startsWith('globalThis.'))) {
-      Object.assign(holder, { variable, url, internal: false })
+    // With no URL at all, the outermost variable is the best guess.
+    if (isUserScript(url) || (!url && !holder.variable.startsWith('globalThis.'))) {
+      Object.assign(holder, { variable, url, source, internal: false })
       break
     }
     holder.internal = true
   }
-  if (holder.url && !holder.internal) holder.line = await declarationLine(holder.url, holder.variable)
+  if (holder.url && !holder.internal) holder.line = await declarationLine(holder.url, holder.variable, holder.source)
+  delete holder.source
   // The closure on the path that was created in user code: the listener,
   // the timer callback, the handler that captured the leaked object.
   for (let k = full.length - 1; k >= full.length - tail.length; k--) {
     const n = full[k].node
     if (s.nodeTypes[s.type[n]] !== 'closure') continue
     const loc = s.locations.get(n)
-    const url = loc && scripts?.get(String(loc.scriptId))
+    const url = scriptOf(s, n, scripts)?.url
     if (isUserScript(url)) {
       holder.callback = { name: nodeLabel(s, n), url, line: loc.line + 1 }
       break
@@ -630,7 +805,7 @@ async function describeHolder (s, r, full, tail, scripts) {
       const n = s.edgeTo[e]
       if (s.nodeTypes[s.type[n]] !== 'closure') continue
       const loc = s.locations.get(n)
-      const url = loc && scripts?.get(String(loc.scriptId))
+      const url = scriptOf(s, n, scripts)?.url
       if (isUserScript(url)) { holder.callback = { name: nodeLabel(s, n), url, line: loc.line + 1 }; break }
     }
   }
@@ -726,13 +901,25 @@ async function analyze (files, { top = 5, scripts } = {}) {
     g.best = best
     g.pathShare = best.n / g.samples.length
     // Held through a survivor of another candidate class? Then it belongs to
-    // that leak. A user class can hold anything; a closure can hold internals.
+    // that leak: a Session under the Map entry, an Order under the listener.
     for (const st of best.full.slice(0, -1)) {
       if (!isSurvivor(st.node)) continue
       const k = classOf(s3, st.node)
       if (!k || k === g.name || !byName.has(k)) continue
-      if (isUserClass(k) || (isClosureClass(k) && !g.user)) g.heldBy = k
+      if (isUserClass(k) || isClosureClass(k)) g.heldBy = k
     }
+  }
+
+  // Classes can hold each other (requests hold closures, closures hold
+  // requests). Break each cycle at its user class, or its largest class.
+  for (const g of candidates) {
+    if (!g.heldBy) continue
+    const cycle = []
+    let k = g
+    while (k?.heldBy && !cycle.includes(k)) { cycle.push(k); k = byName.get(k.heldBy) }
+    if (k !== g) continue
+    const root = cycle.find((x) => isUserClass(x.name)) ?? cycle.sort((a, b) => b.count - a.count)[0]
+    delete root.heldBy
   }
 
   // What each leak holds: every survivor counts toward the first survivor of
@@ -787,6 +974,13 @@ async function analyze (files, { top = 5, scripts } = {}) {
     g.path = g.best.collapsed.map(({ edge, node, times, shape }) => ({ edge, node, times, ...(shape === '.<key>' ? { dynamicKey: true } : {}) }))
     g.holder = await describeHolder(s3, r, g.best.full, g.best.tail, scripts)
     g.hint = hintFor(g.path, g.holder)
+    // A leaking function is easier to find by where it was written.
+    if (g.kind === 'class' && isClosureClass(g.name)) {
+      const n = g.best.full[g.best.full.length - 1].node
+      const sc = scriptOf(s3, n, scripts)
+      const loc = s3.locations.get(n)
+      if (sc && loc) g.label = `${g.name} at ${shortUrl(sc.url)}:${loc.line + 1}`
+    }
     if (g.kind === 'class') {
       g.holds = candidates.filter((k) => k.heldBy === g.name).map((k) => ({ name: k.name, count: k.count, bytes: k.bytes, trend: k.trend }))
     }
@@ -835,6 +1029,8 @@ function printPath (g) {
   })
 }
 
+const lbl = (g) => g.label ?? g.name
+
 function printReport (rep) {
   const [h1, h2, h3] = rep.heap
   out()
@@ -858,15 +1054,15 @@ function printReport (rep) {
 
   out(c.bold('  Leak suspects') + c.dim('  (born S1→S2 and alive at S3, or a container growing in every snapshot)'))
   out()
-  const names = rep.suspects.flatMap((g) => [g.name, ...(g.holds ?? []).slice(0, 3).map((k) => '  └ ' + k.name)])
+  const names = rep.suspects.flatMap((g) => [lbl(g), ...(g.holds ?? []).slice(0, 3).map((k) => '  └ ' + k.name)])
   const w = Math.max(12, ...names.map((n) => n.length)) + 2
   out(c.dim(`  ${pad('what', w)}${lpad('survivors', 10)}${lpad('holds', 11)}   S1 → S2 → S3`))
   for (const g of rep.suspects) {
     if (g.kind === 'container') {
-      out(`  ${c.bold(c.red(pad(g.name, w)))}${lpad('-', 10)}${lpad('+' + fmtBytes(g.heldBytes), 11)}   ${fmtTrend(g.sizeTrend, fmtBytes)}  ${c.dim('growing container')}`)
+      out(`  ${c.bold(c.red(pad(lbl(g), w)))}${lpad('-', 10)}${lpad('+' + fmtBytes(g.heldBytes), 11)}   ${fmtTrend(g.sizeTrend, fmtBytes)}  ${c.dim('growing container')}`)
       continue
     }
-    out(`  ${c.bold(c.red(pad(g.name, w)))}${lpad(g.count.toLocaleString(), 10)}${lpad(fmtBytes(g.heldBytes), 11)}   ${fmtTrend(g.trend)}`)
+    out(`  ${c.bold(c.red(pad(lbl(g), w)))}${lpad(g.count.toLocaleString(), 10)}${lpad(fmtBytes(g.heldBytes), 11)}   ${fmtTrend(g.trend)}`)
     const holds = [...(g.holds ?? [])].sort((a, b) => b.bytes - a.bytes)
     for (const k of holds.slice(0, 3)) {
       out(c.dim(`  ${pad('  └ ' + k.name, w)}${lpad(k.count.toLocaleString(), 10)}${lpad(fmtBytes(k.bytes), 11)}   ${fmtTrend(k.trend)}`))
@@ -878,7 +1074,7 @@ function printReport (rep) {
   rep.suspects.forEach((g, idx) => {
     out()
     const share = g.pathShare !== undefined ? c.dim(`  (${Math.round(g.pathShare * 100)}% of sampled survivors share this path)`) : ''
-    out(`  ${c.bold(`${idx + 1}. Why ${c.red(g.name)} ${g.kind === 'container' ? 'keeps growing' : 'stays alive'}`)}${share}`)
+    out(`  ${c.bold(`${idx + 1}. Why ${c.red(lbl(g))} ${g.kind === 'container' ? 'keeps growing' : 'stays alive'}`)}${share}`)
     printPath(g)
     out()
     const h = g.holder
@@ -898,10 +1094,15 @@ function printReport (rep) {
       ? ` through ${c.bold(h.variable)}${where(h) ? ` (${where(h)})` : ''}`
       : h?.callback ? ` through ${c.bold(h.callback.name)} (${shortUrl(h.callback.url)}:${h.callback.line})` : ''
     if (g.kind === 'container') {
-      out(`  ${c.red('●')} ${c.red(c.bold(g.name))} grew ${fmtTrend(g.sizeTrend, fmtBytes)}, kept${via || ' alive'}.`)
+      out(`  ${c.red('●')} ${c.red(c.bold(lbl(g)))} grew ${fmtTrend(g.sizeTrend, fmtBytes)}, kept${via || ' alive'}.`)
     } else {
-      out(`  ${c.red('●')} ${c.red(c.bold(g.name))}: ${g.count.toLocaleString()} created after S1 still alive at S3, ` +
+      out(`  ${c.red('●')} ${c.red(c.bold(lbl(g)))}: ${g.count.toLocaleString()} created after S1 still alive at S3, ` +
         `about ${fmtBytes(g.heldBytes)} with what they hold, kept${via || ' alive'}.`)
+      const each = fmtBytes(Math.round(g.heldBytes / g.count))
+      if (g.perRequest >= 0.01) {
+        const rate = g.perRequest >= 0.95 && g.perRequest <= 1.05 ? '1' : g.perRequest.toLocaleString()
+        out(c.dim(`    ${rate} ${lbl(g)} per request, about ${each} each (${rep.requestsBetweenS1S2.toLocaleString()} requests between S1 and S2)`))
+      }
     }
   }
   out()
@@ -916,7 +1117,10 @@ async function run () {
 
   if (opts.analyze) {
     if (opts.positionals.length !== 3) throw new Error('--analyze needs three snapshot files: S1 S2 S3')
-    const rep = await analyze(opts.positionals, { top: opts.top })
+    const { files, moved } = await orderSnapshots(opts.positionals)
+    if (moved) info(`reordered by object ids, oldest first: ${files.map((f) => shortUrl(f)).join(', ')}`)
+    const rep = await analyze(files, { top: opts.top })
+    if (moved) rep.reordered = true
     opts.json ? out(JSON.stringify(rep, null, 2)) : printReport(rep)
     return
   }
@@ -995,11 +1199,13 @@ async function run () {
     await wait(opts.warmup, insp, false)
 
     const files = []
+    const requestsAt = []
     for (let k = 1; k <= 3; k++) {
       const file = join(outDir, `S${k}.heapsnapshot`)
       const t0 = Date.now()
       const bytes = await takeSnapshot(insp, file)
       files.push(file)
+      requestsAt.push(load?.sent ?? 0)
       stage = `after S${k}`
       log(`  ${c.green('●')} S${k} ${c.dim(`${fmtBytes(bytes)} in ${((Date.now() - t0) / 1000).toFixed(1)} s` +
         (load ? `, ${load.sent.toLocaleString()} requests so far` : ''))}`)
@@ -1008,14 +1214,23 @@ async function run () {
     if (load) await load.stop()
     insp.close()
     stopApp()
+    stage = 'analyzing'
 
     const rep = await analyze(files, { top: opts.top, scripts })
     rep.requests = load?.sent
+    if (load) {
+      // Survivors were born between S1 and S2: so were these requests.
+      const between = requestsAt[1] - requestsAt[0]
+      rep.requestsBetweenS1S2 = between
+      for (const g of rep.suspects) {
+        if (g.kind === 'class' && (!g.name.startsWith('(') || isClosureClass(g.name)) && between > 0) g.perRequest = Math.round((g.count / between) * 100) / 100
+      }
+    }
     opts.json ? out(JSON.stringify(rep, null, 2)) : printReport(rep)
     log(c.dim(`  Snapshots kept in ${outDir} (open them in Chrome DevTools › Memory)`))
     log()
   } catch (err) {
-    if (insp.closed || app?.exit.done) throw await died()
+    if (stage !== 'analyzing' && (insp.closed || app?.exit.done)) throw await died()
     throw err
   } finally {
     stopApp()
@@ -1036,5 +1251,6 @@ async function wait (sec, insp, show) {
 
 run().then(() => process.exit(0), (err) => {
   process.stderr.write(c.red(`\n  heap-whisperer: ${err.message}\n\n`))
+  if (process.env.HW_DEBUG) process.stderr.write(err.stack + '\n')
   process.exit(1)
 })
