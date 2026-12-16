@@ -1,6 +1,6 @@
 {
   "name": "heap-whisperer",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "Find a memory leak in any Node.js app with three heap snapshots: what keeps growing, and the path that keeps it alive.",
   "type": "module",
   "bin": {
@@ -11,7 +11,7 @@
     "demo/"
   ],
   "engines": {
-    "node": ">=22.4.0"
+    "node": ">=18.3.0"
   },
   "license": "MIT"
 }

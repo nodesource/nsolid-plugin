@@ -9,7 +9,7 @@ npx github:nodesource/nsolid-plugin#hack-leak
 With no arguments it runs a small demo service that leaks, drives traffic at
 it, takes three heap snapshots five seconds apart and tells you what leaks and
 which variable holds it. The whole run takes about 20 seconds and needs only
-Node.js 22.4 or later. Nothing else is installed.
+Node.js 18.3 or later (tested on 18, 20, 22 and 24). Nothing else is installed.
 
 ## How it works
 
@@ -47,10 +47,12 @@ npx github:nodesource/nsolid-plugin#hack-leak --load http://127.0.0.1:3000/order
 # Any command: the first Node process that isn't npm, pnpm, yarn or nodemon is the one watched
 npx github:nodesource/nsolid-plugin#hack-leak --load http://127.0.0.1:3000/ -- npm start
 
-# Attach to a process that is already running with --inspect
+# Attach to a process that is already running with --inspect (a port, host:port or ws:// URL)
 npx github:nodesource/nsolid-plugin#hack-leak --attach 9229 --interval 60
+npx github:nodesource/nsolid-plugin#hack-leak --attach 10.0.0.5:9229
 
-# Analyze three snapshots you already have (for example from the N|Solid Console)
+# Analyze three snapshots you already have (for example from the N|Solid Console).
+# They are put in the order they were taken, whatever order you pass them in.
 npx github:nodesource/nsolid-plugin#hack-leak --analyze S1.heapsnapshot S2.heapsnapshot S3.heapsnapshot
 
 # The demo with its leak fixed: a clean report
@@ -65,6 +67,15 @@ under a second for a small service, longer for a large heap). Object ids only
 match within one process, so the three snapshots must come from the same
 process: a restart in between voids the run. If the app exits during the
 run, Heap Whisperer stops and prints the app's last output.
+
+## With the N|Solid plugin
+
+The `ns-advanced-memory-leak-hunter` skill ships the same script. When a heap
+sample shows growth but not what holds it, the skill takes three snapshots
+of the same process through the N|Solid Console, downloads them with
+`fetch-asset.cjs`, and runs `heap-whisperer.mjs --analyze ... --json`. Its
+report quotes `suspects[].holder` (the variable, file and line) and
+`suspects[].hint`.
 
 ## Example
 
@@ -81,6 +92,10 @@ run, Heap Whisperer stops and prints the app's last output.
 
      ➜ held by sessionCache declared at demo/leaky-app.mjs:26
      ➜ entries are set() and never delete()d: evict them, cap the size, or use a WeakMap or an LRU
+
+  Verdict
+  ● Session: 571 created after S1 still alive at S3, about 2.0 MB with what they hold, kept through sessionCache (demo/leaky-app.mjs:26).
+    1 Session per request, about 3.5 KB each (571 requests between S1 and S2)
 ```
 
 A timer leak reads like this:
@@ -105,5 +120,7 @@ A timer leak reads like this:
   not a full retained size from a dominator tree.
 - A bounded cache that is still filling up looks like a leak. Run with a
   longer `--interval` and it flattens out.
-- With `--analyze` there are no script URLs, so the report names the
-  variable but not its file and line.
+- With `--analyze`, file and line come from the snapshot itself (each
+  function points at its script). The declaration line is found in the
+  local file when it exists, else in the first 1,024 characters of source
+  the snapshot keeps.

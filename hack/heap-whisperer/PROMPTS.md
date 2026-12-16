@@ -82,6 +82,22 @@ two leaks, `npm start`). Its findings, all fixed the same afternoon:
 The trick: the fixing session got the reviewer's fixtures and their exact
 commands, so every fix was checked against the run that had failed.
 
+## Round three: the rest of the review
+
+The review's second list, also done: Node 18 and 20 (a 100-line WebSocket
+client replaced the global one that only exists from Node 22.4), string
+leaks that pointed at V8's string table (those tables are now walked last,
+so the path ends at the real variable), `--analyze` with snapshots in the
+wrong order (sorted by object id, since V8 hands ids out in order), file and
+line read from the snapshot itself, clear `--attach` errors, a "1 Session
+per request, about 3.5 KB each" line, and the `--json` output wired into
+the plugin's `ns-advanced-memory-leak-hunter` skill (issue #75).
+
+One regression showed up only because every fixture ran again after each
+change: in the Express app, requests held closures and closures held
+requests, so neither leak was a root and the listener leak vanished. Cycles
+between classes are now broken at the user class.
+
 ## Prompts worth stealing
 
 - "Run it, then read the output as the support engineer who will paste it
