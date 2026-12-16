@@ -21,6 +21,10 @@ describe('validateToken', () => {
       'https://api.nodesource.com'
     )
     assert.strictEqual(
+      deriveAccountsApiUrl('https://staging.accounts.nodesource.com'),
+      'https://staging.api.nodesource.com'
+    )
+    assert.strictEqual(
       deriveAccountsApiUrl('https://accounts.example.com'),
       'https://accounts.example.com'
     )
