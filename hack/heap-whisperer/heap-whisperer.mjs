@@ -2,11 +2,13 @@
 // Heap Whisperer: find a memory leak in a Node.js process with three heap
 // snapshots. Objects born between S1 and S2 that are still alive at S3 are
 // the leak candidates; the report groups them by class and shows the
-// retainer path that keeps them alive. No dependencies: Node 22+ only.
+// retainer path that keeps them alive. Containers that existed before S1 and
+// keep growing (an array of numbers, a Map's table) are reported too.
+// No dependencies: Node 22.4+ only.
 
 import { spawn } from 'node:child_process'
 import { createWriteStream } from 'node:fs'
-import { mkdir, readFile } from 'node:fs/promises'
+import { mkdir, readFile, writeFile } from 'node:fs/promises'
 import { createServer } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join, dirname, relative, isAbsolute } from 'node:path'
@@ -15,7 +17,7 @@ import { parseArgs } from 'node:util'
 import { setTimeout as sleep } from 'node:timers/promises'
 
 const HERE = dirname(fileURLToPath(import.meta.url))
-const VERSION = '0.1.0'
+const VERSION = '0.2.0'
 
 // ---------------------------------------------------------------- terminal
 
@@ -27,7 +29,6 @@ const c = {
   red: paint('31'),
   green: paint('32'),
   yellow: paint('33'),
-  blue: paint('34'),
   magenta: paint('35'),
   cyan: paint('36')
 }
@@ -42,9 +43,7 @@ function fmtBytes (n) {
 }
 const pad = (s, n) => String(s).padEnd(n)
 const lpad = (s, n) => String(s).padStart(n)
-// Visible width, ignoring ANSI color codes.
-const vlen = (s) => String(s).replace(/\x1b\[[0-9;]*m/g, '').length
-const vpad = (s, n) => s + ' '.repeat(Math.max(0, n - vlen(s)))
+const fmtTrend = (t, f = (n) => n.toLocaleString()) => t.map(f).join(' → ')
 
 // -------------------------------------------------------------------- args
 
@@ -52,9 +51,10 @@ const HELP = `
 ${c.bold('heap-whisperer')} ${VERSION}: find what leaks in a Node.js app with three heap snapshots
 
 Usage
-  npx github:nodesource/nsolid-plugin#hack-leak                 run the built-in leaky demo
-  npx github:nodesource/nsolid-plugin#hack-leak -- app.js [args] run your app under the inspector
-  npx github:nodesource/nsolid-plugin#hack-leak --attach 9229    attach to a process started with --inspect
+  npx github:nodesource/nsolid-plugin#hack-leak                    run the built-in leaky demo
+  npx github:nodesource/nsolid-plugin#hack-leak -- app.js [args]    run your app under the inspector
+  npx github:nodesource/nsolid-plugin#hack-leak -- npm start        any command: the first Node process that isn't npm/pnpm/yarn is watched
+  npx github:nodesource/nsolid-plugin#hack-leak --attach 9229       attach to a process started with --inspect
   npx github:nodesource/nsolid-plugin#hack-leak --analyze s1 s2 s3  analyze snapshots you already have
 
 Options
@@ -64,7 +64,7 @@ Options
   --interval <sec>   seconds between snapshots (default 5)
   --warmup <sec>     seconds of load before the first snapshot (default 2)
   --fixed            run the demo with its leak fixed, to see a clean report
-  --top <n>          classes to show (default 5)
+  --top <n>          leaks to show (default 5)
   --out <dir>        where to keep the .heapsnapshot files (default: a temp folder)
   --json             print the report as JSON
   -h, --help         this help
@@ -93,7 +93,7 @@ function parseCli (argv) {
       version: { type: 'boolean', short: 'v', default: false }
     }
   })
-  // Allow `heap-whisperer app.js` without the `--` when the first word is a file.
+  // Allow `heap-whisperer app.js` without the `--`.
   if (!command.length && !values.analyze && positionals.length) command.push(...positionals.splice(0))
   return {
     ...values,
@@ -115,6 +115,7 @@ class Inspector {
     this.nextId = 1
     this.pending = new Map()
     this.listeners = new Map()
+    this.closed = false
   }
 
   async connect () {
@@ -122,7 +123,7 @@ class Inspector {
     this.ws = new WebSocket(this.url)
     await new Promise((resolve, reject) => {
       this.ws.addEventListener('open', resolve, { once: true })
-      this.ws.addEventListener('error', (e) => reject(new Error('cannot reach the inspector at ' + this.url)), { once: true })
+      this.ws.addEventListener('error', () => reject(new Error('cannot reach the inspector at ' + this.url)), { once: true })
     })
     this.ws.addEventListener('message', (ev) => {
       const msg = JSON.parse(ev.data)
@@ -135,6 +136,13 @@ class Inspector {
         for (const fn of this.listeners.get(msg.method) ?? []) fn(msg.params)
       }
     })
+    // The app died or closed the inspector: fail whatever is waiting.
+    this.ws.addEventListener('close', () => {
+      this.closed = true
+      for (const { reject } of this.pending.values()) reject(new Error('the inspector connection closed'))
+      this.pending.clear()
+      for (const fn of this.listeners.get('close') ?? []) fn()
+    })
   }
 
   on (method, fn) {
@@ -143,6 +151,7 @@ class Inspector {
   }
 
   send (method, params = {}) {
+    if (this.closed) return Promise.reject(new Error('the inspector connection closed'))
     const id = this.nextId++
     this.ws.send(JSON.stringify({ id, method, params }))
     return new Promise((resolve, reject) => this.pending.set(id, { resolve, reject }))
@@ -154,11 +163,13 @@ class Inspector {
 async function takeSnapshot (insp, file) {
   const stream = createWriteStream(file)
   let bytes = 0
-  const onChunk = ({ chunk }) => { bytes += chunk.length; stream.write(chunk) }
-  insp.on('HeapProfiler.addHeapSnapshotChunk', onChunk)
-  await insp.send('HeapProfiler.takeHeapSnapshot', { reportProgress: false, captureNumericValue: false })
-  insp.listeners.set('HeapProfiler.addHeapSnapshotChunk', [])
-  await new Promise((resolve, reject) => stream.end((err) => err ? reject(err) : resolve()))
+  insp.listeners.set('HeapProfiler.addHeapSnapshotChunk', [({ chunk }) => { bytes += chunk.length; stream.write(chunk) }])
+  try {
+    await insp.send('HeapProfiler.takeHeapSnapshot', { reportProgress: false, captureNumericValue: false })
+  } finally {
+    insp.listeners.set('HeapProfiler.addHeapSnapshotChunk', [])
+    await new Promise((resolve) => stream.end(resolve))
+  }
   return bytes
 }
 
@@ -176,30 +187,73 @@ function freePort () {
   })
 }
 
-function launch (command, env) {
+// Loaded into every Node process the command starts (NODE_OPTIONS=--require).
+// Package managers and wrappers are skipped; the first real process opens an
+// inspector on a free port, reports it, and stops its own children from
+// doing the same.
+const PRELOAD = `
+const argv1 = process.argv[1] || ''
+const wrapper = /[\\\\/]node_modules[\\\\/](npm|pnpm|@pnpm|yarn|@yarnpkg|corepack|nodemon|tsx|ts-node-dev)[\\\\/]|[\\\\/](npm|npx|pnpm|pnpx|yarn|yarnpkg|corepack|nodemon)(\\.c?js)?$/.test(argv1)
+if (!wrapper && process.env.HW_REPORT && !process.env.HW_TAKEN) {
+  process.env.HW_TAKEN = '1'
+  const inspector = require('node:inspector')
+  inspector.open(0, '127.0.0.1')
+  require('node:fs').appendFileSync(process.env.HW_REPORT, JSON.stringify({ pid: process.pid, url: inspector.url(), argv1 }) + '\\n')
+}
+`
+
+async function launch (command, env, workDir) {
   const [first, ...rest] = command
-  // A .js/.mjs/.cjs/.ts file runs under this Node; anything else is a binary
-  // we hand the flag to through NODE_OPTIONS.
   const isScript = /\.(c|m)?(j|t)s$/.test(first)
   const file = isScript ? process.execPath : first
-  const args = isScript ? ['--inspect=127.0.0.1:0', first, ...rest] : rest
-  const childEnv = { ...process.env, ...env }
-  if (!isScript) childEnv.NODE_OPTIONS = `${childEnv.NODE_OPTIONS ?? ''} --inspect=127.0.0.1:0`.trim()
-  const child = spawn(file, args, { env: childEnv, stdio: ['ignore', 'pipe', 'pipe'] })
-  const wsUrl = new Promise((resolve, reject) => {
-    let buf = ''
-    const timer = setTimeout(() => reject(new Error('the app did not open an inspector within 15 s')), 15000)
-    child.stderr.on('data', (d) => {
-      buf += d
-      const m = buf.match(/Debugger listening on (ws:\/\/\S+)/)
-      if (m) { clearTimeout(timer); resolve(m[1]) }
-    })
-    child.on('exit', (code) => { clearTimeout(timer); reject(new Error(`the app exited (code ${code}) before the inspector opened\n${buf}`)) })
-  })
-  const firstLine = new Promise((resolve) => {
-    child.stdout.once('data', (d) => resolve(String(d).trim().split('\n')[0]))
-  })
-  return { child, wsUrl, firstLine }
+  const args = isScript ? [first, ...rest] : rest
+  const preload = join(workDir, 'hw-preload.cjs')
+  const report = join(workDir, 'hw-inspector.jsonl')
+  await writeFile(preload, PRELOAD)
+  await writeFile(report, '')
+  const childEnv = {
+    ...process.env,
+    ...env,
+    HW_REPORT: report,
+    NODE_OPTIONS: `${process.env.NODE_OPTIONS ?? ''} --require ${JSON.stringify(preload)}`.trim()
+  }
+  delete childEnv.HW_TAKEN
+  const child = spawn(file, args, { env: childEnv, stdio: ['ignore', 'pipe', 'pipe'], shell: !isScript && process.platform === 'win32' })
+
+  // Keep the tail of the app's output for error messages.
+  const tail = []
+  const result = {}
+  const keep = (d) => {
+    for (const line of String(d).split('\n')) {
+      if (/^Waiting for the debugger to disconnect/.test(line)) result.onExit?.()
+      else if (line.trim() && !/^(Debugger (listening|attached|ending)|For help, see)/.test(line)) tail.push(line)
+    }
+    if (tail.length > 30) tail.splice(0, tail.length - 30)
+  }
+  let firstLine
+  const firstLineP = new Promise((resolve) => { firstLine = resolve })
+  child.stdout.on('data', (d) => { keep(d); firstLine(String(d).trim().split('\n')[0]) })
+  child.stderr.on('data', keep)
+  const exit = { code: null, signal: null, done: false }
+  const exited = new Promise((resolve) => child.on('exit', (code, signal) => {
+    Object.assign(exit, { code, signal, done: true })
+    resolve()
+  }))
+  child.on('error', (err) => { exit.error = err })
+
+  const target = (async () => {
+    const end = Date.now() + 30000
+    while (Date.now() < end) {
+      const lines = (await readFile(report, 'utf8')).trim()
+      if (lines) return JSON.parse(lines.split('\n')[0])
+      if (exit.error) throw new Error(`cannot start ${first}: ${exit.error.message}`)
+      if (exit.done) throw new Error(`the app exited (code ${exit.code}) before it started a Node process\n${tail.slice(-10).join('\n')}`)
+      await sleep(100)
+    }
+    throw new Error('no Node process started within 30 s')
+  })()
+
+  return Object.assign(result, { child, target, firstLine: firstLineP, tail, exit, exited })
 }
 
 async function attachUrl (target) {
@@ -237,9 +291,10 @@ function startLoad (url, concurrency, rate) {
   }
 }
 
-async function waitForHttp (url, ms = 10000) {
+async function waitForHttp (url, isDead, ms = 15000) {
   const end = Date.now() + ms
   while (Date.now() < end) {
+    if (isDead()) throw new Error('the app exited before it answered ' + url)
     try { await (await fetch(url)).arrayBuffer(); return } catch { await sleep(100) }
   }
   throw new Error(`${url} did not answer within ${ms / 1000} s`)
@@ -247,18 +302,32 @@ async function waitForHttp (url, ms = 10000) {
 
 // --------------------------------------------------------------- snapshot
 
-// Reads a .heapsnapshot into flat typed arrays. Only what the analysis needs.
+// Reads integers from a JSON array in a Buffer, without building a string.
+function readInts (buf, pos, n, sink) {
+  for (let k = 0; k < n; k++) {
+    let ch = buf[pos]
+    while (ch < 48 || ch > 57) ch = buf[++pos]
+    let v = 0
+    while (ch >= 48 && ch <= 57) { v = v * 10 + (ch - 48); ch = buf[++pos] }
+    sink(k, v)
+  }
+  return pos
+}
+
+// Reads a .heapsnapshot into flat typed arrays. The number arrays are parsed
+// straight from the bytes, so heaps far larger than V8's string limit load.
 async function loadSnapshot (file) {
-  const raw = JSON.parse(await readFile(file, 'utf8'))
-  const meta = raw.snapshot.meta
+  const buf = await readFile(file)
+  const nodesAt = buf.indexOf('"nodes":[')
+  if (nodesAt === -1) throw new Error(`${file} is not a heap snapshot`)
+  const header = JSON.parse(buf.toString('utf8', 0, nodesAt).replace(/,\s*$/, '') + '}')
+  const meta = header.snapshot.meta
   const nf = meta.node_fields
   const ef = meta.edge_fields
   const N = nf.length
   const E = ef.length
-  const nodeTypes = meta.node_types[0]
-  const edgeTypes = meta.edge_types[0]
-  const nodes = raw.nodes
-  const count = nodes.length / N
+  const count = header.snapshot.node_count
+  const edgeCount = header.snapshot.edge_count
   const iType = nf.indexOf('type')
   const iName = nf.indexOf('name')
   const iId = nf.indexOf('id')
@@ -272,47 +341,53 @@ async function loadSnapshot (file) {
   const name = new Uint32Array(count)
   const id = new Float64Array(count)
   const size = new Float64Array(count)
+  const edgesOf = new Uint32Array(count)
+  let pos = readInts(buf, nodesAt + 9, count * N, (k, v) => {
+    const i = (k / N) | 0
+    switch (k - i * N) {
+      case iType: type[i] = v; break
+      case iName: name[i] = v; break
+      case iId: id[i] = v; break
+      case iSize: size[i] = v; break
+      case iEdges: edgesOf[i] = v; break
+    }
+  })
   const firstEdge = new Uint32Array(count + 1)
-  let edgeCursor = 0
-  for (let i = 0; i < count; i++) {
-    const o = i * N
-    type[i] = nodes[o + iType]
-    name[i] = nodes[o + iName]
-    id[i] = nodes[o + iId]
-    size[i] = nodes[o + iSize]
-    firstEdge[i] = edgeCursor
-    edgeCursor += nodes[o + iEdges]
-  }
-  firstEdge[count] = edgeCursor
+  for (let i = 0, acc = 0; i < count; i++) { firstEdge[i] = acc; acc += edgesOf[i]; firstEdge[i + 1] = acc }
 
-  const edgeCount = raw.edges.length / E
+  const edgesAt = buf.indexOf('"edges":[', pos)
   const edgeType = new Uint8Array(edgeCount)
   const edgeName = new Uint32Array(edgeCount)
   const edgeTo = new Uint32Array(edgeCount)
-  for (let j = 0; j < edgeCount; j++) {
-    const o = j * E
-    edgeType[j] = raw.edges[o + eType]
-    edgeName[j] = raw.edges[o + eName]
-    edgeTo[j] = raw.edges[o + eTo] / N
-  }
+  pos = readInts(buf, edgesAt + 9, edgeCount * E, (k, v) => {
+    const j = (k / E) | 0
+    switch (k - j * E) {
+      case eType: edgeType[j] = v; break
+      case eName: edgeName[j] = v; break
+      case eTo: edgeTo[j] = v / N; break
+    }
+  })
 
   // Closure source locations, when the snapshot carries them.
   const locations = new Map()
-  if (raw.locations && meta.location_fields) {
+  const locAt = buf.indexOf('"locations":[', pos)
+  if (locAt !== -1 && meta.location_fields) {
     const lf = meta.location_fields
     const L = lf.length
-    const lo = lf.indexOf('object_index')
-    const ls = lf.indexOf('script_id')
-    const ll = lf.indexOf('line')
-    const lc = lf.indexOf('column')
-    for (let k = 0; k < raw.locations.length; k += L) {
-      locations.set(raw.locations[k + lo] / N, {
-        scriptId: raw.locations[k + ls],
-        line: raw.locations[k + ll],
-        column: raw.locations[k + lc]
+    const end = buf.indexOf(']', locAt)
+    const nums = buf.toString('latin1', locAt + 13, end).split(',').filter(Boolean).map(Number)
+    for (let k = 0; k + L <= nums.length; k += L) {
+      locations.set(nums[k + lf.indexOf('object_index')] / N, {
+        scriptId: nums[k + lf.indexOf('script_id')],
+        line: nums[k + lf.indexOf('line')],
+        column: nums[k + lf.indexOf('column')]
       })
     }
+    pos = end
   }
+  const strAt = buf.indexOf('"strings":[', pos)
+  const strEnd = buf.lastIndexOf(']')
+  const strings = JSON.parse(buf.toString('utf8', strAt + 10, strEnd + 1))
 
   let totalSize = 0
   for (let i = 0; i < count; i++) totalSize += size[i]
@@ -320,9 +395,9 @@ async function loadSnapshot (file) {
   return {
     file,
     count,
-    strings: raw.strings,
-    nodeTypes,
-    edgeTypes,
+    strings,
+    nodeTypes: meta.node_types[0],
+    edgeTypes: meta.edge_types[0],
     type,
     name,
     id,
@@ -357,14 +432,35 @@ function classOf (s, i) {
 }
 
 const isUserClass = (k) => !k.startsWith('(') && !k.endsWith('()')
+const isClosureClass = (k) => k.endsWith('()')
 
-function classCounts (s) {
-  const counts = new Map()
+function classStats (s) {
+  const stats = new Map()
   for (let i = 0; i < s.count; i++) {
     const k = classOf(s, i)
-    if (k) counts.set(k, (counts.get(k) ?? 0) + 1)
+    if (!k) continue
+    const st = stats.get(k)
+    if (st) { st.count++; st.bytes += s.size[i] } else stats.set(k, { count: 1, bytes: s.size[i] })
   }
-  return counts
+  return stats
+}
+
+// A container's own size plus its backing stores: an array's elements, an
+// object's properties, a Map or Set's hash table.
+const BACKING = new Set(['elements', 'properties', 'table'])
+function backingSizes (s, min) {
+  const sizes = new Map()
+  for (let i = 0; i < s.count; i++) {
+    const t = s.nodeTypes[s.type[i]]
+    if (t !== 'object' && t !== 'array') continue
+    let b = s.size[i]
+    for (let e = s.firstEdge[i]; e < s.firstEdge[i + 1]; e++) {
+      const et = s.edgeTypes[s.edgeType[e]]
+      if ((et === 'internal' || et === 'hidden') && BACKING.has(s.strings[s.edgeName[e]])) b += s.size[s.edgeTo[e]]
+    }
+    if (b >= min) sizes.set(s.id[i], { b, i })
+  }
+  return sizes
 }
 
 // Shortest path from the GC roots to every node, ignoring weak edges.
@@ -408,49 +504,60 @@ function edgeLabel (s, e) {
   return t === 'context' ? n : t === 'internal' ? `(${n})` : `.${n}`
 }
 
-// One retainer path, from the root down to node i. Each step is the edge
-// into a node and that node.
-function retainerPath (s, r, i) {
+// One retainer path, from the root down to node i.
+function retainerPath (r, i) {
   const steps = []
   let n = i
   let guard = 0
-  while (n !== 0 && r.parent[n] !== -1 && guard++ < 200) {
+  while (n !== 0 && r.parent[n] !== -1 && guard++ < 100000) {
     steps.push({ node: n, edge: r.parentEdge[n] })
     n = r.parent[n]
   }
   return steps.reverse()
 }
 
-// The part of a path a developer recognises: from the variable that owns
-// the chain (a context variable or a global property) down to the node.
-function interestingTail (s, steps) {
-  let start = -1
+// The part of a path a developer recognises: from the outermost variable
+// (a closure or module variable, or a global) down to the node.
+function interestingTail (s, r, steps) {
   for (let k = 0; k < steps.length; k++) {
-    if (s.edgeTypes[s.edgeType[steps[k].edge]] === 'context') { start = k; break }
+    if (s.edgeTypes[s.edgeType[steps[k].edge]] === 'context') return steps.slice(k)
   }
-  if (start === -1) {
-    for (let k = 0; k < steps.length; k++) {
-      if (s.edgeTypes[s.edgeType[steps[k].edge]] === 'property' && k > 0 &&
-        s.nodeTypes[s.type[steps[k - 1].node]] === 'object') { start = k; break }
-    }
+  for (let k = 0; k < steps.length; k++) {
+    if (s.edgeTypes[s.edgeType[steps[k].edge]] === 'property' &&
+      s.strings[s.name[r.parent[steps[k].node]]].startsWith('global')) return steps.slice(k)
   }
-  return start === -1 ? steps : steps.slice(start)
+  // Drop the synthetic roots at the top.
+  let k = 0
+  while (k < steps.length - 1 && s.nodeTypes[s.type[steps[k].node]] === 'synthetic') k++
+  return steps.slice(k)
 }
 
-function pathKey (s, steps) {
-  return steps.map((st) => {
+// Labels for a path, with runs of the same link collapsed: a linked list of
+// 200 timers, or a chain of concatenated strings, becomes one line.
+function collapsePath (s, steps) {
+  const outSteps = []
+  for (const st of steps) {
     const t = s.edgeTypes[s.edgeType[st.edge]]
-    const raw = edgeLabel(s, st.edge)
-    const lbl = raw.startsWith('[') ? '[]' : raw
-    return lbl + '>' + nodeLabel(s, st.node)
-  }).join('|')
+    const edge = edgeLabel(s, st.edge)
+    const shape = (t === 'element' || t === 'hidden' || edge.startsWith('[')) ? '[]' : isDynamicKey(t, edge) ? '.<key>' : edge
+    const node = nodeLabel(s, st.node)
+    const prev = outSteps[outSteps.length - 1]
+    if (prev && prev.shape === shape && prev.node === node) { prev.times++; prev.edge = shape === '[]' ? '[…]' : edge; continue }
+    outSteps.push({ edge, node, shape, times: 1, index: st.node })
+  }
+  return outSteps
 }
 
-// Which closure holds a given context node? Walk the edges once, on demand.
-function closuresOfContext (s, ctx) {
+// A property name that is data, not code: an object used as a map.
+const isDynamicKey = (t, edge) => t === 'property' && (!/^\.[A-Za-z_$][\w$]*$/.test(edge) || (/\d{4,}/.test(edge) && edge.length > 10))
+
+const pathKey = (steps) => steps.map((st) => `${st.shape}>${st.node}${st.times > 1 ? '*' : ''}`).join('|')
+
+// The closures whose context is ctx, with their locations.
+function closuresOfContext (s, ctx, limit = 20) {
   const ctxEdge = s.edgeTypes.indexOf('internal')
   const found = []
-  for (let n = 0; n < s.count && found.length < 20; n++) {
+  for (let n = 0; n < s.count && found.length < limit; n++) {
     if (s.nodeTypes[s.type[n]] !== 'closure') continue
     for (let e = s.firstEdge[n]; e < s.firstEdge[n + 1]; e++) {
       if (s.edgeTo[e] === ctx && s.edgeType[e] === ctxEdge && s.strings[s.edgeName[e]] === 'context') {
@@ -462,19 +569,7 @@ function closuresOfContext (s, ctx) {
   return found
 }
 
-// What to look for in the code, from the shape of the path.
-function hintFor (path) {
-  const edges = path.map((p) => p.edge)
-  const nodes = path.map((p) => p.node)
-  if (edges.includes('._events')) {
-    const ev = edges[edges.indexOf('._events') + 1]?.replace(/^\./, '')
-    return `a listener${ev ? ` for '${ev}'` : ''} is added on every call and never removed: use once(), or off()/removeListener() when done`
-  }
-  if (nodes.includes('Map') || nodes.includes('Set')) return `entries are set() and never delete()d: evict them, cap the size, or use a WeakMap / an LRU`
-  if (nodes.includes('Array')) return 'items are pushed and never removed: cap the array, or drop old entries'
-  if (nodes.some((n) => /Timeout|Interval/.test(n))) return 'a timer keeps its callback alive: clearTimeout()/clearInterval() it'
-  return 'find where this chain is created and make sure the last link is released'
-}
+const isUserScript = (url) => url && !url.startsWith('node:') && !url.startsWith('internal/')
 
 // Line where a variable is declared, if the script is a local file we can read.
 async function declarationLine (url, variable) {
@@ -488,127 +583,226 @@ async function declarationLine (url, variable) {
   } catch { return undefined }
 }
 
+// Where the chain is held, in terms of the user's code.
+async function describeHolder (s, r, full, tail, scripts) {
+  const holder = {}
+  const first = full[full.length - tail.length]
+  if (first && s.edgeTypes[s.edgeType[first.edge]] === 'property' &&
+    s.strings[s.name[r.parent[first.node]]].startsWith('global')) {
+    holder.variable = `globalThis.${s.strings[s.edgeName[first.edge]]}`
+  }
+  // The first context variable whose scope is in a user script; failing
+  // that, the first one at all (Node's own timer list, for instance).
+  for (const st of full) {
+    if (s.edgeTypes[s.edgeType[st.edge]] !== 'context') continue
+    const variable = s.strings[s.edgeName[st.edge]]
+    let url
+    for (const cl of closuresOfContext(s, r.parent[st.node], 5)) {
+      const loc = s.locations.get(cl)
+      url = loc && scripts?.get(String(loc.scriptId))
+      if (url) break
+    }
+    if (!holder.variable) Object.assign(holder, { variable, url })
+    // Without script URLs (--analyze), the outermost variable is the best guess.
+    if (isUserScript(url) || (!scripts && !holder.variable.startsWith('globalThis.'))) {
+      Object.assign(holder, { variable, url, internal: false })
+      break
+    }
+    holder.internal = true
+  }
+  if (holder.url && !holder.internal) holder.line = await declarationLine(holder.url, holder.variable)
+  // The closure on the path that was created in user code: the listener,
+  // the timer callback, the handler that captured the leaked object.
+  for (let k = full.length - 1; k >= full.length - tail.length; k--) {
+    const n = full[k].node
+    if (s.nodeTypes[s.type[n]] !== 'closure') continue
+    const loc = s.locations.get(n)
+    const url = loc && scripts?.get(String(loc.scriptId))
+    if (isUserScript(url)) {
+      holder.callback = { name: nodeLabel(s, n), url, line: loc.line + 1 }
+      break
+    }
+  }
+  // A timer or a wrapper: the leaked object points at the user's callback.
+  const leaked = full[full.length - 1]?.node
+  if (!holder.callback && leaked !== undefined) {
+    for (let e = s.firstEdge[leaked]; e < s.firstEdge[leaked + 1]; e++) {
+      const n = s.edgeTo[e]
+      if (s.nodeTypes[s.type[n]] !== 'closure') continue
+      const loc = s.locations.get(n)
+      const url = loc && scripts?.get(String(loc.scriptId))
+      if (isUserScript(url)) { holder.callback = { name: nodeLabel(s, n), url, line: loc.line + 1 }; break }
+    }
+  }
+  return holder.variable || holder.callback ? holder : null
+}
+
+// What to look for in the code, from the shape of the path.
+function hintFor (path, holder) {
+  const edges = path.map((p) => p.edge)
+  const nodes = path.map((p) => p.node)
+  if (nodes.some((n) => n === 'Timeout' || n === 'Immediate') || holder?.variable === 'timerListMap') {
+    return 'a timer keeps its callback alive: clearInterval()/clearTimeout() it when the work is done'
+  }
+  if (edges.includes('._events')) {
+    const ev = edges[edges.indexOf('._events') + 1]?.replace(/^\./, '')
+    return `a listener${ev ? ` for '${ev}'` : ''} is added on every call and never removed: use once(), or off()/removeListener() when done`
+  }
+  if (path.some((p) => p.dynamicKey)) return 'an object is used as a map and its keys are never deleted: delete them when done, or use a Map with eviction'
+  if (nodes.includes('Map') || nodes.includes('Set')) return 'entries are set() and never delete()d: evict them, cap the size, or use a WeakMap or an LRU (a bounded cache flattens out with a longer --interval)'
+  if (nodes.includes('Array')) return 'items are pushed and never removed: cap the array, or drop old entries'
+  if (nodes.includes('(concatenated string)')) return 'a string is appended to on every call and never reset'
+  return 'find where this chain is created and make sure the last link is released'
+}
+
 async function analyze (files, { top = 5, scripts } = {}) {
   info('reading S1 ' + files[0])
   const s1 = await loadSnapshot(files[0])
   const ids1 = new Set(s1.id)
-  const counts1 = classCounts(s1)
+  const stats1 = classStats(s1)
+  const back1 = backingSizes(s1, 4096)
   const total1 = s1.totalSize
   info('reading S2 ' + files[1])
   const s2 = await loadSnapshot(files[1])
-  const ids2 = new Set()
-  for (let i = 0; i < s2.count; i++) if (!ids1.has(s2.id[i])) ids2.add(s2.id[i])
-  const counts2 = classCounts(s2)
+  const born = new Set()
+  for (let i = 0; i < s2.count; i++) if (!ids1.has(s2.id[i])) born.add(s2.id[i])
+  const stats2 = classStats(s2)
+  const back2 = backingSizes(s2, 4096)
   const total2 = s2.totalSize
   info('reading S3 ' + files[2])
   const s3 = await loadSnapshot(files[2])
-  const counts3 = classCounts(s3)
+  const stats3 = classStats(s3)
+  const growth = s3.totalSize - total1
 
   // Survivors: born between S1 and S2, still alive at S3.
+  const isSurvivor = (i) => born.has(s3.id[i])
   const byClass = new Map()
   let survivorCount = 0
   let survivorBytes = 0
   for (let i = 0; i < s3.count; i++) {
-    if (!ids2.has(s3.id[i])) continue
+    if (!isSurvivor(i)) continue
     const k = classOf(s3, i)
     if (!k) continue
     let g = byClass.get(k)
     if (!g) byClass.set(k, g = { name: k, count: 0, bytes: 0, samples: [] })
     g.count++
     g.bytes += s3.size[i]
+    // Keep the largest survivors as samples: they matter most.
     if (g.samples.length < 40) g.samples.push(i)
+    else if (s3.size[i] > s3.size[g.samples[g.minAt ?? 0]]) g.samples[g.minAt ?? 0] = i
+    if (g.samples.length >= 40) {
+      let m = 0
+      for (let q = 1; q < 40; q++) if (s3.size[g.samples[q]] < s3.size[g.samples[m]]) m = q
+      g.minAt = m
+    }
     survivorCount++
     survivorBytes += s3.size[i]
   }
 
-  // Leak suspects: survivors whose class keeps growing across all three.
-  const grows = (k) => (counts1.get(k) ?? 0) < (counts2.get(k) ?? 0) && (counts2.get(k) ?? 0) < (counts3.get(k) ?? 0)
-  const all = [...byClass.values()].map((g) => ({
-    ...g,
-    user: isUserClass(g.name),
-    growing: grows(g.name),
-    trend: [counts1.get(g.name) ?? 0, counts2.get(g.name) ?? 0, counts3.get(g.name) ?? 0]
-  }))
-  // Rank: growing first, user classes before internals, then by survivor count.
-  const score = (g) => (g.growing ? 4 : 0) + (g.user ? 2 : 0)
-  all.sort((a, b) => score(b) - score(a) || b.count - a.count || b.bytes - a.bytes)
-
-  // A class with a handful of survivors is noise (caches, lazy init).
-  const MIN_SURVIVORS = 20
-  const suspects = all.filter((g) => g.growing && g.count >= MIN_SURVIVORS).slice(0, top)
+  // Candidates: classes with survivors whose count or size grows across all three.
+  const trendOf = (k, f) => [stats1.get(k)?.[f] ?? 0, stats2.get(k)?.[f] ?? 0, stats3.get(k)?.[f] ?? 0]
+  const rising = ([a, b, c]) => a < b && b < c
+  const candidates = [...byClass.values()]
+    .map((g) => ({ ...g, kind: 'class', user: isUserClass(g.name), trend: trendOf(g.name, 'count'), sizeTrend: trendOf(g.name, 'bytes') }))
+    .filter((g) => rising(g.trend) || (rising(g.sizeTrend) && g.sizeTrend[2] - g.sizeTrend[0] >= 65536))
+  const byName = new Map(candidates.map((g) => [g.name, g]))
 
   const r = shortestRetainers(s3)
-  const suspectNames = new Set(suspects.map((g) => g.name))
-  for (const g of suspects) {
-    // Group sample paths by shape and keep the most common.
+  // Paths and holders for each candidate.
+  for (const g of candidates) {
     const shapes = new Map()
     for (const i of g.samples) {
-      const steps = retainerPath(s3, r, i)
-      if (!steps.length) continue
-      const tail = interestingTail(s3, steps)
-      const key = pathKey(s3, tail)
-      const entry = shapes.get(key) ?? { n: 0, tail, full: steps }
+      const full = retainerPath(r, i)
+      if (!full.length) continue
+      const tail = interestingTail(s3, r, full)
+      const collapsed = collapsePath(s3, tail)
+      const key = pathKey(collapsed)
+      const entry = shapes.get(key) ?? { n: 0, collapsed, tail, full }
       entry.n++
       shapes.set(key, entry)
     }
     const best = [...shapes.values()].sort((a, b) => b.n - a.n)[0]
     if (!best) continue
+    g.best = best
     g.pathShare = best.n / g.samples.length
-    g.path = best.tail.map((st) => ({ edge: edgeLabel(s3, st.edge), node: nodeLabel(s3, st.node) }))
-    // Held through another suspect? Then it is part of that leak, not its own.
+    // Held through a survivor of another candidate class? Then it belongs to
+    // that leak. A user class can hold anything; a closure can hold internals.
     for (const st of best.full.slice(0, -1)) {
+      if (!isSurvivor(st.node)) continue
       const k = classOf(s3, st.node)
-      if (k && k !== g.name && isUserClass(k) && suspectNames.has(k) && ids2.has(s3.id[st.node])) g.heldBy = k
-    }
-    // Where in the code: the variable at the top of the path, and its file.
-    const first = best.tail[0]
-    if (first && s3.edgeTypes[s3.edgeType[first.edge]] === 'property' &&
-      s3.strings[s3.name[r.parent[first.node]]].startsWith('global')) {
-      g.holder = { variable: `globalThis.${s3.strings[s3.edgeName[first.edge]]}` }
-    }
-    g.hint = hintFor(g.path)
-    const ctxStep = best.tail.find((st) => s3.edgeTypes[s3.edgeType[st.edge]] === 'context')
-    if (ctxStep) {
-      const ctxNode = r.parent[ctxStep.node]
-      const variable = s3.strings[s3.edgeName[ctxStep.edge]]
-      g.holder = { variable }
-      const users = []
-      for (const cl of closuresOfContext(s3, ctxNode)) {
-        const loc = s3.locations.get(cl)
-        const url = loc && scripts?.get(String(loc.scriptId))
-        if (!url) continue
-        g.holder.url ??= url
-        const fn = s3.strings[s3.name[cl]]
-        if (fn && url === g.holder.url) users.push({ fn, line: loc.line + 1 })
-      }
-      g.holder.usedBy = users.slice(0, 3)
-      if (g.holder.url) g.holder.line = await declarationLine(g.holder.url, variable)
+      if (!k || k === g.name || !byName.has(k)) continue
+      if (isUserClass(k) || (isClosureClass(k) && !g.user)) g.heldBy = k
     }
   }
-  // What each leak holds: every survivor counts toward the first user-class
-  // suspect on its path from the roots, like a cheap retained size.
-  const leads = new Map(suspects.filter((g) => g.user).map((g) => [g.name, g]))
-  for (const g of leads.values()) g.heldBytes = 0
-  if (leads.size) {
-    for (let i = 0; i < s3.count; i++) {
-      if (!ids2.has(s3.id[i])) continue
-      let n = i
-      for (let guard = 0; n > 0 && guard < 100; guard++) {
-        const k = classOf(s3, n)
-        const g = k && leads.get(k)
-        if (g && !g.heldBy && ids2.has(s3.id[n])) { g.heldBytes += s3.size[i]; break }
-        n = r.parent[n]
-      }
-    }
-  }
-  for (const g of all) delete g.samples
 
+  // What each leak holds: every survivor counts toward the first survivor of
+  // a root candidate on its path from the roots, like a cheap retained size.
+  const roots = new Map(candidates.filter((g) => !g.heldBy).map((g) => [g.name, g]))
+  for (const g of roots.values()) g.heldBytes = 0
+  for (let i = 0; i < s3.count; i++) {
+    if (!isSurvivor(i)) continue
+    let n = i
+    for (let guard = 0; n > 0 && guard < 200; guard++) {
+      if (isSurvivor(n)) {
+        const k = classOf(s3, n)
+        const g = k && roots.get(k)
+        if (g) { g.heldBytes += s3.size[i]; break }
+      }
+      n = r.parent[n]
+    }
+  }
+
+  // A real leak holds a meaningful amount, or many objects.
+  const significant = (g) => g.heldBytes >= 262144 || (g.count >= 20 && g.heldBytes >= 16384)
+  let leaks = [...roots.values()].filter(significant)
+  // User classes and closures first; strings and arrays lead only when alone.
+  const userLeaks = leaks.filter((g) => !g.name.startsWith('('))
+  const internalLeaks = leaks.filter((g) => g.name.startsWith('('))
+  leaks = (userLeaks.length ? userLeaks : internalLeaks).sort((a, b) => b.heldBytes - a.heldBytes)
+  const alsoGrowing = (userLeaks.length ? internalLeaks : []).sort((a, b) => b.heldBytes - a.heldBytes)
+
+  // Containers born before S1 that keep growing: an array of numbers, an
+  // object used as a map. They have no survivors to count, only size.
+  const containerMin = Math.max(524288, growth * 0.05)
+  const back3 = backingSizes(s3, containerMin)
+  const onLeakPaths = new Set()
+  for (const g of leaks) for (const st of g.best?.full ?? []) onLeakPaths.add(st.node)
+  const containers = []
+  for (const [nid, { b: b3, i }] of back3) {
+    if (!ids1.has(nid) || onLeakPaths.has(i)) continue
+    const b1 = back1.get(nid)?.b ?? 0
+    const b2 = back2.get(nid)?.b ?? 0
+    if (!(b1 < b2 && b2 < b3) || b3 - b1 < containerMin) continue
+    const full = retainerPath(r, i)
+    const tail = interestingTail(s3, r, full)
+    containers.push({ kind: 'container', name: nodeLabel(s3, i), node: i, sizeTrend: [b1, b2, b3], heldBytes: b3 - b1, best: { full, tail, collapsed: collapsePath(s3, tail) } })
+  }
+  // A container inside another growing container is the same leak.
+  const nested = new Set()
+  for (const a of containers) for (const b of containers) if (a !== b && b.best.full.some((st) => st.node === a.node)) nested.add(b)
+  const growingContainers = containers.filter((x) => !nested.has(x)).sort((a, b) => b.heldBytes - a.heldBytes)
+
+  const report = [...leaks, ...growingContainers].sort((a, b) => b.heldBytes - a.heldBytes).slice(0, top)
+  for (const g of report) {
+    g.path = g.best.collapsed.map(({ edge, node, times, shape }) => ({ edge, node, times, ...(shape === '.<key>' ? { dynamicKey: true } : {}) }))
+    g.holder = await describeHolder(s3, r, g.best.full, g.best.tail, scripts)
+    g.hint = hintFor(g.path, g.holder)
+    if (g.kind === 'class') {
+      g.holds = candidates.filter((k) => k.heldBy === g.name).map((k) => ({ name: k.name, count: k.count, bytes: k.bytes, trend: k.trend }))
+    }
+  }
+
+  const clean = (g) => {
+    const { samples, minAt, best, node, ...rest } = g
+    return rest
+  }
   return {
     snapshots: files,
     heap: [total1, total2, s3.totalSize],
     survivors: { count: survivorCount, bytes: survivorBytes },
-    suspects,
-    others: all.filter((g) => !suspects.includes(g)).slice(0, 8)
+    suspects: report.map(clean),
+    alsoGrowing: alsoGrowing.map((g) => ({ name: g.name, count: g.count, heldBytes: g.heldBytes })),
+    unexplainedGrowth: !report.length && growth > Math.max(2 << 20, total1 * 0.1) ? growth : 0
   }
 }
 
@@ -625,6 +819,22 @@ function shortUrl (url) {
   return p
 }
 
+const where = (h) => h?.url ? `${shortUrl(h.url)}${h.line ? ':' + h.line : ''}` : null
+
+function printPath (g) {
+  const lines = g.path.map((st) => ({ ...st }))
+  const MAX = 14
+  const shown = lines.length > MAX ? [...lines.slice(0, 3), null, ...lines.slice(-(MAX - 4))] : lines
+  let depth = 0
+  shown.forEach((st, k) => {
+    const indent = '     ' + '  '.repeat(depth++)
+    if (!st) { out(`${indent}${c.dim(`… ${lines.length - MAX + 1} more links`)}`); return }
+    const last = k === shown.length - 1
+    const times = st.times > 1 ? c.yellow(` (×${st.times.toLocaleString()})`) : ''
+    out(`${indent}${c.dim('└─')}${c.cyan(st.edge)} ${c.dim('→')} ${last ? c.red(c.bold(st.node)) : st.node}${times}`)
+  })
+}
+
 function printReport (rep) {
   const [h1, h2, h3] = rep.heap
   out()
@@ -635,60 +845,64 @@ function printReport (rep) {
   out()
 
   if (!rep.suspects.length) {
-    out(c.green('  ✔ Nothing keeps growing. No class gained objects across all three snapshots,'))
-    out(c.green('    so this run shows no leak. Run it longer, or under the load that grows memory.'))
+    if (rep.unexplainedGrowth) {
+      out(c.yellow(`  ⚠ The heap grew ${fmtBytes(rep.unexplainedGrowth)}, but no class or container explains it.`))
+      out(c.yellow('    Run longer (--interval 30) or open the snapshots in DevTools and compare S1 with S3.'))
+    } else {
+      out(c.green('  ✔ Nothing keeps growing. No class gained objects across all three snapshots,'))
+      out(c.green('    so this run shows no leak. Run it longer, or under the load that grows memory.'))
+    }
     out()
     return
   }
 
-  // User classes lead; V8 internals (strings, arrays) only when nothing else grows.
-  const userRoots = rep.suspects.filter((g) => !g.heldBy && g.user)
-  const roots = (userRoots.length ? userRoots : rep.suspects.filter((g) => !g.heldBy))
-    .sort((a, b) => (b.heldBytes ?? b.bytes) - (a.heldBytes ?? a.bytes))
-  const kids = (g) => rep.suspects.filter((k) => k.heldBy === g.name)
-  const fmtTrend = (t) => t.map((n) => n.toLocaleString()).join(' → ')
-
-  out(c.bold('  Leak suspects') + c.dim('  (born S1→S2, alive at S3, growing across all three)'))
+  out(c.bold('  Leak suspects') + c.dim('  (born S1→S2 and alive at S3, or a container growing in every snapshot)'))
   out()
-  const w = Math.max(12, ...rep.suspects.map((g) => g.name.length + 4)) + 2
-  out(c.dim(`  ${pad('class', w)}${lpad('survivors', 10)}${lpad('self size', 11)}   count S1 → S2 → S3`))
-  for (const g of roots) {
-    out(`  ${c.bold(c.red(pad(g.name, w)))}${lpad(g.count.toLocaleString(), 10)}${lpad(fmtBytes(g.bytes), 11)}   ${fmtTrend(g.trend)}`)
-    for (const k of kids(g)) {
-      out(c.dim(`  ${pad('  └ ' + k.name, w)}${lpad(k.count.toLocaleString(), 10)}${lpad(fmtBytes(k.bytes), 11)}   ${fmtTrend(k.trend)}  held by ${g.name}`))
+  const names = rep.suspects.flatMap((g) => [g.name, ...(g.holds ?? []).slice(0, 3).map((k) => '  └ ' + k.name)])
+  const w = Math.max(12, ...names.map((n) => n.length)) + 2
+  out(c.dim(`  ${pad('what', w)}${lpad('survivors', 10)}${lpad('holds', 11)}   S1 → S2 → S3`))
+  for (const g of rep.suspects) {
+    if (g.kind === 'container') {
+      out(`  ${c.bold(c.red(pad(g.name, w)))}${lpad('-', 10)}${lpad('+' + fmtBytes(g.heldBytes), 11)}   ${fmtTrend(g.sizeTrend, fmtBytes)}  ${c.dim('growing container')}`)
+      continue
     }
+    out(`  ${c.bold(c.red(pad(g.name, w)))}${lpad(g.count.toLocaleString(), 10)}${lpad(fmtBytes(g.heldBytes), 11)}   ${fmtTrend(g.trend)}`)
+    const holds = [...(g.holds ?? [])].sort((a, b) => b.bytes - a.bytes)
+    for (const k of holds.slice(0, 3)) {
+      out(c.dim(`  ${pad('  └ ' + k.name, w)}${lpad(k.count.toLocaleString(), 10)}${lpad(fmtBytes(k.bytes), 11)}   ${fmtTrend(k.trend)}`))
+    }
+    if (holds.length > 3) out(c.dim(`    └ and ${holds.length - 3} more: ${holds.slice(3).map((k) => k.name).join(', ')}`))
   }
-  const rest = rep.suspects.filter((g) => !g.heldBy && !roots.includes(g))
-  if (rest.length) out(c.dim(`  also growing: ${rest.map((g) => `${g.name} +${g.count.toLocaleString()}`).join(', ')}`))
+  if (rep.alsoGrowing?.length) out(c.dim(`  also growing: ${rep.alsoGrowing.map((g) => `${g.name} +${g.count.toLocaleString()}`).join(', ')}`))
 
-  roots.forEach((g, idx) => {
-    if (!g.path) return
+  rep.suspects.forEach((g, idx) => {
     out()
-    out(`  ${c.bold(`${idx + 1}. Why ${c.red(g.name)} stays alive`)}` +
-      c.dim(`  (${Math.round(g.pathShare * 100)}% of sampled survivors share this path)`))
-    if (g.holder?.url) out(`     ${c.dim('scope of')} ${shortUrl(g.holder.url)}`)
-    g.path.forEach((st, k) => {
-      const indent = '     ' + '  '.repeat(k)
-      const last = k === g.path.length - 1
-      out(`${indent}${c.dim('└─')}${c.cyan(st.edge)} ${c.dim('→')} ${last ? c.red(c.bold(st.node)) : st.node}`)
-    })
-    if (g.holder) {
-      const h = g.holder
-      const where = h.url ? `${shortUrl(h.url)}${h.line ? ':' + h.line : ''}` : null
-      out()
-      out(`     ${c.yellow('➜')} held by ${c.bold(c.yellow(h.variable))}` + (where ? ` ${c.dim('declared at')} ${c.bold(where)}` : ''))
-      if (h.usedBy?.length) out(c.dim(`       used by ${h.usedBy.map((u) => `${u.fn}() :${u.line}`).join(', ')}`))
+    const share = g.pathShare !== undefined ? c.dim(`  (${Math.round(g.pathShare * 100)}% of sampled survivors share this path)`) : ''
+    out(`  ${c.bold(`${idx + 1}. Why ${c.red(g.name)} ${g.kind === 'container' ? 'keeps growing' : 'stays alive'}`)}${share}`)
+    printPath(g)
+    out()
+    const h = g.holder
+    if (h?.variable) {
+      out(`     ${c.yellow('➜')} held by ${c.bold(c.yellow(h.variable))}` +
+        (h.internal ? c.dim(` inside Node${h.url ? ` (${h.url})` : ''}`) : where(h) ? ` ${c.dim('declared at')} ${c.bold(where(h))}` : ''))
     }
-    if (g.hint) out(`     ${c.yellow('➜')} ${g.hint}`)
+    if (h?.callback) out(`     ${c.yellow('➜')} through the function ${c.bold(h.callback.name)} created at ${c.bold(`${shortUrl(h.callback.url)}:${h.callback.line}`)}`)
+    out(`     ${c.yellow('➜')} ${g.hint}`)
   })
 
   out()
   out(c.bold('  Verdict'))
-  for (const g of roots) {
+  for (const g of rep.suspects) {
     const h = g.holder
-    const where = h ? ` through ${c.bold(h.variable)}` + (h.url ? ` (${shortUrl(h.url)}${h.line ? ':' + h.line : ''})` : '') : ''
-    out(`  ${c.red('●')} ${c.red(c.bold(g.name))}: ${g.count.toLocaleString()} created after S1 still alive at S3, ` +
-      `about ${fmtBytes(g.heldBytes ?? g.bytes)} with what they hold, kept${where || ' alive'}.`)
+    const via = h?.variable && !h.internal
+      ? ` through ${c.bold(h.variable)}${where(h) ? ` (${where(h)})` : ''}`
+      : h?.callback ? ` through ${c.bold(h.callback.name)} (${shortUrl(h.callback.url)}:${h.callback.line})` : ''
+    if (g.kind === 'container') {
+      out(`  ${c.red('●')} ${c.red(c.bold(g.name))} grew ${fmtTrend(g.sizeTrend, fmtBytes)}, kept${via || ' alive'}.`)
+    } else {
+      out(`  ${c.red('●')} ${c.red(c.bold(g.name))}: ${g.count.toLocaleString()} created after S1 still alive at S3, ` +
+        `about ${fmtBytes(g.heldBytes)} with what they hold, kept${via || ' alive'}.`)
+    }
   }
   out()
 }
@@ -712,8 +926,9 @@ async function run () {
   const outDir = opts.out ?? join(tmpdir(), `heap-whisperer-${Date.now()}`)
   await mkdir(outDir, { recursive: true })
 
-  let child
+  let app
   let wsUrl
+  let appPid
   let loadUrl = opts.load
   const demo = !opts.attach && !opts.command.length
   log()
@@ -733,34 +948,51 @@ async function run () {
       loadUrl ??= `http://127.0.0.1:${port}/checkout`
       info(`no app given: running the built-in demo, a small HTTP service ${opts.fixed ? 'with its leak fixed' : 'with a leak'}`)
     }
-    const launched = launch(command, env)
-    child = launched.child
-    wsUrl = await launched.wsUrl
-    launched.firstLine.then((l) => info(`app: ${l}`), () => {})
-    info(`inspector ${wsUrl}`)
+    app = await launch(command, env, outDir)
+    const target = await app.target
+    wsUrl = target.url
+    appPid = target.pid
+    app.firstLine.then((l) => info(`app: ${l}`), () => {})
+    info(`watching pid ${appPid}${target.argv1 ? ` (${shortUrl(target.argv1)})` : ''}, inspector ${wsUrl}`)
   }
 
-  const cleanup = () => { if (child && child.exitCode === null) child.kill() }
-  process.on('SIGINT', () => { cleanup(); process.exit(130) })
+  const stopApp = () => {
+    if (!app) return
+    for (const pid of [appPid, app.child.pid]) { try { process.kill(pid) } catch {} }
+    app.child.stdout.destroy()
+    app.child.stderr.destroy()
+  }
+  process.on('SIGINT', () => { stopApp(); process.exit(130) })
 
+  const insp = new Inspector(wsUrl)
+  let stage = 'before S1'
+  // When the app dies, say so with its last words instead of hanging.
+  const died = async () => {
+    await Promise.race([app?.exited, sleep(2000)])
+    const code = app?.exit.done ? ` (exit code ${app.exit.code ?? app.exit.signal})` : ''
+    const tail = app?.tail.slice(-8).map((l) => '    ' + l).join('\n')
+    return new Error(`the app exited${code} ${stage}, so the run stopped.` + (tail ? `\n  Its last output:\n${tail}` : ''))
+  }
   try {
-    const insp = new Inspector(wsUrl)
     await insp.connect()
+    // A process that exits with a debugger attached waits for it to leave:
+    // let go, so it can exit and we can report it.
+    insp.on('Runtime.executionContextDestroyed', () => insp.close())
+    if (app) app.onExit = () => insp.close()
     const scripts = new Map()
     insp.on('Debugger.scriptParsed', (p) => { if (p.url) scripts.set(p.scriptId, p.url) })
     await insp.send('Runtime.enable')
     await insp.send('Debugger.enable')
     await insp.send('HeapProfiler.enable')
-    // A process started with --inspect-brk, or our own, may be waiting.
     await insp.send('Runtime.runIfWaitingForDebugger').catch(() => {})
 
     let load
     if (loadUrl) {
-      await waitForHttp(loadUrl)
+      await waitForHttp(loadUrl, () => insp.closed)
       load = startLoad(loadUrl, opts.concurrency, opts.rate)
       info(`load: ${opts.rate ? `~${opts.rate} req/s` : `${opts.concurrency} parallel requests`} to ${loadUrl}`)
     }
-    if (opts.warmup > 0) await sleep(opts.warmup * 1000)
+    await wait(opts.warmup, insp, false)
 
     const files = []
     for (let k = 1; k <= 3; k++) {
@@ -768,34 +1000,41 @@ async function run () {
       const t0 = Date.now()
       const bytes = await takeSnapshot(insp, file)
       files.push(file)
+      stage = `after S${k}`
       log(`  ${c.green('●')} S${k} ${c.dim(`${fmtBytes(bytes)} in ${((Date.now() - t0) / 1000).toFixed(1)} s` +
         (load ? `, ${load.sent.toLocaleString()} requests so far` : ''))}`)
-      if (k < 3) await countdown(opts.interval)
+      if (k < 3) await wait(opts.interval, insp, !opts.json)
     }
     if (load) await load.stop()
     insp.close()
-    cleanup()
+    stopApp()
 
     const rep = await analyze(files, { top: opts.top, scripts })
     rep.requests = load?.sent
     opts.json ? out(JSON.stringify(rep, null, 2)) : printReport(rep)
     log(c.dim(`  Snapshots kept in ${outDir} (open them in Chrome DevTools › Memory)`))
     log()
+  } catch (err) {
+    if (insp.closed || app?.exit.done) throw await died()
+    throw err
   } finally {
-    cleanup()
+    stopApp()
   }
 }
 
-async function countdown (sec) {
-  const tty = process.stdout.isTTY
+// Waits, showing a countdown, and stops early if the app goes away.
+async function wait (sec, insp, show) {
+  const tty = show && process.stdout.isTTY
   for (let s = sec; s > 0; s--) {
+    if (insp.closed) throw new Error('the inspector connection closed')
     if (tty) process.stdout.write(c.dim(`\r    next snapshot in ${s}s `))
     await sleep(1000)
   }
   if (tty) process.stdout.write('\r' + ' '.repeat(30) + '\r')
+  if (insp.closed) throw new Error('the inspector connection closed')
 }
 
-run().catch((err) => {
+run().then(() => process.exit(0), (err) => {
   process.stderr.write(c.red(`\n  heap-whisperer: ${err.message}\n\n`))
   process.exit(1)
 })

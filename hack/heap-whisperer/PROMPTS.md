@@ -55,6 +55,33 @@ fixture, read the report as a user would, fix what read wrong.
 - A control run (`--fixed`): the same app with the leak fixed must report
   nothing. It does, which is the second acceptance test in #75.
 
+## Round two: an independent review
+
+A separate Claude session reviewed the tool independently and wrote a
+reproducible fixture per failure mode
+(`leaks.cjs` with one leak per `MODE`, a 474 MB heap, an Express app with
+two leaks, `npm start`). Its findings, all fixed the same afternoon:
+
+- An array of numbers grew 19.5 MB and eight 800 KB objects grew 5.4 MB,
+  and the tool said "Nothing keeps growing", because it only counted
+  objects. Now classes are also judged by size, each leak is ranked by the
+  bytes it holds, and old containers that keep growing are reported.
+- `-- npm start` watched npm, not the app. Now a `--require` preload opens
+  the inspector in the first Node process that isn't a package manager.
+- A `setInterval` leak printed 199 lines of `._idlePrev → Timeout`. Repeated
+  links now fold into one line (`×342`), and the report names the callback.
+- An app that crashed mid-run left the tool hanging, because Node waits for
+  an attached debugger before it exits. Now the tool lets go and prints the
+  app's last output.
+- `--top 5` hid the second leak in the Express app behind the first one's
+  child classes. Child classes are now grouped under the leak that holds
+  them.
+- A 474 MB heap failed with "Invalid string length". The snapshot is now
+  parsed from its bytes.
+
+The trick: the fixing session got the reviewer's fixtures and their exact
+commands, so every fix was checked against the run that had failed.
+
 ## Prompts worth stealing
 
 - "Run it, then read the output as the support engineer who will paste it
