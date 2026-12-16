@@ -20,6 +20,9 @@ const PLUGIN_VERSION = "2.0.0-console7.0"
 const STARTUP_FAILURE_WINDOW_MS = 15000
 const AUTH_FILE = path.join(os.homedir(), '.agents', '.nodesource-auth.json')
 const NSOLID_AUTH_FILE = path.join(os.homedir(), '.agents', '.nsolid-auth.json')
+// The N|Solid plugin's Client ID Metadata Document, which NodeSource serves:
+// its URL is the client id mcp-remote signs in with under OAuth (#110).
+const NSOLID_OAUTH_CLIENT_ID = 'https://console.nodesource.com/oauth/nsolid-plugin.json'
 const SERVER_DEFINITIONS = {"nsolid-console":{"url":"${MCP_URL}","headers":{"X-Nsolid-Service-Token":"${AUTH_TOKEN}"}},"ns-benchmark":{"url":"https://benchmark.mcp.saas.nodesource.io/mcp","headers":{"X-Nsolid-Org-Id":"${AUTH_ORG_ID}","X-Nsolid-Service-Token":"${AUTH_TOKEN}"}},"ncm":{"url":"https://mcp.ncm.nodesource.com","headers":{"X-Nsolid-Service-Token":"${AUTH_TOKEN}"}},"nsolid":{"url":"${NSOLID_MCP_URL}","headers":{"Authorization":"Bearer ${NSOLID_API_TOKEN}"},"credentials":"nsolid"}}
 const SERVER_NAMES = new Set(Object.keys(SERVER_DEFINITIONS))
 const VARIABLE_PATTERN = new RegExp("\\$\\{(\\w+)\\}", 'g')
@@ -37,7 +40,7 @@ if (!HARNESS_NAMES.has(harness)) {
 const server = SERVER_DEFINITIONS[serverName].credentials === 'nsolid'
   ? resolveNsolidServer(serverName, readNsolidSettings())
   : resolveServer(serverName, readCredentials())
-await runMcpRemote(server.url, server.headers)
+await runMcpRemote(server.url, server.headers, server.args)
 
 // N|Solid servers have settings of their own, not NodeSource credentials: the
 // MCP URL, an N|Solid API token and how MCP signs in (NSOLID_MCP_AUTH /
@@ -117,7 +120,13 @@ function resolveNsolidServer (name, settings) {
     // so mcp-remote gets no Authorization header to send.
     return expanded.includes('$' + '{') ? [] : [[key, expanded]]
   }))
-  return { url, headers }
+  // A server that signs people in may allow no self-registration, as the
+  // hosted Console doesn't: mcp-remote then needs a client id, or it stops
+  // before the sign-in. With a token it signs no one in, so it gets none.
+  const args = settings.mcpAuth === 'oauth'
+    ? ['--static-oauth-client-info', JSON.stringify({ client_id: NSOLID_OAUTH_CLIENT_ID })]
+    : []
+  return { url, headers, args }
 }
 
 function readCredentials () {
@@ -289,16 +298,16 @@ function canonicalTargetInside (target, boundary, kind, allowSelf = false) {
   return canonical
 }
 
-async function runMcpRemote (url, headers) {
+async function runMcpRemote (url, headers, args = []) {
   const proxyPath = resolveProxyPath()
   if (!proxyPath) {
     fail(`MCP bridge runtime is not ready. Run: ${SETUP_COMMAND()}`)
   }
 
-  // URL and headers are handed to the imported proxy as separate argv
-  // elements; no shell is ever involved.
+  // URL, headers and arguments are handed to the imported proxy as separate
+  // argv elements; no shell is ever involved.
   const headerArgs = Object.entries(headers).flatMap(([key, value]) => ['--header', `${key}:${value}`])
-  process.argv = [process.execPath, proxyPath, url, ...headerArgs, '--transport', 'http-first', '--silent']
+  process.argv = [process.execPath, proxyPath, url, ...headerArgs, ...args, '--transport', 'http-first', '--silent']
   guardStartupFailures()
   try {
     await import(pathToFileURL(proxyPath).href)
