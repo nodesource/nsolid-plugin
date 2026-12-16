@@ -56,6 +56,11 @@ Heap samples show where memory is allocated, not what stays alive. When Phase 4 
    ```
    node "<skill-dir>/fetch-asset.cjs" <snapshotAssetId> heapsnapshot <appName>
    ```
+   **Console 7** (the MCP server offers `take_heap_snapshot` and `download_asset` instead of `snapshot`): find the process with `list_processes`, then call `take_heap_snapshot` (`agentId`, `threadId: 0`) three times, a few minutes apart. Each call returns the asset. For each one, call `download_asset` with its `assetId` and fetch the returned `url` within 5 minutes, without a token; the link works once:
+   ```
+   mkdir -p .nsolid/assets && curl -fsSL -o .nsolid/assets/S<n>.heapsnapshot "<url>"
+   ```
+   If the download fails, ask `download_asset` for a new link. `heap_diff` compares two snapshots on the server; the three-snapshot analysis below still needs the files.
 4. Run the bundled analyzer on the three files. It needs no dependencies, and it puts the files in the order they were taken if they are passed out of order:
    ```
    node "<skill-dir>/heap-whisperer.mjs" --analyze <S1.heapsnapshot> <S2.heapsnapshot> <S3.heapsnapshot> --json
