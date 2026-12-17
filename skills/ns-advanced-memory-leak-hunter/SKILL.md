@@ -4,9 +4,21 @@ description: >-
   Performs an advanced N|Solid memory leak hunt comparing baseline vs peak heap evidence to isolate retained constructors, closures, and retainer paths. Use when the user reports recurring/staircase memory growth, elusive leaks, retained objects, closures holding references, or a standard heap sample/snapshot analysis was inconclusive. Prefer supplied baseline/peak assets; capture new samples only when needed.
 ---
 
-### Phase 0: Reuse Evidence and Resolve Target
+### Phase 0: Pick the Console, Reuse Evidence and Resolve Target
+0. **Which Console.** If any connected N|Solid MCP server offers `take_heap_snapshot`, `find_agents` and `download_asset`, the process lives in Console 7: use that server for every step, and skip this skill's `nsolid-console` tools, `fetch-asset.cjs` and `ns-switch-org`, which only reach Console 6. Run the Console 7 path below (Phase C7) and stop. Use the Console 6 phases only when no such server is connected.
 1. If the user already supplied both baseline and peak evidence, skip straight to Phase 4.
 2. If no agent `id` is supplied, call `information-dashboard` (`q: "app=<appName>"`, `start: "5m"` when app is known) to resolve the required agent `id`; preserve the exact `appName` for downloads. Stop if no matching agent is connected.
+
+### Phase C7: Console 7 (three snapshots)
+1. Find the process: `find_agents` with the app name. Keep its `agentId`. Stop if it isn't connected.
+2. **Ask first**, once, for both things this needs: three snapshots (each pauses the process while it is written) and three downloads of them to `.nsolid/assets/`. If a tool call is refused or blocked by the user's permissions (for example `download_asset`), stop and say which tool needs their approval. Never reach the same files another way.
+3. Call `take_heap_snapshot` (`agentId`, `threadId: 0`) three times, the interval the user asked for apart (default 60 s, `node "<skill-dir>/wait.cjs" <seconds>`), while the load that grows memory keeps running. Keep each `assetId`. If the process restarts in between, start again.
+4. For each asset, call `download_asset` and fetch its `url` at once, without a token (it works once, for 5 minutes):
+   ```
+   mkdir -p .nsolid/assets && curl -fsSL -o .nsolid/assets/S<n>.heapsnapshot "<url>"
+   ```
+   A failed fetch needs a new link from `download_asset`.
+5. Analyze and report as in Phase 4b, steps 4 to 6, then Phase 5 (with the source from the user's checkout) and Phases 6 and 7.
 
 ### Phase 1: Establish the Baseline
 1. Take an initial low-overhead heap sample using `heap-sampling` (`id: <agentId>`, `duration: 30`).
@@ -56,11 +68,7 @@ Heap samples show where memory is allocated, not what stays alive. When Phase 4 
    ```
    node "<skill-dir>/fetch-asset.cjs" <snapshotAssetId> heapsnapshot <appName>
    ```
-   **Console 7** (the MCP server offers `take_heap_snapshot` and `download_asset` instead of `snapshot`): find the process with `list_processes`, then call `take_heap_snapshot` (`agentId`, `threadId: 0`) three times, a few minutes apart. Each call returns the asset. For each one, call `download_asset` with its `assetId` and fetch the returned `url` within 5 minutes, without a token; the link works once:
-   ```
-   mkdir -p .nsolid/assets && curl -fsSL -o .nsolid/assets/S<n>.heapsnapshot "<url>"
-   ```
-   If the download fails, ask `download_asset` for a new link. `heap_diff` compares two snapshots on the server; the three-snapshot analysis below still needs the files.
+   On Console 7, use Phase C7 instead.
 4. Run the bundled analyzer on the three files. It needs no dependencies, and it puts the files in the order they were taken if they are passed out of order:
    ```
    node "<skill-dir>/heap-whisperer.mjs" --analyze <S1.heapsnapshot> <S2.heapsnapshot> <S3.heapsnapshot> --json
