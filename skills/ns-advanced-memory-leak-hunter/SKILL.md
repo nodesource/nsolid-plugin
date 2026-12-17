@@ -13,6 +13,9 @@ description: >-
 1. Find the process: `find_agents` with the app name. Keep its `agentId`. Stop if it isn't connected.
 2. **Ask first**, once, for both things this needs: three snapshots (each pauses the process while it is written) and three downloads of them to `.nsolid/assets/`. If a tool call is refused or blocked by the user's permissions (for example `download_asset`), stop and say which tool needs their approval. Never reach the same files another way.
 3. Call `take_heap_snapshot` (`agentId`, `threadId: 0`) three times, the interval the user asked for apart (default 60 s, `node "<skill-dir>/wait.cjs" <seconds>`), while the load that grows memory keeps running. Keep each `assetId`. If the process restarts in between, start again.
+   - **A call that times out or says the command "has not finished yet" is still running on the agent.** Never call `take_heap_snapshot` again for it: a second request while one is in progress fails with 409 and leaves a failed asset. Keep its `requestId`, run `node "<skill-dir>/wait.cjs" 15`, and check `list_commands` (same `agentId`) until that command is `completed` (its `assetId` is the snapshot) or failed. Cap it at 20 checks.
+   - Count the interval from when each snapshot completed, not from when it was asked for, and tell the user the real gaps.
+   - A large heap takes long to write: about a minute for 600 MB. If the first snapshot takes over a minute, tell the user, and suggest a smaller heap (restart the app and let it leak for a few minutes) before taking the other two.
 4. For each asset, call `download_asset` and fetch its `url` at once, without a token (it works once, for 5 minutes):
    ```
    mkdir -p .nsolid/assets && curl -fsSL -o .nsolid/assets/S<n>.heapsnapshot "<url>"
