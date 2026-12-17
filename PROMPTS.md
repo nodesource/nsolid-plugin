@@ -98,6 +98,27 @@ change: in the Express app, requests held closures and closures held
 requests, so neither leak was a root and the listener leak vanished. Cycles
 between classes are now broken at the user class.
 
+## Round four: the real Console
+
+The last step was the plugin skill (`ns-advanced-memory-leak-hunter`)
+against N|Solid Console 7 staging and a real app (acme-storefront), with
+me running Claude Code locally and pasting its output back into the
+project thread. Each paste was one fix:
+
+- The skill only knew Console 6's tools and auth. It now picks the Console
+  by the tools its MCP server offers (`take_heap_snapshot`, `find_agents`,
+  `download_asset`) and runs entirely on Console 7 when they are there.
+- Each snapshot took over 3 minutes. The cause was the app, not the
+  Console: after 35 minutes of leaking the heap was 700 MB. The demo app
+  now leaks 1.5 MB a minute, and the skill waits for a slow snapshot with
+  `list_commands` instead of asking again (which failed with 409).
+- My Claude Code auto mode blocked `download_asset`. The agent refused to
+  reach the files another way and asked; the skill now asks once, up front,
+  for the snapshots and the downloads.
+
+It found the real leak: a response cache keyed on `req.originalUrl`, where
+the front end's `_=<timestamp>` makes every key new.
+
 ## Prompts worth stealing
 
 - "Run it, then read the output as the support engineer who will paste it
@@ -109,7 +130,9 @@ between classes are now broken at the user class.
 ## MCP servers and tools
 
 - Claude Code with the GitHub CLI for the issue and the branch.
-- No MCP server at run time: the tool talks to the app through the V8
-  inspector. The N|Solid MCP server (`nsolid`, in this repo's `.mcp.json`) is
-  the next step: take the three snapshots of a production process through
-  the Console and feed them to `--analyze`.
+- No MCP server for the CLI itself: it talks to the app through the V8
+  inspector.
+- Through the plugin, the Console 7 MCP server takes and downloads the
+  snapshots (`claude mcp add --transport http nsolid-staging
+  https://skunk-mcp.staging.nodesource.io/mcp`), and the skill runs
+  `heap-whisperer.mjs --analyze --json` on them.
