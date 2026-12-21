@@ -16,7 +16,7 @@ import { readNsolidSettings, nsolidSettingsPath, type NsolidSettings } from '../
  * - An entry of the same name in ~/.codex/config.toml (the fallback install,
  *   `codex mcp add` or a hand edit) may carry Codex's own token keys. They
  *   are the person's, so they are reported, not removed. Codex never reads
- *   `headers`, the key the fallback install writes, so it is not checked.
+ *   `headers`, the key older fallback installs wrote, so it is not checked.
  */
 export function codexOAuthConflicts (serverNames: string[], configPath = resolveHome('~/.codex/config.toml')): string[] {
   if (serverNames.length === 0) return []

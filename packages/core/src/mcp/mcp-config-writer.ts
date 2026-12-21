@@ -456,7 +456,7 @@ export async function writeMcpConfig (
   }
 
   const existing = readExistingConfig(resolvedPath, format, jsonMcpKey)
-  const merged = mergeMcpConfig(existing, resolvedServers)
+  const merged = mergeMcpConfig(existing, resolvedServers, { codexHttpHeaders: harness === 'codex' && format === 'toml' })
 
   const managed = new Set(resolvedServers.map((s) => s.name))
 

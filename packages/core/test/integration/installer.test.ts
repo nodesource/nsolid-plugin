@@ -243,6 +243,71 @@ function mcpRuntimeRoot (): string {
 }
 
 describe('install()', () => {
+  describe('fallback Codex HTTP headers', () => {
+    async function runFallback (mode: 'token' | 'oauth', config: string) {
+      const { install } = await import('../../src/index.js')
+      const { parse } = await import('smol-toml')
+      const configPath = join(tmpDir, '.codex', 'config.toml')
+      mkdirSync(join(tmpDir, '.codex'), { recursive: true })
+      writeFileSync(configPath, config)
+      mkdirSync(join(tmpDir, '.agents'), { recursive: true })
+      writeFileSync(join(tmpDir, '.agents', '.nsolid-auth.json'), JSON.stringify({
+        mcpUrl: 'https://nsolid.example.test/mcp',
+        token: 'synthetic-fallback-token',
+        mcpAuth: mode,
+      }))
+      const bundlePath = writeBundle(createBundle({
+        // eslint-disable-next-line no-template-curly-in-string -- bundle placeholders
+        mcpServers: [{ name: 'nsolid', url: '${NSOLID_MCP_URL}', headers: { Authorization: 'Bearer ${NSOLID_API_TOKEN}' }, credentials: 'nsolid' }],
+      }))
+      const result = await install({
+        harness: 'codex',
+        bundlePath,
+        skillsSource: createSkillSource('ns-test-skill'),
+        progress: SILENT_PROGRESS,
+      })
+      const raw = readFileSync(configPath, 'utf8')
+      const configData = parse(raw) as { mcp_servers: Record<string, Record<string, unknown>> }
+      return { result, raw, entry: configData.mcp_servers.nsolid!, other: configData.mcp_servers.other }
+    }
+
+    it('writes token auth to http_headers and removes the old table', async () => {
+      const { result, entry, raw, other } = await runFallback('token', [
+        '[mcp_servers.nsolid]',
+        'url = "https://nsolid.example.test/mcp"',
+        'headers = { authorization = "Bearer stale-synthetic", "X-Legacy" = "keep" }',
+        'http_headers = { "x-legacy" = "prefer-native", "X-Custom" = "keep-too" }',
+        'env_http_headers = { "X-Trace" = "TRACE_HEADER" }',
+        '[mcp_servers.other]',
+        'url = "https://other.example.test/mcp"',
+        'http_headers = { Authorization = "Bearer unrelated-synthetic" }',
+      ].join('\n'))
+      assert.equal(result.success, true, result.errors.join('\n'))
+      assert.deepEqual(entry.http_headers, {
+        'x-legacy': 'prefer-native',
+        'X-Custom': 'keep-too',
+        Authorization: 'Bearer synthetic-fallback-token',
+      })
+      assert.deepEqual(entry.env_http_headers, { 'X-Trace': 'TRACE_HEADER' })
+      assert.equal(entry.headers, undefined)
+      assert.equal(raw.includes('stale-synthetic'), false)
+      assert.deepEqual(other?.http_headers, { Authorization: 'Bearer unrelated-synthetic' })
+    })
+
+    it('removes only the bundled token header when switching a fallback to OAuth', async () => {
+      const { result, entry, raw } = await runFallback('oauth', [
+        '[mcp_servers.nsolid]',
+        'url = "https://nsolid.example.test/mcp"',
+        'headers = { Authorization = "Bearer legacy-synthetic" }',
+        'http_headers = { authorization = "Bearer previous-synthetic", "X-Custom" = "keep" }',
+      ].join('\n'))
+      assert.equal(result.success, true, result.errors.join('\n'))
+      assert.deepEqual(entry.http_headers, { 'X-Custom': 'keep' })
+      assert.equal(entry.headers, undefined)
+      assert.doesNotMatch(raw, /legacy-synthetic|previous-synthetic|synthetic-fallback-token/)
+    })
+  })
+
   it('copies skills, links, and tracks on happy path', async () => {
     const { install } = await import('../../src/index.js')
     const bundle = createBundle()

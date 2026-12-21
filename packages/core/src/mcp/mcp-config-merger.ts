@@ -16,12 +16,26 @@ export interface NormalizedMcpConfig {
 
 export function mergeMcpConfig (
   existing: NormalizedMcpConfig,
-  newServers: McpServerRef[]
+  newServers: McpServerRef[],
+  { codexHttpHeaders = false }: { codexHttpHeaders?: boolean } = {}
 ): NormalizedMcpConfig {
   const merged: Record<string, McpServerConfig> = { ...existing.mcpServers }
 
   for (const server of newServers) {
     const existingServer = merged[server.name]
+    if (codexHttpHeaders && existingServer?.command === undefined) {
+      const { headers: legacyHeaders, http_headers: nativeHeaders, ...rest } = existingServer ?? {}
+      // The native table wins over the legacy table for duplicate names.
+      // Explicit installs/changes apply only to the server being merged.
+      const existingHeaders = mergeHeaders(legacyHeaders, headerRecord(nativeHeaders))
+      const httpHeaders = mergeHeaders(existingHeaders, server.headers, server.removeHeaders)
+      merged[server.name] = {
+        ...rest,
+        url: server.url,
+        ...(Object.keys(httpHeaders).length === 0 ? {} : { http_headers: httpHeaders }),
+      } as McpServerConfig
+      continue
+    }
     merged[server.name] = {
       ...existingServer,
       url: server.url,
@@ -30,6 +44,12 @@ export function mergeMcpConfig (
   }
 
   return { mcpServers: merged }
+}
+
+function headerRecord (value: unknown): Record<string, string> {
+  return value && typeof value === 'object' && !Array.isArray(value)
+    ? value as Record<string, string>
+    : {}
 }
 
 /**
@@ -43,9 +63,7 @@ function mergeHeaders (
   remove: string[] = []
 ): Record<string, string> {
   const drop = new Set([...Object.keys(next), ...remove].map((name) => name.toLowerCase()))
-  const kept = existing && typeof existing === 'object' && !Array.isArray(existing)
-    ? Object.fromEntries(Object.entries(existing as Record<string, string>).filter(([name]) => !drop.has(name.toLowerCase())))
-    : {}
+  const kept = Object.fromEntries(Object.entries(headerRecord(existing)).filter(([name]) => !drop.has(name.toLowerCase())))
   return { ...kept, ...next }
 }
 
