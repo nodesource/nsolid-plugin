@@ -208,21 +208,14 @@ export async function ensureAuthenticated (authConfig: AuthConfig, logger?: Logg
     throw new Error(formatPluginError(pluginErr), { cause: pluginErr })
   }
 
-  // Never guess a production MCP host when the console URL is not a recognized
-  // NodeSource SaaS origin. Silently persisting a wrong endpoint here would
-  // make it sticky (install and the runtime wrapper both prefer stored
-  // `mcpUrl` over re-deriving). Fail with an actionable error instead, leaving
-  // the previous credentials untouched on disk.
-  const mcpUrl = deriveMcpUrlFromConsoleUrl(callback.consoleUrl, callback.consoleId)
-  if (mcpUrl === null) {
-    const pluginErr = toPluginError(
-      new Error(`Could not determine the N|Solid MCP endpoint from the console URL for org "${callback.consoleId}" (unrecognized NodeSource console host).`),
-      'AUTH_FAILED',
-      {
-        action: 'Re-run setup after confirming the console URL, or contact NodeSource support for your organization\'s MCP endpoint. Existing credentials were left unchanged.',
-      }
-    )
-    throw new Error(formatPluginError(pluginErr), { cause: pluginErr })
+  // Never guess a production MCP host. Only a Console 6 console (a
+  // NodeSource SaaS host) has one; an organization created in N|Solid Console 7
+  // has none, and its sign-in is stored without `mcpUrl`, which leaves its
+  // nsolid-console server out. A wrong stored endpoint would be sticky
+  // (install and the runtime wrapper both prefer stored `mcpUrl`).
+  const mcpUrl = deriveMcpUrlFromConsoleUrl(callback.consoleUrl, callback.consoleId) ?? undefined
+  if (mcpUrl === undefined) {
+    logger?.info('auth.console6.none', { orgId: callback.consoleId })
   }
 
   try {
@@ -240,7 +233,7 @@ export async function ensureAuthenticated (authConfig: AuthConfig, logger?: Logg
       organizationId: callback.consoleId,
       saasToken: callback.saasToken,
       consoleUrl: callback.consoleUrl,
-      mcpUrl,
+      ...(mcpUrl ? { mcpUrl } : {}),
       expiresAt: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString(),
       permissions: result.permissions,
       accountsUrl: authConfig.accountsUrl,
@@ -267,7 +260,7 @@ export async function ensureAuthenticated (authConfig: AuthConfig, logger?: Logg
       organizationId: callback.consoleId,
       saasToken: callback.saasToken,
       consoleUrl: callback.consoleUrl,
-      mcpUrl,
+      ...(mcpUrl ? { mcpUrl } : {}),
       expiresAt: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString(),
       accountsUrl: authConfig.accountsUrl,
     }

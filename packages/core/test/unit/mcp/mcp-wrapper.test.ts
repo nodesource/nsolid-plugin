@@ -225,7 +225,7 @@ describe('MCP wrapper runtime contract', () => {
     })
 
     assert.notStrictEqual(result.status, 0)
-    assert.match(result.stderr, /Could not derive NodeSource console MCP URL/)
+    assert.match(result.stderr, /has no N\|Solid Console 6 console, so custom-server has nothing to connect to/)
   })
 
   it('keeps the generated runtime parent equal to the core runtime parent', () => {
@@ -426,16 +426,18 @@ describe('MCP wrapper stable runtime', () => {
       assert.strictEqual(args[0], 'https://org-456.mcp.saas.nodesource.io/')
     })
 
-    it(`${wrapper} wrapper rejects a console URL that is not a recognized NodeSource SaaS host`, () => {
+    it(`${wrapper} wrapper says an organization with no Console 6 console has no nsolid-console, and points to nsolid`, () => {
       const fixture = createWrapperFixture(wrapper)
       seedRuntime(fixture.home)
+      // What a Console 7 organization's sign-in stores: no mcpUrl at all.
       writeFileSync(join(fixture.home, '.agents', '.nodesource-auth.json'), JSON.stringify({
-        serviceToken: token, organizationId: 'org-123', consoleUrl: 'https://console.example.com', mcpUrl: '', expiresAt: '2099-01-01T00:00:00.000Z',
+        serviceToken: token, organizationId: 'org-123', consoleUrl: 'https://console.example.com', expiresAt: '2099-01-01T00:00:00.000Z',
       }))
 
       const result = spawnSync(process.execPath, [fixture.wrapperPath, 'nsolid-console', 'claude'], { env: wrapperEnvironment(fixture), encoding: 'utf8' })
       assert.notStrictEqual(result.status, 0)
-      assert.match(result.stderr, /Could not derive NodeSource console MCP URL/)
+      assert.match(result.stderr, /organization org-123 has no N\|Solid Console 6 console, so nsolid-console has nothing to connect to\. For N\|Solid Console 7, use the nsolid server/)
+      assert.doesNotMatch(result.stderr, /Run: /, 'running setup again would not help')
     })
 
     it(`${wrapper} wrapper imports the stable runtime and preserves argv boundaries`, () => {
