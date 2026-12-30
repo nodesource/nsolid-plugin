@@ -53,6 +53,14 @@ describe('checkForUpdate', () => {
     assert.match(formatUpdateCheck(result), /is up to date/)
   })
 
+  it('accepts build metadata and ignores it when comparing', async () => {
+    const latestVersion = `${current}+build.007`
+    respondWith(latestVersion)
+    const result = await checkForUpdate()
+    assert.deepEqual(result, { currentVersion: current, latestVersion, updateAvailable: false })
+    assert.match(formatUpdateCheck(result), /is up to date/)
+  })
+
   it('explains a local version ahead of npm', async () => {
     respondWith('0.0.1')
     const result = await checkForUpdate()
@@ -70,7 +78,7 @@ describe('checkForUpdate', () => {
       { name: 'other', version: newer },
       { version: newer },
       { name: 'nsolid-plugin' },
-      ...[2, 'latest', '^2.0.0', 'v2.0.0', ' 2.0.0', '2.0'].map((version) => ({ name: 'nsolid-plugin', version })),
+      ...[2, 'latest', '^2.0.0', 'v2.0.0', ' 2.0.0', '2.0', 'v2.0.0+build.1', '2.0.0+build.1 ', '2.0.0+'].map((version) => ({ name: 'nsolid-plugin', version })),
       null,
     ]
     for (const body of responses) {

@@ -30,6 +30,7 @@ beforeEach(() => {
     import { appendFileSync } from 'node:fs'
     globalThis.fetch = async (url) => {
       appendFileSync(${JSON.stringify(fetchLog)}, url + '\\n')
+      if (String(url) !== 'https://registry.npmjs.org/nsolid-plugin/latest') throw new Error('Unexpected fetch: ' + url)
       return Response.json({ name: 'nsolid-plugin', version: process.env.STUB_LATEST })
     }
   `)
@@ -42,7 +43,21 @@ function run (args: string[], latest = '99.0.0') {
     '--import', tsx, '--import', pathToFileURL(join(root, 'stub-fetch.mjs')).href, cliEntry, ...args,
   ], {
     cwd,
-    env: { ...process.env, HOME: home, USERPROFILE: home, STUB_LATEST: latest },
+    // Built from scratch so no credentials, npm settings or NODE_OPTIONS are inherited.
+    env: {
+      HOME: home,
+      USERPROFILE: home,
+      XDG_CONFIG_HOME: join(home, '.config'),
+      APPDATA: join(home, 'AppData', 'Roaming'),
+      LOCALAPPDATA: join(home, 'AppData', 'Local'),
+      // tsx writes its cache to the temp directory; keep it out of home, which must stay empty.
+      TMPDIR: root,
+      TEMP: root,
+      TMP: root,
+      // Windows needs SystemRoot to start processes.
+      ...(process.platform === 'win32' ? { SystemRoot: process.env.SystemRoot } : {}),
+      STUB_LATEST: latest,
+    },
     encoding: 'utf8',
     timeout: 60_000,
   })

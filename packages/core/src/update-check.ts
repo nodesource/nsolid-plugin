@@ -16,11 +16,14 @@ export interface UpdateCheck {
 
 function packageVersion (manifest: unknown, source: string): string {
   const { name, version } = (manifest ?? {}) as { name?: unknown; version?: unknown }
-  // semver.valid() also cleans its input ("v1.2.3"), so only an unchanged result is exact.
-  if (name !== PACKAGE_NAME || typeof version !== 'string' || semver.valid(version) !== version) {
+  const parsed = typeof version === 'string' ? semver.parse(version) : null
+  // semver cleans its input ("v1.2.3") and leaves build metadata out of .version,
+  // so rebuild the full version: only an unchanged result is exact.
+  const exact = parsed && [parsed.version, parsed.build.join('.')].filter(Boolean).join('+')
+  if (name !== PACKAGE_NAME || !exact || exact !== version) {
     throw new Error(`${source} does not describe a valid ${PACKAGE_NAME} version.`)
   }
-  return version
+  return exact
 }
 
 /** Version of the package this module runs from: <pkg>/dist/src when built, <pkg>/src in a checkout. */
@@ -70,6 +73,6 @@ export function formatUpdateCheck ({ currentVersion, latestVersion, updateAvaila
   if (updateAvailable) {
     return `Update available: ${PACKAGE_NAME} ${currentVersion} → ${latestVersion}. Nothing was installed.`
   }
-  if (currentVersion === latestVersion) return `${PACKAGE_NAME} ${currentVersion} is up to date.`
+  if (semver.eq(currentVersion, latestVersion)) return `${PACKAGE_NAME} ${currentVersion} is up to date.`
   return `${PACKAGE_NAME} ${currentVersion} is newer than npm's latest release (${latestVersion}); no update needed.`
 }
