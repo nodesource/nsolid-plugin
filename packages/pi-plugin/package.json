@@ -1,6 +1,6 @@
 {
   "name": "nsolid-pi-plugin",
-  "version": "1.2.0",
+  "version": "1.3.0",
   "type": "module",
   "description": "N|Solid Plugin for Pi Agent",
   "keywords": [
