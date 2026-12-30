@@ -238,6 +238,24 @@ The native plugin installs from `main`, and its MCP wrapper prints `npx -y nsoli
 4. Merge, tag the merge commit `v<version>`, and move `latest`: `npm dist-tag add nsolid-plugin@<version> latest` and `npm dist-tag add nsolid-pi-plugin@<version> latest`.
 5. Publish anything that isn't on `main` (an experiment or a preview) under its own dist-tag, such as `npm publish --tag experimental`. Never under `latest`.
 
+#### Version check
+
+On pull requests to `main`, the `version-bump` CI job fails if a shipped file changes and the version in `bundle.json` doesn't go up. It also fails if a `v<version>` tag already exists and its shipped files differ from the pull request's. Changes that touch only docs or tests need no new version. Shipped files include the direct inputs of the package builds, such as `tsconfig.json`, the scripts that `prepack` runs, `.npmrc`, `pnpm-lock.yaml` and `pnpm-workspace.yaml`, and the root `package.json`, whose `type` field decides how Node loads the MCP wrapper. The full list is in `scripts/check-version-bump.mjs`; update it when a package ships a new path or its build reads a new one.
+
+CI checks the pull request merged into the current `main`. To get the same answer locally, commit your changes and rebase first:
+
+```bash
+git fetch origin main --tags
+git rebase origin/main
+node scripts/check-version-bump.mjs origin/main HEAD
+```
+
+What it does not do:
+
+- **It cannot see npm.** A Git tag stands in for "published". Between publishing (step 2) and tagging (step 4), a version can be on npm with no tag, and the check will not notice if the branch changes. The rule in step 3 still applies: publish a new patch version.
+- **It does not block merging by itself.** A failed job only shows a red check. To stop the merge, a repository admin must make `version-bump` a required status check in the branch protection for `main`, and require branches to be up to date so the result is not from an older `main`.
+- **It does not rerun by itself when a tag is added.** Rerun the job on open pull requests that use the same version.
+
 ## Troubleshooting
 
 ### Run the doctor command
