@@ -54,7 +54,8 @@ describe('checkForUpdate', () => {
   })
 
   it('accepts build metadata and ignores it when comparing', async () => {
-    const latestVersion = `${current}+build.007`
+    // Replace any build metadata current already has: a version allows only one "+".
+    const latestVersion = `${current.split('+')[0]}+build.007`
     respondWith(latestVersion)
     const result = await checkForUpdate()
     assert.deepEqual(result, { currentVersion: current, latestVersion, updateAvailable: false })
