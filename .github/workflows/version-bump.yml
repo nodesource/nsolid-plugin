@@ -1,0 +1,21 @@
+name: version-bump
+
+on:
+  pull_request:
+    branches: [main]
+    # `edited` covers a PR retargeted to main, which the default types miss.
+    types: [opened, synchronize, reopened, edited]
+
+jobs:
+  version-bump:
+    permissions:
+      contents: read
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      # The default ref is the PR merged into its base, so HEAD^1 is that base.
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5
+        with:
+          persist-credentials: false
+          fetch-depth: 0 # the base commit and the release tags
+      - run: node scripts/check-version-bump.mjs HEAD^1 HEAD
