@@ -134,7 +134,11 @@ nsolid-plugin doctor --harness claude --json
 nsolid-plugin restore --harness claude
 nsolid-plugin restore --harness claude --list
 nsolid-plugin restore --harness claude --backup ~/.agents/.config-backup/claude/1234567890.json
+nsolid-plugin update --check                # is a newer CLI release on npm? installs nothing
+nsolid-plugin update --check --json
 ```
+
+`update --check` compares the version of the running CLI with the `latest` release on the public npm registry. It only reports: it installs nothing, changes no files, and does not check harness plugins or the Pi package. `--check` is required, and `--json` is the only other option it accepts (besides `--help`). The JSON has `currentVersion`, `latestVersion` and `updateAvailable`. The exit code is 0 whenever the check succeeds, even if an update is available; errors go to stderr with a nonzero exit code. The request is anonymous and always goes to `registry.npmjs.org`: npm's configuration, custom registries and credentials are not used. Under `npx`, it checks the copy `npx` runs, which can differ from a globally installed one.
 
 Use `--verbose` (or `NSOLID_PLUGIN_VERBOSE=1`) for detailed, timestamped logs written to stderr. Verbose mode redacts tokens and auth headers. For Claude Code, Codex, and Antigravity, prefer native GitHub plugin install from the repository root; `install --harness` is a fallback direct installer only. For Pi, install `nsolid-pi-plugin` for package-owned skills; CLI install/setup only writes MCP config. OpenCode is CLI-only and uses `setup --harness opencode` for auth + bridge + skills + MCP config in one step; `install --harness opencode` is the fallback asset path.
 

@@ -12,6 +12,7 @@ import { formatPluginError } from './errors.js'
 import { listConfigBackups } from './utils/backup.js'
 import { C, supportsColor } from './utils/format.js'
 import { createConsoleProgress, silentProgress } from './utils/progress.js'
+import { checkForUpdate, formatUpdateCheck } from './update-check.js'
 const PACKAGE_OWNED_SKILL_HARNESSES = new Set<HarnessType>(['pi'])
 const HARNESS_SPECIFIC_SKILL_HARNESSES = new Set<HarnessType>(['opencode'])
 
@@ -61,6 +62,7 @@ Commands:
   switch-org Force re-authentication to switch NodeSource organizations (opens a browser; affects all harnesses)
   doctor     Check installation health for a harness
   restore    Restore a harness MCP config from the latest backup
+  update     With --check, compare this CLI's version with npm's latest release (installs nothing)
 
 Options:
   --harness <harness>    Target harness (required in non-interactive mode): ${HARNESS_VALUES.join(', ')}
@@ -70,7 +72,8 @@ Options:
   --backup <path>       Restore a specific backup file (restore command only)
   --list                List available backups (restore command only)
   --verbose             Enable detailed logging to stderr
-  --json                Output doctor report as JSON (machine-readable)
+  --json                Output doctor report or update check as JSON (machine-readable)
+  --check               Check for a newer CLI release without installing it (update command only; required)
   --no-color            Disable colored output
   --quiet               Suppress step-by-step progress output (setup/install/switch-org)
   --yes                 Skip interactive confirmation prompts
@@ -243,6 +246,7 @@ async function main (): Promise<void> {
       'keep-credentials': { type: 'boolean' },
       quiet: { type: 'boolean' },
       yes: { type: 'boolean' },
+      check: { type: 'boolean' },
       help: { type: 'boolean', short: 'H' },
     },
   })
@@ -253,6 +257,29 @@ async function main (): Promise<void> {
   }
 
   const command = positionals[0]
+
+  // Before anything else runs: `install --check` must never install.
+  if (command !== 'update' && values.check) {
+    console.error('Error: --check is only supported by the update command.')
+    process.exit(1)
+  }
+  if (command === 'update') {
+    const unsupported = [
+      ...positionals.slice(1),
+      ...Object.keys(values).filter((name) => name !== 'check' && name !== 'json').map((name) => `--${name}`),
+    ]
+    if (unsupported.length > 0 || !values.check) {
+      console.error(unsupported.length > 0
+        ? `Error: update does not support: ${unsupported.join(', ')}`
+        : 'Error: update requires --check; it does not install updates.')
+      console.error('Usage: nsolid-plugin update --check [--json]')
+      process.exit(1)
+    }
+    const result = await checkForUpdate()
+    console.log(values.json ? JSON.stringify(result, null, 2) : formatUpdateCheck(result))
+    return
+  }
+
   const harness = values.harness as HarnessType | undefined
 
   const resolveHarnesses = async (multiple: boolean): Promise<HarnessType[]> => {

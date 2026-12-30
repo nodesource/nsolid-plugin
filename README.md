@@ -182,6 +182,15 @@ nsolid-plugin doctor --harness <harness>
 
 In Claude Code, Codex CLI, OpenCode, and Antigravity CLI, check the harness UI for N|Solid entries with `/skills` and `/mcp`. In Pi Agent, run `pi list` and confirm `nsolid-pi-plugin` and `pi-mcp-adapter` are installed.
 
+## Check for CLI updates
+
+```bash
+nsolid-plugin update --check
+nsolid-plugin update --check --json    # machine-readable
+```
+
+This compares the running CLI with the latest release on the public npm registry. It installs nothing and does not check harness plugins. Under `npx`, it checks the copy `npx` runs. See the [core README](packages/core/README.md#cli) for details.
+
 ## Development
 
 ### Build
