@@ -16,6 +16,8 @@ import { execFileSync } from 'node:child_process'
 // core's prepack compiles with both tsconfig.json files, and the Pi package's prepack
 // runs sync-plugin-assets.mjs, which imports plugin-generators.mjs. The root
 // package.json counts because its `type` decides how Node loads mcp-wrapper.js.
+// The pnpm files count too: the lockfile pins the TypeScript that compiles core, .npmrc
+// controls the lifecycle scripts, and the workspace file resolves Pi's `workspace:*`.
 // Package READMEs are left out on purpose: a docs-only change needs no release.
 const SHIPPED = [
   '.agents/plugins/marketplace.json',
@@ -23,6 +25,7 @@ const SHIPPED = [
   '.claude-plugin',
   '.codex-plugin',
   '.mcp.json',
+  '.npmrc',
   'bundle.json',
   'mcp_config.json',
   'package.json',
@@ -34,6 +37,8 @@ const SHIPPED = [
   'packages/pi-plugin/index.js',
   'packages/pi-plugin/package.json',
   'plugin.json',
+  'pnpm-lock.yaml',
+  'pnpm-workspace.yaml',
   'scripts/mcp-wrapper.js',
   'scripts/plugin-generators.mjs',
   'scripts/sync-plugin-assets.mjs',

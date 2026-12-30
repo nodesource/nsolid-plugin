@@ -231,7 +231,7 @@ The native plugin installs from `main`, and its MCP wrapper prints `npx -y nsoli
 
 #### Version check
 
-On pull requests to `main`, the `version-bump` CI job fails if a shipped file changes and the version in `bundle.json` doesn't go up. It also fails if a `v<version>` tag already exists and its shipped files differ from the pull request's. Changes that touch only docs or tests need no new version. Shipped files include the direct inputs of the package builds, such as `tsconfig.json` and the scripts that `prepack` runs, and the root `package.json`, whose `type` field decides how Node loads the MCP wrapper. The full list is in `scripts/check-version-bump.mjs`; update it when a package ships a new path or its build reads a new one.
+On pull requests to `main`, the `version-bump` CI job fails if a shipped file changes and the version in `bundle.json` doesn't go up. It also fails if a `v<version>` tag already exists and its shipped files differ from the pull request's. Changes that touch only docs or tests need no new version. Shipped files include the direct inputs of the package builds, such as `tsconfig.json`, the scripts that `prepack` runs, `.npmrc`, `pnpm-lock.yaml` and `pnpm-workspace.yaml`, and the root `package.json`, whose `type` field decides how Node loads the MCP wrapper. The full list is in `scripts/check-version-bump.mjs`; update it when a package ships a new path or its build reads a new one.
 
 CI checks the pull request merged into the current `main`. To get the same answer locally, commit your changes and rebase first:
 
