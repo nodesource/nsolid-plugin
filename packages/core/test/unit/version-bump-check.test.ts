@@ -91,17 +91,22 @@ describe('check-version-bump', () => {
     '.codex-plugin/plugin.json',
     '.mcp.json',
     'mcp_config.json',
+    'package.json',
     'packages/core/bundle.json',
     'packages/core/package.json',
     'packages/core/scripts/setup.mjs',
     'packages/core/src/mcp/index.ts',
+    'packages/core/tsconfig.json',
     'packages/pi-plugin/index.js',
     'packages/pi-plugin/package.json',
     'plugin.json',
     'scripts/mcp-wrapper.js',
+    'scripts/plugin-generators.mjs',
+    'scripts/sync-plugin-assets.mjs',
     'skill-assets/wait.cjs',
     'skills/ns-demo/SKILL.md',
     'skills/ns-demo/référence 1.md',
+    'tsconfig.json',
   ]) {
     it(`requires a new version for ${path}`, () => {
       write(path, 'changed\n')
@@ -161,7 +166,15 @@ describe('check-version-bump', () => {
     fails(base, '0.99.99', '1.9.0')
   })
 
-  for (const version of ['2.0.0-rc.1', '2.0', 'v2.0.0', '02.0.0', '2.0.0\n', 2, undefined]) {
+  it('accepts the largest version part npm accepts', () => {
+    setVersion('1.9.9007199254740990')
+    const previous = commit()
+    setVersion('1.9.9007199254740991')
+    commit()
+    passes(previous)
+  })
+
+  for (const version of ['1.9.9007199254740992', '2.0.0-rc.1', '2.0', 'v2.0.0', '02.0.0', '2.0.0\n', 2, undefined]) {
     it(`rejects version ${JSON.stringify(version)}`, () => {
       setVersion(version)
       commit()

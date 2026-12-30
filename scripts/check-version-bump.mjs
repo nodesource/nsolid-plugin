@@ -12,7 +12,10 @@
 import { execFileSync } from 'node:child_process'
 
 // Files and directories users receive, from the repository root (native plugins)
-// or from npm (`files` in each package.json), plus the sources those are built from.
+// or from npm (`files` in each package.json), plus the direct inputs of those builds:
+// core's prepack compiles with both tsconfig.json files, and the Pi package's prepack
+// runs sync-plugin-assets.mjs, which imports plugin-generators.mjs. The root
+// package.json counts because its `type` decides how Node loads mcp-wrapper.js.
 // Package READMEs are left out on purpose: a docs-only change needs no release.
 const SHIPPED = [
   '.agents/plugins/marketplace.json',
@@ -22,16 +25,21 @@ const SHIPPED = [
   '.mcp.json',
   'bundle.json',
   'mcp_config.json',
+  'package.json',
   'packages/core/bundle.json',
   'packages/core/package.json',
   'packages/core/scripts',
   'packages/core/src',
+  'packages/core/tsconfig.json',
   'packages/pi-plugin/index.js',
   'packages/pi-plugin/package.json',
   'plugin.json',
   'scripts/mcp-wrapper.js',
+  'scripts/plugin-generators.mjs',
+  'scripts/sync-plugin-assets.mjs',
   'skill-assets',
   'skills',
+  'tsconfig.json',
 ]
 
 function git (...args) {
@@ -66,15 +74,17 @@ function readVersion (commit, label) {
   } catch (err) {
     return fail(`cannot read bundle.json at ${label}. ${err.stderr || err.message}`)
   }
-  if (typeof version !== 'string' || !/^(0|[1-9]\d*)(\.(0|[1-9]\d*)){2}$/.test(version)) {
-    return fail(`bundle.json version at ${label} is ${JSON.stringify(version)}, not a plain x.y.z.`)
+  // npm rejects a version part above Number.MAX_SAFE_INTEGER.
+  if (typeof version !== 'string' || !/^(0|[1-9]\d*)(\.(0|[1-9]\d*)){2}$/.test(version) ||
+    !version.split('.').map(Number).every(Number.isSafeInteger)) {
+    return fail(`bundle.json version at ${label} is ${JSON.stringify(version)}, not a plain x.y.z with parts up to ${Number.MAX_SAFE_INTEGER}.`)
   }
   return version
 }
 
 function isNewer (version, than) {
-  const a = version.split('.').map(BigInt)
-  const b = than.split('.').map(BigInt)
+  const a = version.split('.').map(Number)
+  const b = than.split('.').map(Number)
   const i = a.findIndex((part, index) => part !== b[index])
   return i !== -1 && a[i] > b[i]
 }
